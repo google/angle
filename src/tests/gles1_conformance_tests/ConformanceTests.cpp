@@ -385,6 +385,8 @@ TEST_P(GLES1ConformanceTest, Scissor)
 
 TEST_P(GLES1ConformanceTest, SPClear)
 {
+    // https://crbug.com/42266123
+    ANGLE_SKIP_TEST_IF(IsWindows() && IsAMD() && IsVulkan());
     ASSERT_NE(CONFORMANCE_TEST_ERROR, SPClearExec());
 }
 
@@ -512,6 +514,8 @@ TEST_P(GLES1ConformanceTest, XFormHomogenous)
 
 TEST_P(GLES1ConformanceTest, ZBClear)
 {
+    // https://crbug.com/42266123
+    ANGLE_SKIP_TEST_IF(IsWindows() && IsAMD() && IsVulkan());
     ASSERT_NE(CONFORMANCE_TEST_ERROR, ZBClearExec());
 }
 

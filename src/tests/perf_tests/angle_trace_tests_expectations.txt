@@ -8,6 +8,7 @@
 // not supported (no alphaToOne feature)
 42266123 SWIFTSHADER : puzzle_and_dragons = SKIP
 42266123 ANDROID PIXEL6 VULKAN : puzzle_and_dragons = SKIP
+42266123 WIN AMD VULKAN : puzzle_and_dragons = SKIP
 42266123 SWIFTSHADER : raid_shadow_legends = SKIP
 42266123 SWIFTSHADER : return_to_monkey_island = SKIP
 42266123 SWIFTSHADER : run_goddess = SKIP
@@ -386,3 +387,8 @@
 573754432 WIN QUALCOMM VULKAN : isekai_slow_life = SKIP
 583987431 WIN QUALCOMM VULKAN : last_fortress_underground = SKIP
 585692886 WIN QUALCOMM VULKAN : i_am_security = SKIP
+
+562108896 WIN AMD VULKAN : odin_valhalla_rising = SKIP
+
+573664736 WIN AMD NATIVE : minecraft_vibrant_visuals = SKIP
+573664736 WIN AMD NATIVE : world_of_tanks_blitz = SKIP

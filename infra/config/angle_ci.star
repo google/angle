@@ -2008,11 +2008,24 @@ angle_thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            # TODO(crbug.com/559347434): Enable tests.
+            "common_isolated_scripts",
+            "win_common_gtests",
         ],
         mixins = [
             "win11_amd_rx_5500_xt_stable",
         ],
+        per_test_modifications = {
+            "angle_capture_tests": targets.mixin(
+                args = [
+                    # TODO(anglebug.com/564547806): Remove once
+                    # CapturedTestCL.MultiFrameCL passes on this config.
+                    "--skip-cl",
+                ],
+            ),
+            "angle_trace_perf_native_smoke_tests": targets.remove(
+                reason = "anglebug.com/564569389 and anglebug.com/573662748",
+            ),
+        },
     ),
     targets_settings = targets.settings(
         browser_config = targets.browser_config.RELEASE,

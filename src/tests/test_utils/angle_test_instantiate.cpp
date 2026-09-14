@@ -470,8 +470,7 @@ bool IsConfigAllowlisted(const SystemInfo &systemInfo, const PlatformParameters 
                         return false;
                 }
             case GLESDriverType::SystemWGL:
-                // AMD does not support the ES compatibility extensions.
-                return !IsAMD(vendorID);
+                return true;
             default:
                 return false;
         }
