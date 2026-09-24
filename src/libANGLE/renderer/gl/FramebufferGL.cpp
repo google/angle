@@ -1203,26 +1203,56 @@ angle::Result FramebufferGL::readPixelsImpl(const gl::Context *context,
     if (cannotSetDesiredRowLength || useOverlappingRowsWorkaround || useLargeRowLengthWorkaround ||
         usePackSkipWorkaround)
     {
-        return readPixelsRowByRow(context, clippedArea, originalReadFormat, format, type, packState,
-                                  outPtr);
+        ANGLE_TRY(readPixelsRowByRow(context, clippedArea, originalReadFormat, format, type,
+                                     packState, outPtr));
+    }
+    else
+    {
+        bool readLastRowSeparately = false;
+        if (features.packLastRowSeparatelyForPaddingInclusion.enabled)
+        {
+            ANGLE_TRY(ShouldApplyLastRowPaddingWorkaround(
+                contextGL, gl::Extents(clippedArea.width, clippedArea.height, 1), packState,
+                packBuffer, format, type, false, outPtr, &readLastRowSeparately));
+        }
+        if (features.packLastRowSeparatelyWhenFillingPackBuffer.enabled && !readLastRowSeparately)
+        {
+            ANGLE_TRY(ShouldReadLastRowSeparatelyWhenFillingPackBuffer(
+                contextGL, gl::Extents(clippedArea.width, clippedArea.height, 1), packState,
+                packBuffer, format, type, outPtr, &readLastRowSeparately));
+        }
+
+        ANGLE_TRY(readPixelsAllAtOnce(context, clippedArea, originalReadFormat, format, type,
+                                      packState, outPtr, readLastRowSeparately));
     }
 
-    bool readLastRowSeparately = false;
-    if (features.packLastRowSeparatelyForPaddingInclusion.enabled)
+    const FunctionsGL *functions = GetFunctionsGL(context);
+    if (features.checkResetStatusAfterReadback.enabled &&
+        (features.loseContextOnReadPixelsForTesting.enabled ||
+         (functions->getGraphicsResetStatus != nullptr &&
+          functions->getGraphicsResetStatus() != GL_NO_ERROR)))
     {
-        ANGLE_TRY(ShouldApplyLastRowPaddingWorkaround(
-            contextGL, gl::Extents(clippedArea.width, clippedArea.height, 1), packState, packBuffer,
-            format, type, false, outPtr, &readLastRowSeparately));
+        if (packBuffer == nullptr && pixels != nullptr)
+        {
+            const gl::InternalFormat &originalGLFormat =
+                gl::GetInternalFormatInfo(originalReadFormat, type);
+            GLuint totalBytes = 0;
+            if (originalGLFormat.computePackUnpackEndByte(
+                    type, gl::Extents(area.width, area.height, 1), packState, false, &totalBytes))
+            {
+                // SAFETY: The caller provides `pixels` to receive the readback data, and
+                // `totalBytes` is computed by computePackUnpackEndByte to match the exact packed
+                // extent of the readback.
+                ANGLE_UNSAFE_BUFFERS(memset(pixels, 0, totalBytes));
+            }
+        }
+        // The native read may have blocked across a driver-internal reset; the Mali
+        // UMD swallows the error and satisfies the copy from a published-but-never-
+        // produced instance (uninitialized/recycled memory). Do not hand it out.
+        ANGLE_CHECK(contextGL, false, "readPixels completed across a device reset; dropping data.",
+                    GL_CONTEXT_LOST);
     }
-    if (features.packLastRowSeparatelyWhenFillingPackBuffer.enabled && !readLastRowSeparately)
-    {
-        ANGLE_TRY(ShouldReadLastRowSeparatelyWhenFillingPackBuffer(
-            contextGL, gl::Extents(clippedArea.width, clippedArea.height, 1), packState, packBuffer,
-            format, type, outPtr, &readLastRowSeparately));
-    }
-
-    return readPixelsAllAtOnce(context, clippedArea, originalReadFormat, format, type, packState,
-                               outPtr, readLastRowSeparately);
+    return angle::Result::Continue;
 }
 
 angle::Result FramebufferGL::blit(const gl::Context *context,

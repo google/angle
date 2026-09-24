@@ -2739,6 +2739,10 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     // http://crbug.com/558870371
     ANGLE_FEATURE_CONDITION(features, deferGlDeleteBuffers, isMali);
 
+    // http://crbug.com/558111285
+    ANGLE_FEATURE_CONDITION(features, checkResetStatusAfterReadback,
+                            isMali && functions->getGraphicsResetStatus != nullptr);
+
     // https://crbug.com/40264674
     ANGLE_FEATURE_CONDITION(features, disableClipControl, IsMaliG72OrG76OrG51(functions));
 

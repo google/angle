@@ -1235,6 +1235,22 @@
                 "Transpose uniform matrices on the CPU and pass GL_FALSE to the driver."
             ],
             "issue": "https://crbug.com/590378716"
+        },
+        {
+            "name": "check_reset_status_after_readback",
+            "category": "Workarounds",
+            "description": [
+                "Poll the reset status after readbacks and drop the data if the device reset underneath us."
+            ],
+            "issue": "http://crbug.com/558111285"
+        },
+        {
+            "name": "lose_context_on_read_pixels_for_testing",
+            "category": "Workarounds",
+            "description": [
+                "Simulate a device reset during glReadPixels for testing purposes."
+            ],
+            "issue": "http://crbug.com/558111285"
         }
     ]
 }

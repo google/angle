@@ -914,6 +914,18 @@ struct FeaturesGL : FeatureSetBase
         &members,
     };
 
+    FeatureInfo checkResetStatusAfterReadback = {
+        "checkResetStatusAfterReadback",
+        FeatureCategory::OpenGLWorkarounds,
+        &members,
+    };
+
+    FeatureInfo loseContextOnReadPixelsForTesting = {
+        "loseContextOnReadPixelsForTesting",
+        FeatureCategory::OpenGLWorkarounds,
+        &members,
+    };
+
 };
 
 inline FeaturesGL::FeaturesGL()  = default;
