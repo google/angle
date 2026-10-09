@@ -654,7 +654,7 @@ bool TranslatorSPIRV::translateImpl(TIntermBlock *root,
 {
     // Write out default uniforms into a uniform block assigned to a specific set/binding.
     int defaultUniformCount           = 0;
-    int aggregateTypesUsedForUniforms = 0;
+    int structUniformCount            = 0;
     int r32fImageCount                = 0;
     int atomicCounterCount            = 0;
     for (const ShaderVariable &uniform : getUniforms())
@@ -664,9 +664,9 @@ bool TranslatorSPIRV::translateImpl(TIntermBlock *root,
             ++defaultUniformCount;
         }
 
-        if (uniform.isStruct() || uniform.isArrayOfArrays())
+        if (uniform.isStruct())
         {
-            ++aggregateTypesUsedForUniforms;
+            ++structUniformCount;
         }
 
         if (uniform.active && gl::IsImageType(uniform.type) && uniform.imageUnitFormat == GL_R32F)
@@ -701,7 +701,7 @@ bool TranslatorSPIRV::translateImpl(TIntermBlock *root,
             return false;
         }
 
-        if (aggregateTypesUsedForUniforms > 0)
+        if (structUniformCount > 0)
         {
             if (!RewriteStructSamplers(this, root, &getSymbolTable()))
             {

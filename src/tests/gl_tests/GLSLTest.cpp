@@ -22730,38 +22730,34 @@ void main()
 // Tests transforming a function that will be monomorphized.
 TEST_P(GLSLTest_ES3, MonomorphizeForAndContinue)
 {
+    constexpr char kFS[] = R"(#version 300 es
+precision mediump float;
+out vec4 fragOut;
+struct aParam
+{
+    sampler2D sampler;
+};
+uniform aParam theParam;
 
-    constexpr char kFS[] =
-        R"(#version 300 es
-
-        precision mediump float;
-        out vec4 fragOut;
-        struct aParam
+float monomorphizedFunction(aParam a)
+{
+    int i = 0;
+    vec4 j = vec4(0);
+    for(;;)
+    {
+        if(i++ < 10)
         {
-            sampler2D sampler;
-        };
-        uniform aParam theParam;
-
-        float monomorphizedFunction(aParam a)
-        {
-            int i = 0;
-            vec4 j = vec4(0);
-            for(;;)
-            {
-                if(i++ < 10)
-                {
-                    j += texture(a.sampler, vec2(0.0f,0.0f));
-                    continue;
-                }
-                break;
-            }
-            return j.a;
+            j += texture(a.sampler, vec2(0.0f,0.0f));
+            continue;
         }
-        void main()
-        {
-            fragOut.a = monomorphizedFunction(theParam);
-        }
-)";
+        break;
+    }
+    return j.a;
+}
+void main()
+{
+    fragOut.a = monomorphizedFunction(theParam);
+})";
     CompileShader(GL_FRAGMENT_SHADER, kFS);
     ASSERT_GL_NO_ERROR();
 }

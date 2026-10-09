@@ -2029,13 +2029,17 @@ pub fn generate(ir: &mut IR, _options: &compile::Options) {
         transform::run!(monomorphize_unsupported_functions, ir, &transform_options);
     }
 
+    let stats = util::gather_interface_variable_statistics(&ir.meta);
+
     // Must run after `monomorphize_unsupported_functions` (so sampler-in-struct parameters are
     // gone) and before `gather_default_uniforms` (which assumes no structs contain samplers).
-    transform::run!(rewrite_struct_samplers, ir);
+    if stats.has_struct_uniform {
+        transform::run!(rewrite_struct_samplers, ir);
 
-    // Flatten multi-dimensional opaque uniform arrays (including arrays produced by
-    // `rewrite_struct_samplers` for GLES2/3 arrays of structs containing sampler arrays) to 1D.
-    transform::run!(rewrite_array_of_array_of_opaque_uniforms, ir);
+        // Flatten multi-dimensional opaque uniform arrays (including arrays produced by
+        // `rewrite_struct_samplers` for GLES2/3 arrays of structs containing sampler arrays) to 1D.
+        transform::run!(rewrite_array_of_array_of_opaque_uniforms, ir);
+    }
 
     // Split 1D sampler arrays into individual scalar globals.
     transform::run!(wgsl::rewrite_sampler_arrays, ir);
@@ -2043,15 +2047,17 @@ pub fn generate(ir: &mut IR, _options: &compile::Options) {
     // WGSL does not allow non-opaque variables in the `uniform` address space to be individual
     // globals; gather all non-opaque default uniforms into a single interface block.  The block
     // uses the std430 layout, which `ProgramWgpu` uses for the default uniforms of IR shaders.
-    transform::run!(
-        gather_default_uniforms,
-        ir,
-        &transform::gather_default_uniforms::Options {
-            struct_name: DEFAULT_UNIFORM_BLOCK_STRUCT_NAME,
-            instance_name: DEFAULT_UNIFORM_BLOCK_INSTANCE_NAME,
-            block_storage: BlockStorage::Std430,
-        }
-    );
+    if stats.has_default_uniform {
+        transform::run!(
+            gather_default_uniforms,
+            ir,
+            &transform::gather_default_uniforms::Options {
+                struct_name: DEFAULT_UNIFORM_BLOCK_STRUCT_NAME,
+                instance_name: DEFAULT_UNIFORM_BLOCK_INSTANCE_NAME,
+                block_storage: BlockStorage::Std430,
+            }
+        );
+    }
     transform::run!(wgsl::rewrite_unsupported_operations, ir);
     // emulate_mutable_function_parameters has to run after rewrite_struct_samplers. Otherwise if
     // a struct-with-a-sampler is passed as a parameter, it's not legal to make a copy.

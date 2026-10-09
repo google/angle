@@ -81,8 +81,8 @@ if (angle_enable_msl) {
 if (angle_enable_vulkan) {
   angle_translator_ir_sources += [
     "src/output/spirv.rs",
-    "src/transform/spirv/pass1.rs",
     "src/transform/spirv/vertex_instance_id.rs",
+    "src/transform/spirv/vertex_pass1.rs",
   ]
 }
 if (angle_enable_wgpu) {

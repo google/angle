@@ -46,8 +46,8 @@ pub mod hlsl {
 pub mod msl {}
 #[cfg(angle_enable_spirv)]
 pub mod spirv {
-    pub mod pass1;
     mod vertex_instance_id;
+    pub mod vertex_pass1;
 }
 #[cfg(angle_enable_wgsl)]
 pub mod wgsl {

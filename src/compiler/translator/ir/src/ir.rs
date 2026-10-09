@@ -2409,6 +2409,23 @@ impl Type {
     pub fn is_struct_containing_samplers(&self, ir_meta: &IRMeta) -> bool {
         self.is_struct() && self.is_struct_containing_samplers_helper(ir_meta)
     }
+    pub fn is_struct_containing_only_samplers(&self, ir_meta: &IRMeta) -> bool {
+        if let Type::Struct(_, fields, StructSpecialization::Struct) = self {
+            // The parser puts samplers and struct-with-only-samplers at the end of the struct, so
+            // if the first element is either of those, then the whole struct has only samplers.
+            fields
+                .first()
+                .map(|field| {
+                    let type_id = ir_meta.get_base_element_type(field.type_id);
+                    let type_info = ir_meta.get_type(type_id);
+                    type_info.is_sampled_image()
+                        || type_info.is_struct_containing_only_samplers(ir_meta)
+                })
+                .unwrap_or(true)
+        } else {
+            false
+        }
+    }
 
     pub fn is_matrix_packing_applicable(&self, ir_meta: &IRMeta) -> bool {
         // Matrix can be nested within structs or arrays.

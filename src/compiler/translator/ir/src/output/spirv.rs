@@ -27,7 +27,11 @@ pub fn generate(ir: &mut IR, options: &compile::Options) {
         transform::run!(ensure_loop_forward_progress, ir, &transform_options);
     }
 
-    transform::run!(rewrite_struct_samplers, ir);
+    let stats = util::gather_interface_variable_statistics(&ir.meta);
+
+    if stats.has_struct_uniform {
+        transform::run!(rewrite_struct_samplers, ir);
+    }
     transform::run!(rewrite_array_of_array_of_opaque_uniforms, ir);
 
     let driver_uniforms = {
@@ -44,9 +48,9 @@ pub fn generate(ir: &mut IR, options: &compile::Options) {
         transform::run!(add_driver_uniforms, ir, &transform_options)
     };
 
-    {
+    if ir.meta.get_shader_type() == ShaderType::Vertex {
         let transform_options =
-            transform::spirv::pass1::Options { driver_uniforms: &driver_uniforms };
-        transform::run!(spirv::pass1, ir, &transform_options);
+            transform::spirv::vertex_pass1::Options { driver_uniforms: &driver_uniforms };
+        transform::run!(spirv::vertex_pass1, ir, &transform_options);
     }
 }

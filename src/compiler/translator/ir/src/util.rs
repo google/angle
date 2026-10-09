@@ -1106,3 +1106,92 @@ pub fn build_matrix_from_multiple(
     );
     builder.finish_with_result(ir_meta, result, value)
 }
+
+pub struct InterfaceVariableStatistics {
+    pub has_default_uniform: bool,
+    pub has_struct_uniform: bool,
+    pub has_r32f_image_uniform: bool,
+    pub has_atomic_counter_uniform: bool,
+    pub has_clip_distance: bool,
+    pub has_cull_distance: bool,
+}
+
+fn mark_clip_cull_distance(
+    variable: &Variable,
+    type_info: &Type,
+    stats: &mut InterfaceVariableStatistics,
+) {
+    match variable.built_in {
+        // The variable could be a built-in gl_Clip/CullDistance.
+        Some(BuiltIn::ClipDistance) => {
+            stats.has_clip_distance = true;
+        }
+        Some(BuiltIn::CullDistance) => {
+            stats.has_cull_distance = true;
+        }
+        // It could also be gl_PerVertex, in which case one of the members could be
+        // gl_Clip/CullDistance.
+        Some(BuiltIn::PerVertexIn) | Some(BuiltIn::PerVertexOut) => {
+            if let Type::Struct(_, fields, _) = type_info {
+                fields.iter().for_each(|field| {
+                    match field.built_in {
+                        Some(BuiltIn::ClipDistance) => {
+                            stats.has_clip_distance = true;
+                        }
+                        Some(BuiltIn::CullDistance) => {
+                            stats.has_cull_distance = true;
+                        }
+                        _ => (),
+                    };
+                });
+            }
+        }
+        _ => (),
+    };
+}
+
+// Multiple generators share transformation passes to deal with uniforms and other interface
+// variable types.  To know if those passes should run, this function is used to gather statistics
+// from the interface variables.
+pub fn gather_interface_variable_statistics(ir_meta: &IRMeta) -> InterfaceVariableStatistics {
+    let mut stats = InterfaceVariableStatistics {
+        has_default_uniform: false,
+        has_struct_uniform: false,
+        has_r32f_image_uniform: false,
+        has_atomic_counter_uniform: false,
+        has_clip_distance: false,
+        has_cull_distance: false,
+    };
+
+    for &variable_id in ir_meta.all_global_variables() {
+        let variable = ir_meta.get_variable(variable_id);
+        let type_id = ir_meta.get_pointee_type(variable.type_id);
+        let type_id = ir_meta.get_base_element_type(type_id);
+        let type_info = ir_meta.get_type(type_id);
+
+        mark_clip_cull_distance(variable, type_info, &mut stats);
+
+        let is_uniform = variable.decorations.has(Decoration::Uniform)
+            && !has_decoration!(variable.decorations, Decoration::Block);
+
+        if is_uniform {
+            if !type_info.is_opaque() && !type_info.is_struct_containing_only_samplers(ir_meta) {
+                stats.has_default_uniform = true;
+            }
+            if type_info.is_struct() {
+                stats.has_struct_uniform = true;
+            } else if let Type::Image(ImageBasicType::Float, image_type) = type_info
+                && !image_type.is_sampled
+                && variable
+                    .decorations
+                    .has(Decoration::ImageInternalFormat(ImageInternalFormat::R32F))
+            {
+                stats.has_r32f_image_uniform = true;
+            } else if matches!(type_info, Type::Scalar(BasicType::AtomicCounter)) {
+                stats.has_atomic_counter_uniform = true;
+            }
+        }
+    }
+
+    stats
+}
