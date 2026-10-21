@@ -895,6 +895,13 @@ void GenMetalTraverser::emitPostQualifier(const EmitVariableDeclarationConfig &e
             }
             break;
 
+        case TQualifier::EvqBaryCoordInternal:
+            if (evdConfig.isMainParameter)
+            {
+                mOut << " [[barycentric_coord]]";
+            }
+            break;
+
         default:
             break;
     }

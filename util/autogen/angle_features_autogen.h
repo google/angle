@@ -545,6 +545,7 @@ enum class Feature
     UnsizedSRGBReadPixelsDoesntTransform,
     UploadDataToIosurfacesWithStagingBuffers,
     UploadTextureDataInChunks,
+    UseBarycentricCoordinatesForHelperInvocations,
     UseCullModeDynamicState,
     UseDepthBiasEnableDynamicState,
     UseDepthCompareOpDynamicState,

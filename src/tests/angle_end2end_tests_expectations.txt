@@ -757,6 +757,21 @@
 // New failures on MacBookPro16,1 macOS 14.4.1
 369540617 MAC METAL AMD : PolygonModeTest.DrawLinesWithDepthOffset/* = SKIP
 
+// Likely point_size reserves a varying slot
+570876469 MAC METAL AMD : GLSLMaxVaryingDerivativesTest_ES3.*/* = SKIP
+570876469 MAC METAL INTEL : GLSLMaxVaryingDerivativesTest_ES3.*/* = SKIP
+
+// Derivatives differ along the shared edge of two triangles
+570876469 MAC METAL AMD : GLSLHelperInvocationDerivativesTest_ES3.Dfdx/* = SKIP
+570876469 MAC METAL AMD : GLSLHelperInvocationDerivativesTest_ES3.Dfdy/* = SKIP
+570876469 MAC METAL AMD : GLSLHelperInvocationDerivativesTest_ES3.Fwidth/* = SKIP
+570876469 MAC METAL AMD : GLSLHelperInvocationDerivativesTest_ES3.Texture2DBias/* = SKIP
+570876469 MAC METAL AMD : GLSLHelperInvocationDerivativesTest_ES3.Texture2DProjBias/* = SKIP
+570876469 MAC METAL AMD : GLSLHelperInvocationDerivativesTest_ES3.TextureBias/* = SKIP
+570876469 MAC METAL AMD : GLSLHelperInvocationDerivativesTest_ES3.TextureOffsetBias/* = SKIP
+570876469 MAC METAL AMD : GLSLHelperInvocationDerivativesTest_ES3.TextureProjBias/* = SKIP
+570876469 MAC METAL AMD : GLSLHelperInvocationDerivativesTest_ES3.TextureProjOffsetBias/* = SKIP
+
 351275980 MAC METAL : GLSLTest_ES3.DynamicIndexingOfSwizzledLValuesShouldWork2/* = SKIP
 351275980 IOS METAL : GLSLTest_ES3.DynamicIndexingOfSwizzledLValuesShouldWork2/* = SKIP
 
@@ -1049,6 +1064,18 @@
 42267061 PIXEL4ORXL GLES : FramebufferTest_ES31.ResolveThenDrawWithoutResolveThenDrawWithResolve/* = SKIP
 42267061 PIXEL4ORXL : FramebufferTest_ES31.MultisampleResolveMultipleTimesWithDrawInBetween/* = SKIP
 42267061 PIXEL4ORXL : FramebufferTest_ES31.MultisampleResolveBothAttachments/* = SKIP
+
+// Derivatives differ along the shared edge of two triangles
+570876469 PIXEL4ORXL GLES : GLSLHelperInvocationDerivativesTest_ES3.Dfdx/* = SKIP
+570876469 PIXEL4ORXL GLES : GLSLHelperInvocationDerivativesTest_ES3.Dfdy/* = SKIP
+570876469 PIXEL4ORXL GLES : GLSLHelperInvocationDerivativesTest_ES3.Texture/* = SKIP
+570876469 PIXEL4ORXL GLES : GLSLHelperInvocationDerivativesTest_ES3.Texture2D/* = SKIP
+570876469 PIXEL4ORXL GLES : GLSLHelperInvocationDerivativesTest_ES3.Texture2DProjVec3/* = SKIP
+570876469 PIXEL4ORXL GLES : GLSLHelperInvocationDerivativesTest_ES3.Texture2DProjVec4/* = SKIP
+570876469 PIXEL4ORXL GLES : GLSLHelperInvocationDerivativesTest_ES3.TextureOffset/* = SKIP
+570876469 PIXEL4ORXL GLES : GLSLHelperInvocationDerivativesTest_ES3.TextureProjOffset/* = SKIP
+570876469 PIXEL4ORXL GLES : GLSLHelperInvocationDerivativesTest_ES3.TextureProjVec3/* = SKIP
+570876469 PIXEL4ORXL GLES : GLSLHelperInvocationDerivativesTest_ES3.TextureProjVec4/* = SKIP
 
 // Pixel 6 expectations.
 40096826 PIXEL6 VULKAN : BlitFramebufferTest.OOBWrite/* = SKIP

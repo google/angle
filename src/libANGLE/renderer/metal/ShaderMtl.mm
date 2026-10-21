@@ -96,6 +96,8 @@ std::shared_ptr<ShaderTranslateTask> ShaderMtl::compile(const gl::Context *conte
     options->metal.emulateSamplerCompareGradient =
         displayMtl->getFeatures().emulateSamplerCompareGradient.enabled;
     options->metal.writeHelperSampleMask = displayMtl->getFeatures().writeHelperSampleMask.enabled;
+    options->metal.useBarycentricCoordinatesForHelperInvocations =
+        displayMtl->getFeatures().useBarycentricCoordinatesForHelperInvocations.enabled;
 
     // GL_ANGLE_shader_pixel_local_storage.
     if (displayMtl->getNativeExtensions().shaderPixelLocalStorageANGLE)
