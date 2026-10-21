@@ -93,10 +93,11 @@
             ]
         },
         {
-            "name": "allow_sampler_compare_gradient",
-            "category": "Features",
+            "name": "emulate_sampler_compare_gradient",
+            "category": "Workarounds",
             "description": [
-                "The renderer supports sample_compare with gradients"
+                "The renderer does not support sample_compare with gradients. ",
+                "Convert the gradients to an explicit level of detail instead"
             ]
         },
         {

@@ -92,9 +92,9 @@ struct FeaturesMtl : FeatureSetBase
         &members,
     };
 
-    FeatureInfo allowSamplerCompareGradient = {
-        "allowSamplerCompareGradient",
-        FeatureCategory::MetalFeatures,
+    FeatureInfo emulateSamplerCompareGradient = {
+        "emulateSamplerCompareGradient",
+        FeatureCategory::MetalWorkarounds,
         &members,
     };
 

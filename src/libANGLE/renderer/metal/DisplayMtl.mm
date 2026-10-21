@@ -1227,7 +1227,7 @@ void DisplayMtl::initializeFeatures()
                             supportsEitherGPUFamily(3, 1));
 
     // AMD does not support sample_compare with gradients
-    ANGLE_FEATURE_CONDITION((&mFeatures), allowSamplerCompareGradient, !isAMD());
+    ANGLE_FEATURE_CONDITION((&mFeatures), emulateSamplerCompareGradient, isAMD());
 
     // http://anglebug.com/40644746
     // Stencil blit shader is not compiled on Intel & NVIDIA, need investigation.
@@ -1324,7 +1324,7 @@ void DisplayMtl::initializeFeatures()
     // Apple-specific cubemap derivative transformation is not compatible with
     // the textureGrad shadow sampler emulation. The latter is used only on AMD.
     ASSERT(!mFeatures.preTransformTextureCubeGradDerivatives.enabled ||
-           mFeatures.allowSamplerCompareGradient.enabled);
+           !mFeatures.emulateSamplerCompareGradient.enabled);
 }
 
 angle::Result DisplayMtl::initializeShaderLibrary()

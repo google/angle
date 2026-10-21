@@ -26,7 +26,7 @@
 
 // Version number for shader translation API.
 // It is incremented every time the API changes.
-#define ANGLE_SH_VERSION 436
+#define ANGLE_SH_VERSION 437
 
 enum ShShaderSpec
 {
@@ -83,9 +83,9 @@ struct ShCompileOptionsMetal
     // Binding index for UBO's argument buffer
     int UBOArgumentBufferBindingIndex = 0;
 
-    // Use sample_compare with explicit gradients for shadow textureGrad functions. When false,
-    // the gradients are converted to an explicit level of detail.
-    bool allowSamplerCompareGradient = false;
+    // Emulate sample_compare with gradients in shadow textureGrad functions by converting the
+    // gradients to an explicit level of detail.
+    bool emulateSamplerCompareGradient = false;
 
     // Write an all-enabled sample mask even for single-sampled rendering when the fragment shader
     // uses derivatives.

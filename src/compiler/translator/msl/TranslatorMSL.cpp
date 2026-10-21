@@ -857,7 +857,7 @@ bool TranslatorMSL::translateImpl(TInfoSinkBase &sink,
     TSymbolTable &symbolTable = getSymbolTable();
     IdGen idGen;
     ProgramPreludeConfig ppc(metalShaderTypeFromGLSL(getShaderType()));
-    ppc.allowSamplerCompareGradient = compileOptions.metal.allowSamplerCompareGradient;
+    ppc.emulateSamplerCompareGradient = compileOptions.metal.emulateSamplerCompareGradient;
     ppc.writeHelperSampleMask = compileOptions.metal.writeHelperSampleMask && usesDerivatives();
 
     // The MSL generator prefers every struct to have a name, and is not bound by GLSL's requirement
