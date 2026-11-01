@@ -3865,6 +3865,12 @@ bool ValidateGetPerfMonitorCounterStringAMD(const Context *context,
         return false;
     }
 
+    if (bufSize < 0)
+    {
+        ANGLE_VALIDATION_ERROR(GL_INVALID_VALUE, kNegativeBufSize);
+        return false;
+    }
+
     return true;
 }
 
@@ -3899,6 +3905,12 @@ bool ValidateGetPerfMonitorGroupStringAMD(const Context *context,
     if (group >= groups.size())
     {
         ANGLE_VALIDATION_ERROR(GL_INVALID_VALUE, kInvalidPerfMonitorGroup);
+        return false;
+    }
+
+    if (bufSize < 0)
+    {
+        ANGLE_VALIDATION_ERROR(GL_INVALID_VALUE, kNegativeBufSize);
         return false;
     }
 

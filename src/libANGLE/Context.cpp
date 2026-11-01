@@ -485,6 +485,7 @@ void GetPerfMonitorString(const std::string &name,
                           GLsizei *length,
                           GLchar *stringOut)
 {
+    ASSERT(bufSize >= 0);
     GLsizei numCharsWritten = std::min(bufSize, static_cast<GLsizei>(name.size()));
 
     if (length)
