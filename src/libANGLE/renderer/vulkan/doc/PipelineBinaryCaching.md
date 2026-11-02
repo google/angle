@@ -243,56 +243,11 @@ matter.
 
 ### Running the Benchmarks
 
-The benchmark is `VulkanPipelineBinaryBenchmark` in `angle_perftests`. Each story runs, in one
-process, a cold phase that fills the cache, a warm phase that reads it back, and a partial phase
-that reads back a small working set. Each phase gets a fresh Display, and `TestBlobCache` reopens
-its directory in between, which is what a process restart looks like to ANGLE. It reports time to
-first and all draws, resident memory, and the blob cache's size on disk. Stories are named
-`<N>_<workload>_<cache type>`, and cold and warm draw all N programs. Partial draws M of them, and
-records its results for `<N>_<workload>_<M>_partial_<cache type>`.
-
-There are two workloads, both of N programs with one pipeline each, compiled and linked from source
-in every phase, so ANGLE's shader and program blobs are part of what the cache gives back:
-
-- `draw_immediately`: each program is linked and drawn in turn, so each pipeline is created as
-  it's drawn.
-- `deferred_draw`: every program is linked before any is drawn, as applications do while loading.
-
-Each comes as `..._pipeline_binary` and, for comparison, `..._pipeline_cache`. Stories run with
-the device's defaults, graphics pipeline libraries included. Frames are presented every 16.7 ms
-while loading and for two seconds after, so ANGLE syncs its pipeline cache to the blob cache on
-its own schedule, as it would in an application.
-
-This runs the same way on every platform, and on a bot:
-
-```sh
-autoninja -C out/Release angle_perftests
-out/Release/angle_perftests --gtest_filter='*VulkanPipelineBinaryBenchmark*_100_deferred_draw_*'
-# The pipeline cache stories, to compare with
-out/Release/angle_perftests --gtest_also_run_disabled_tests \
-    --gtest_filter='*VulkanPipelineBinaryPipelineCacheBenchmark*_100_deferred_draw_*'
-```
-
-On Linux and Android, the blob cache is dropped from the page cache before each phase, so entries
-are read from storage. On Linux it's kept under `~/.cache`, as `/tmp` is often in memory. Stories of
-10000 and 20000 pipelines and the pipeline cache stories are disabled; add
-`--gtest_also_run_disabled_tests` to run them. A later
-phase that stores entries fails, as it didn't find what the cold phase stored. A driver can cause
-that by reporting a different global pipeline key for a later device in the same process (see
-[Testing Notes](#testing-notes)), so pipeline binary stories are skipped on Linux Intel, where that
-has been seen.
-
-On Android, ANGLE stops syncing its global pipeline cache once it's larger than twice the blob
-cache's size limit, which comes from `ro.egl.blobcache.multifile_limit`, 32 MB by default, so where
-ANGLE syncs it, large pipeline cache stories measure that cap. `android_blobcache_perf.py` raises
-the limits with debug properties, runs a story for each cache type and prints a table, and restores
-the device's settings afterwards. By default it measures Android's own multifile blob cache: the
-platform EGL loader loads ANGLE from the test APK, and each phase runs in a process of its own, as
-a `VulkanPipelineBinaryAndroidBenchmark` story of its own. With `--test-blob-cache`, the phases
-run in one process against `TestBlobCache` as above:
-
-```sh
-autoninja -C out/AndroidPerformance angle_perftests
-out/AndroidPerformance/android_blobcache_perf -n 10000 -d <serial>
-out/AndroidPerformance/android_blobcache_perf -n 10000 -w draw_immediately --test-blob-cache
-```
+The benchmark is `VulkanPipelineBinaryBenchmark` in `angle_perftests`. It runs a cold phase that
+fills the cache, a warm phase that reads it back and a partial phase that reads back a small working
+set, for each cache type, and reports loading times, resident memory and the disk footprint. On
+Linux Intel, pipeline binary stories are skipped, as the driver can report a different global
+pipeline key for a later device in the same process (see [Testing Notes](#testing-notes)). See
+[`VulkanPipelineBinaryPerf.md`](../../../../tests/perf_tests/VulkanPipelineBinaryPerf.md) for what
+it measures and how to run it, including `android_blobcache_perf.py` to raise Android's blob cache
+limits.

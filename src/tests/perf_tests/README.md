@@ -93,6 +93,7 @@ The command line arguments implementations are located in [`ANGLEPerfTestArgs.cp
 * [`TextureSamplingBenchmark`](TextureSampling.cpp): Tests Texture sampling performance.
 * [`TextureBenchmark`](TexturesPerf.cpp): Tests Texture state change performance.
 * [`LinkProgramBenchmark`](LinkProgramPerfTest.cpp): Tests performance of `glLinkProgram`.
+* [`VulkanPipelineBinaryBenchmark`](VulkanPipelineBinaryPerf.cpp): Tests how quickly Vulkan pipelines come back from the blob cache on a later run, with the pipeline cache or pipeline binaries. See [`VulkanPipelineBinaryPerf.md`](VulkanPipelineBinaryPerf.md).
 
 Many other tests can be found that have documentation in their classes.
 
