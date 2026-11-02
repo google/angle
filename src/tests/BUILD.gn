@@ -759,6 +759,21 @@ if (build_angle_perftests) {
     if (angle_build_mesa) {
       data_deps += [ "$angle_root/third_party/mesa" ]
     }
+    if (angle_enable_vulkan && is_android) {
+      data_deps += [ ":wrap_android_blobcache_perf" ]
+    }
+  }
+
+  # android_blobcache_perf.py runs VulkanPipelineBinaryPerf on Android with the
+  # blob cache limits raised.
+  action("wrap_android_blobcache_perf") {
+    script = "//scripts/angle_test_wrapper.py"
+
+    outputs = [ "$root_build_dir/android_blobcache_perf" ]
+    args = [
+      rebase_path(outputs[0], root_build_dir),
+      "src/tests/perf_tests/android_blobcache_perf.py",
+    ]
   }
 }
 

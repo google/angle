@@ -281,3 +281,18 @@ phase that stores entries fails, as it didn't find what the cold phase stored. A
 that by reporting a different global pipeline key for a later device in the same process (see
 [Testing Notes](#testing-notes)), so pipeline binary stories are skipped on Linux Intel, where that
 has been seen.
+
+On Android, ANGLE stops syncing its global pipeline cache once it's larger than twice the blob
+cache's size limit, which comes from `ro.egl.blobcache.multifile_limit`, 32 MB by default, so where
+ANGLE syncs it, large pipeline cache stories measure that cap. `android_blobcache_perf.py` raises
+the limits with debug properties, runs a story for each cache type and prints a table, and restores
+the device's settings afterwards. By default it measures Android's own multifile blob cache: the
+platform EGL loader loads ANGLE from the test APK, and each phase runs in a process of its own, as
+a `VulkanPipelineBinaryAndroidBenchmark` story of its own. With `--test-blob-cache`, the phases
+run in one process against `TestBlobCache` as above:
+
+```sh
+autoninja -C out/AndroidPerformance angle_perftests
+out/AndroidPerformance/android_blobcache_perf -n 10000 -d <serial>
+out/AndroidPerformance/android_blobcache_perf -n 10000 -w draw_immediately --test-blob-cache
+```
