@@ -24,7 +24,7 @@
 namespace rx
 {
 RenderbufferGL::RenderbufferGL(const gl::RenderbufferState &state, GLuint id)
-    : RenderbufferImpl(state), mRenderbufferID(id)
+    : RenderbufferImpl(state), mRenderbufferID(id), mNativeInternalFormat(GL_NONE)
 {}
 
 RenderbufferGL::~RenderbufferGL()
@@ -35,6 +35,7 @@ RenderbufferGL::~RenderbufferGL()
 void RenderbufferGL::onDestroy(const gl::Context *context)
 {
     StateManagerGL *stateManager = GetStateManagerGL(context);
+    stateManager->flushQueriesIfNecessary();
     stateManager->deleteRenderbuffer(mRenderbufferID);
     mRenderbufferID = 0;
 }
@@ -47,6 +48,11 @@ angle::Result RenderbufferGL::setStorage(const gl::Context *context,
     const FunctionsGL *functions      = GetFunctionsGL(context);
     StateManagerGL *stateManager      = GetStateManagerGL(context);
     const angle::FeaturesGL &features = GetFeaturesGL(context);
+
+    if (mState.getFormat().valid())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
 
     if (features.reattachFboDepthStencilOnReallocation.enabled)
     {
@@ -76,6 +82,11 @@ angle::Result RenderbufferGL::setStorageMultisample(const gl::Context *context,
     const FunctionsGL *functions      = GetFunctionsGL(context);
     StateManagerGL *stateManager      = GetStateManagerGL(context);
     const angle::FeaturesGL &features = GetFeaturesGL(context);
+
+    if (mState.getFormat().valid())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
 
     if (features.reattachFboDepthStencilOnReallocation.enabled)
     {
@@ -121,6 +132,10 @@ angle::Result RenderbufferGL::setStorageMultisample(const gl::Context *context,
 angle::Result RenderbufferGL::setStorageEGLImageTarget(const gl::Context *context,
                                                        egl::Image *image)
 {
+    if (mState.getFormat().valid())
+    {
+        GetStateManagerGL(context)->flushQueriesIfNecessary();
+    }
     ImageGL *imageGL = GetImplAs<ImageGL>(image);
     return imageGL->setRenderbufferStorage(context, this, &mNativeInternalFormat);
 }

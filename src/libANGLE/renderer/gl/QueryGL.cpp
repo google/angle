@@ -111,7 +111,7 @@ angle::Result StandardQueryGL::queryCounter(const gl::Context *context)
     // queries do not have the traditional begin/end block and never need to be paused/resumed
     GLuint query;
     mFunctions->genQueries(1, &query);
-    mFunctions->queryCounter(query, GL_TIMESTAMP);
+    mStateManager->queryCounter(mType, query);
     mPendingQueries.push_back(query);
 
     return angle::Result::Continue;

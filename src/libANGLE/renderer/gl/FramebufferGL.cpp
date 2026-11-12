@@ -1615,7 +1615,13 @@ angle::Result FramebufferGL::onAttachmentLayerCountChange(gl::FramebufferAttachm
 {
     ASSERT(!isDefault() && attachment && attachment->isAttached() &&
            attachment->type() == GL_TEXTURE);
+    const bool wasDrawFboBound =
+        (mStateManager->getFramebufferID(angle::FramebufferBindingDraw) == mFramebufferID);
     mStateManager->bindFramebuffer(GL_FRAMEBUFFER, mFramebufferID);
+    if (wasDrawFboBound)
+    {
+        mStateManager->flushQueriesIfNecessary();
+    }
     // Detaching with a texture of 0 ignores the remaining parameters.  glFramebufferTextureLayer
     // is not available on ES 2.0 drivers, while cube map textures are, so fall back to
     // glFramebufferTexture2D in that case.
@@ -1692,7 +1698,14 @@ angle::Result FramebufferGL::syncState(const gl::Context *context,
         stateManager->forcefullyFlush();
     }
 
+    const bool wasDrawFboBound =
+        (stateManager->getFramebufferID(angle::FramebufferBindingDraw) == mFramebufferID);
     stateManager->bindFramebuffer(GL_FRAMEBUFFER, mFramebufferID);
+
+    if (wasDrawFboBound)
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
 
     // A pointer to one of the attachments for which the texture or the render buffer is not zero.
     const FramebufferAttachment *attachment = nullptr;
