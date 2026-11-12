@@ -966,6 +966,7 @@ angle::Result ContextGL::onMakeCurrent(const gl::Context *context)
 
 angle::Result ContextGL::onUnMakeCurrent(const gl::Context *context)
 {
+    mRenderer->getStateManager()->flushQueriesIfNecessary();
     ANGLE_TRY(flush(context));
     if (getFeaturesGL().unbindFBOBeforeSwitchingContext.enabled)
     {

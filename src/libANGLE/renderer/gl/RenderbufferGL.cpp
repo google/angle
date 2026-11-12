@@ -119,7 +119,7 @@ angle::Result RejectIfDriverSizeWraps(const gl::Context *context,
 }  // namespace
 
 RenderbufferGL::RenderbufferGL(const gl::RenderbufferState &state, GLuint id)
-    : RenderbufferImpl(state), mRenderbufferID(id)
+    : RenderbufferImpl(state), mRenderbufferID(id), mNativeInternalFormat(GL_NONE)
 {}
 
 RenderbufferGL::~RenderbufferGL()
@@ -138,6 +138,7 @@ void RenderbufferGL::onDestroy(const gl::Context *context)
     }
 
     StateManagerGL *stateManager = GetStateManagerGL(context);
+    stateManager->flushQueriesIfNecessary();
     stateManager->deleteRenderbuffer(mRenderbufferID);
     mRenderbufferID = 0;
 }
@@ -156,6 +157,11 @@ angle::Result RenderbufferGL::setStorage(const gl::Context *context,
 
     ANGLE_TRY(RejectIfDriverSizeWraps(context, features, renderbufferFormat.internalFormat, width,
                                       height, 0));
+
+    if (mState.getFormat().valid())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
 
     if (features.reattachFboDepthStencilOnReallocation.enabled)
     {
@@ -190,6 +196,11 @@ angle::Result RenderbufferGL::setStorageMultisample(const gl::Context *context,
 
     ANGLE_TRY(RejectIfDriverSizeWraps(context, features, renderbufferFormat.internalFormat, width,
                                       height, samples));
+
+    if (mState.getFormat().valid())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
 
     if (features.reattachFboDepthStencilOnReallocation.enabled)
     {
@@ -234,6 +245,10 @@ angle::Result RenderbufferGL::setStorageMultisample(const gl::Context *context,
 angle::Result RenderbufferGL::setStorageEGLImageTarget(const gl::Context *context,
                                                        egl::Image *image)
 {
+    if (mState.getFormat().valid())
+    {
+        GetStateManagerGL(context)->flushQueriesIfNecessary();
+    }
     ImageGL *imageGL = GetImplAs<ImageGL>(image);
     ANGLE_TRY(imageGL->setRenderbufferStorage(context, this, &mNativeInternalFormat));
     mIsEGLImageTarget = true;
