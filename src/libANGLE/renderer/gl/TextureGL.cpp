@@ -207,6 +207,10 @@ void TextureGL::onDestroy(const gl::Context *context)
 {
     GetImplAs<ContextGL>(context)->flushIfNecessaryBeforeDeleteTextures();
     StateManagerGL *stateManager = GetStateManagerGL(context);
+    if (mState.hasBeenBoundAsAttachment())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
     stateManager->deleteTexture(mTextureID);
     mTextureID = 0;
 }
@@ -312,6 +316,11 @@ angle::Result TextureGL::setImageHelper(const gl::Context *context,
     const FunctionsGL *functions      = GetFunctionsGL(context);
     StateManagerGL *stateManager      = GetStateManagerGL(context);
     const angle::FeaturesGL &features = GetFeaturesGL(context);
+
+    if (mState.hasBeenBoundAsAttachment())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
 
     if (features.reattachFboDepthStencilOnReallocation.enabled)
     {
@@ -851,6 +860,11 @@ angle::Result TextureGL::setCompressedImage(const gl::Context *context,
     size_t level             = static_cast<size_t>(index.getLevelIndex());
     ASSERT(TextureTargetToType(target) == getType());
 
+    if (mState.hasBeenBoundAsAttachment())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
+
     const gl::InternalFormat &originalInternalFormatInfo =
         gl::GetSizedInternalFormatInfo(internalFormat);
 
@@ -1081,6 +1095,11 @@ angle::Result TextureGL::copyImage(const gl::Context *context,
     nativegl::TexImageFormat initTexImageFormat =
         nativegl::GetTexImageFormat(functions, features, internalFormat,
                                     copyInternalFormatInfo.format, copyInternalFormatInfo.type);
+
+    if (mState.hasBeenBoundAsAttachment())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
 
     if (features.flushBeforeDeleteTextureIfCopiedTo.enabled)
     {
@@ -1511,6 +1530,11 @@ angle::Result TextureGL::setStorage(const gl::Context *context,
     StateManagerGL *stateManager      = GetStateManagerGL(context);
     const angle::FeaturesGL &features = GetFeaturesGL(context);
 
+    if (mState.hasBeenBoundAsAttachment())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
+
     if (features.reattachFboDepthStencilOnReallocation.enabled)
     {
         onStateChange(angle::SubjectMessage::ObjectReallocated);
@@ -1743,6 +1767,11 @@ angle::Result TextureGL::setStorageMultisample(const gl::Context *context,
     StateManagerGL *stateManager      = GetStateManagerGL(context);
     const angle::FeaturesGL &features = GetFeaturesGL(context);
 
+    if (mState.hasBeenBoundAsAttachment())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
+
     if (features.reattachFboDepthStencilOnReallocation.enabled)
     {
         onStateChange(angle::SubjectMessage::ObjectReallocated);
@@ -1812,6 +1841,11 @@ angle::Result TextureGL::setStorageExternalMemory(const gl::Context *context,
     StateManagerGL *stateManager      = GetStateManagerGL(context);
     const angle::FeaturesGL &features = GetFeaturesGL(context);
 
+    if (mState.hasBeenBoundAsAttachment())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
+
     MemoryObjectGL *memoryObjectGL = GetImplAs<MemoryObjectGL>(memoryObject);
 
     const gl::InternalFormat &originalInternalFormatInfo =
@@ -1865,6 +1899,10 @@ angle::Result TextureGL::generateMipmap(const gl::Context *context)
     {
         // Force a flush before generating the mipmap, which avoids bad states in the IMG driver.
         ANGLE_GL_TRY(context, stateManager->forcefullyFlush());
+    }
+    else if (mState.hasBeenBoundAsAttachment())
+    {
+        stateManager->flushQueriesIfNecessary();
     }
 
     stateManager->bindTexture(getType(), mTextureID);
@@ -2066,6 +2104,10 @@ angle::Result TextureGL::bindTexImage(const gl::Context *context, egl::Surface *
     ASSERT(getType() == gl::TextureType::_2D || getType() == gl::TextureType::Rectangle);
 
     StateManagerGL *stateManager = GetStateManagerGL(context);
+    if (mState.hasBeenBoundAsAttachment())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
 
     // Make sure this texture is bound
     stateManager->bindTexture(getType(), mTextureID);
@@ -2090,6 +2132,11 @@ angle::Result TextureGL::setEGLImageTarget(const gl::Context *context,
                                            egl::Image *image)
 {
     const angle::FeaturesGL &features = GetFeaturesGL(context);
+
+    if (mState.hasBeenBoundAsAttachment())
+    {
+        GetStateManagerGL(context)->flushQueriesIfNecessary();
+    }
 
     ImageGL *imageGL = GetImplAs<ImageGL>(image);
 
@@ -2593,6 +2640,11 @@ angle::Result TextureGL::recreateTexture(const gl::Context *context)
 {
     const FunctionsGL *functions = GetFunctionsGL(context);
     StateManagerGL *stateManager = GetStateManagerGL(context);
+
+    if (mState.hasBeenBoundAsAttachment())
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
 
     stateManager->bindTexture(getType(), mTextureID);
     stateManager->deleteTexture(mTextureID);

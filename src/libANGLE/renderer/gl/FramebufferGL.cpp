@@ -1418,7 +1418,13 @@ angle::Result FramebufferGL::onAttachmentLayerCountChange(gl::FramebufferAttachm
 {
     ASSERT(!isDefault() && attachment && attachment->isAttached() &&
            attachment->type() == GL_TEXTURE && mFunctions->framebufferTextureLayer);
+    const bool wasDrawFboBound =
+        (mStateManager->getFramebufferID(angle::FramebufferBindingDraw) == mFramebufferID);
     mStateManager->bindFramebuffer(GL_FRAMEBUFFER, mFramebufferID);
+    if (wasDrawFboBound)
+    {
+        mStateManager->flushQueriesIfNecessary();
+    }
     mFunctions->framebufferTextureLayer(GL_FRAMEBUFFER, attachment->getBinding(), 0, 0, 0);
     return angle::Result::Continue;
 }
@@ -1437,7 +1443,14 @@ angle::Result FramebufferGL::syncState(const gl::Context *context,
     const FunctionsGL *functions = GetFunctionsGL(context);
     StateManagerGL *stateManager = GetStateManagerGL(context);
 
+    const bool wasDrawFboBound =
+        (stateManager->getFramebufferID(angle::FramebufferBindingDraw) == mFramebufferID);
     stateManager->bindFramebuffer(GL_FRAMEBUFFER, mFramebufferID);
+
+    if (wasDrawFboBound)
+    {
+        stateManager->flushQueriesIfNecessary();
+    }
 
     // A pointer to one of the attachments for which the texture or the render buffer is not zero.
     const FramebufferAttachment *attachment = nullptr;
