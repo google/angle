@@ -250,6 +250,15 @@ class StateManagerGL final : angle::NonCopyable
     void deleteTransformFeedback(GLuint transformFeedback);
 
     void onSyncedFlushOrFinish();
+    bool hasActiveQueries() const;
+    // For flushQueriesBeforeDeletingOrUnbindingFbo: call while query work may be pending or active
+    // before any native GL call that:
+    //   1. Changes the native draw framebuffer binding or deletes an FBO.
+    //   2. Mutates an already-bound draw FBO in place (attaching/detaching/swapping attachments or
+    //      draw-buffer/parameter state, including internal scratch FBOs).
+    //   3. Reallocates or deletes backing storage of a texture/renderbuffer that may be attached
+    //      to an FBO.
+    void flushQueriesIfNecessary();
     void onFinish();
     ExecutionSerial onFenceSync();
     ExecutionSerial onBeginQuery();
@@ -283,6 +292,7 @@ class StateManagerGL final : angle::NonCopyable
     void onTransformFeedbackStateChange();
     void beginQuery(gl::QueryType type, QueryGL *queryObject, GLuint queryId);
     void endQuery(gl::QueryType type, QueryGL *queryObject, GLuint queryId);
+    void queryCounter(gl::QueryType type, GLuint queryId);
 
     void setAttributeCurrentData(size_t index, const gl::VertexAttribCurrentValueData &data);
 
