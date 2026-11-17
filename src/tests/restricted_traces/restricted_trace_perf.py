@@ -984,11 +984,26 @@ def get_raw_data_name(args):
         return ''
 
 
+def get_traces_with_tag(tag):
+    # Tags follow the trace name and version in restricted_traces.json, e.g.
+    # "ace_racer 1 ci representative"
+    traces_json = os.path.join(angle_path_util.ANGLE_ROOT_DIR, 'src', 'tests', 'restricted_traces',
+                               'restricted_traces.json')
+    with open(traces_json) as f:
+        entries = json.load(f)['traces']
+    return {e.split()[0] for e in entries if tag in e.split()[2:]}
+
+
 def run_traces(args, extra_args):
     # Load trace names
     test_json = os.path.join(args.build_dir, 'gen/trace_list.json')
     with open(os.path.join(DEFAULT_TEST_DIR, test_json)) as f:
         traces = json.loads(f.read())
+
+    if args.tag:
+        tagged = get_traces_with_tag(args.tag)
+        traces = [t for t in traces if t.split(' ')[0] in tagged]
+        logging.info('Running %d traces with tag "%s"', len(traces), args.tag)
 
     failures = []
 
@@ -1148,7 +1163,8 @@ def run_traces(args, extra_args):
     with run_from_dir(args.build_dir):
         android_helper.PrepareTestSuite("angle_trace_tests")
 
-    for trace in fnmatch.filter(traces, args.filter):
+    filters = args.filter.split(',')
+    for trace in [t for t in traces if any(fnmatch.fnmatch(t, f) for f in filters)]:
 
         print(
             "\nStarting run for %s loopcount %i with %s at %s\n" %
@@ -2005,7 +2021,16 @@ def generate_summary(raw_data_filename, summary_filename):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('-f', '--filter', help='Trace filter. Defaults to all.', default='*')
+    parser.add_argument(
+        '-f',
+        '--filter',
+        help='Trace filter, or comma-separated list of filters. Defaults to all.',
+        default='*')
+    parser.add_argument(
+        '--tag',
+        help='Only run traces with this tag in restricted_traces.json, e.g. "representative". '
+        'Can be combined with --filter.',
+        default='')
     parser.add_argument('-l', '--log', help='Logging level.', default=DEFAULT_LOG_LEVEL)
     parser.add_argument(
         '--renderer',
