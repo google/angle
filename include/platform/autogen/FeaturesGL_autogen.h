@@ -884,6 +884,18 @@ struct FeaturesGL : FeatureSetBase
         &members,
     };
 
+    FeatureInfo limitMaxVaryingVectorsTo15 = {
+        "limitMaxVaryingVectorsTo15",
+        FeatureCategory::OpenGLWorkarounds,
+        &members,
+    };
+
+    FeatureInfo limitVertexOutputsAtLinkTime = {
+        "limitVertexOutputsAtLinkTime",
+        FeatureCategory::OpenGLWorkarounds,
+        &members,
+    };
+
 };
 
 inline FeaturesGL::FeaturesGL()  = default;

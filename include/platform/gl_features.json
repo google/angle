@@ -1189,6 +1189,24 @@
                 "driver shader compiler bugs."
             ],
             "issue": "https://crbug.com/542746807"
+        },
+        {
+            "name": "limit_max_varying_vectors_to_15",
+            "category": "Workarounds",
+            "description": [
+                "Clamp GL_MAX_VARYING_VECTORS to 15 and GL_MAX_VARYING_COMPONENTS to 60 on ",
+                "PowerVR drivers."
+            ],
+            "issue": "https://crbug.com/585791244"
+        },
+        {
+            "name": "limit_vertex_outputs_at_link_time",
+            "category": "Workarounds",
+            "description": [
+                "Reject linking programs whose consumed vertex shader outputs exceed ",
+                "GL_MAX_VARYING_COMPONENTS."
+            ],
+            "issue": "https://crbug.com/585791244"
         }
     ]
 }

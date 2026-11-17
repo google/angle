@@ -14,14 +14,18 @@
 #include <limits>
 
 #include "GLSLANG/ShaderLang.h"
+#include "common/CompiledShaderState.h"
 #include "common/android_util.h"
 #include "common/mathutil.h"
 #include "common/platform.h"
 #include "common/string_utils.h"
+#include "common/utilities.h"
 #include "gpu_info_util/SystemInfo.h"
 #include "libANGLE/Buffer.h"
 #include "libANGLE/Caps.h"
 #include "libANGLE/Context.h"
+#include "libANGLE/Program.h"
+#include "libANGLE/ProgramExecutable.h"
 #include "libANGLE/formatutils.h"
 #include "libANGLE/queryconversions.h"
 #include "libANGLE/renderer/driver_utils.h"
@@ -2218,6 +2222,12 @@ void GenerateCaps(const FunctionsGL *functions,
         caps->maxShaderTextureImageUnits[gl::ShaderType::Fragment] =
             std::min(caps->maxShaderTextureImageUnits[gl::ShaderType::Fragment], 13);
     }
+
+    if (features.limitMaxVaryingVectorsTo15.enabled)
+    {
+        caps->maxVaryingVectors    = std::min(caps->maxVaryingVectors, 15);
+        caps->maxVaryingComponents = std::min(caps->maxVaryingComponents, 60);
+    }
 }
 
 bool GetSystemInfoVendorIDAndDeviceID(const FunctionsGL *functions,
@@ -2890,6 +2900,13 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     // which crashes if the EGLImage source has already freed it.
     // https://crbug.com/587099668
     ANGLE_FEATURE_CONDITION(features, finishBeforeDeletingEGLImageRenderbuffer, isPowerVR);
+
+    // PowerVR drivers have a fixed 60-entry internal vertex output table even when reporting
+    // GL_MAX_VARYING_VECTORS > 15. Clamp GL_MAX_VARYING_VECTORS to 15 (60 components) and reject
+    // linking programs whose consumed vertex shader outputs exceed GL_MAX_VARYING_COMPONENTS.
+    // https://crbug.com/585791244
+    ANGLE_FEATURE_CONDITION(features, limitMaxVaryingVectorsTo15, isPowerVR);
+    ANGLE_FEATURE_CONDITION(features, limitVertexOutputsAtLinkTime, isPowerVR);
 
     // Default to state validation disabled. It is extremely costly and should only be enabled
     // explicitly when debugging.
@@ -3848,6 +3865,193 @@ std::string GetVendorString(const FunctionsGL *functions)
 std::string GetVersionString(const FunctionsGL *functions)
 {
     return GetString(functions, GL_VERSION);
+}
+
+namespace
+{
+
+size_t CountBasicTypeVertexOutputs(GLenum type, bool allowComponentSplit)
+{
+    if (type == GL_NONE)
+    {
+        return 0u;
+    }
+
+    const GLenum transposedType      = gl::TransposeMatrixType(type);
+    const size_t vectorCount         = static_cast<size_t>(gl::VariableRowCount(transposedType));
+    const size_t componentsPerVector = static_cast<size_t>(gl::VariableColumnCount(transposedType));
+    // Partial component reads in the fragment shader (e.g., .xz on a vec3 or vec4) can split a
+    // single vector into at most floor((componentsPerVector + 1) / 2) separate outputs.
+    const size_t maxOutputsPerVector =
+        allowComponentSplit ? std::max<size_t>((componentsPerVector + 1u) / 2u, 1u) : 1u;
+    return vectorCount * maxOutputsPerVector;
+}
+
+CheckedNumeric<size_t> CountArrayElements(const sh::ShaderVariable &var)
+{
+    CheckedNumeric<size_t> elements = 1u;
+    for (unsigned int arraySize : var.arraySizes)
+    {
+        elements *= std::max<size_t>(1u, static_cast<size_t>(arraySize));
+    }
+    return elements;
+}
+
+CheckedNumeric<size_t> CountVariableVertexOutputs(const sh::ShaderVariable &var,
+                                                  bool allowComponentSplit)
+{
+    const CheckedNumeric<size_t> elements = CountArrayElements(var);
+    if (var.isStruct())
+    {
+        CheckedNumeric<size_t> fieldSum = 0u;
+        for (const sh::ShaderVariable &field : var.fields)
+        {
+            if (!field.isBuiltIn())
+            {
+                fieldSum += CountVariableVertexOutputs(field, allowComponentSplit);
+            }
+        }
+        return elements * fieldSum;
+    }
+
+    return elements * CountBasicTypeVertexOutputs(var.type, allowComponentSplit);
+}
+
+}  // namespace
+
+bool CountMaxVertexOutputs(
+    const gl::CompiledShaderState &vertexShader,
+    const std::vector<gl::ProgramVaryingRef> &mergedVaryings,
+    bool isSeparable,
+    gl::ShaderType linkedTransformFeedbackStage,
+    const std::vector<gl::TransformFeedbackVarying> &linkedTransformFeedbackVaryings,
+    size_t *outVertexOutputCount)
+{
+    ASSERT(outVertexOutputCount != nullptr);
+
+    // gl_Position always counts as one vertex output (ShaderGL::compile sets initGLPosition = true
+    // on vertex shaders after variable collection).
+    CheckedNumeric<size_t> totalOutputs = 1u;
+    bool countedPointSize               = false;
+    bool countedLayer                   = false;
+    size_t effectiveClipDistanceSize =
+        static_cast<size_t>(std::max(0, vertexShader.clipDistanceSize));
+    size_t effectiveCullDistanceSize =
+        static_cast<size_t>(std::max(0, vertexShader.cullDistanceSize));
+    totalOutputs += effectiveClipDistanceSize;
+    totalOutputs += effectiveCullDistanceSize;
+
+    auto accumulateClipOrCullDistance = [&](const sh::ShaderVariable &var, size_t *effectiveSize) {
+        const CheckedNumeric<size_t> count = CountArrayElements(var);
+        size_t validCount                  = 0u;
+        if (!count.AssignIfValid(&validCount))
+        {
+            totalOutputs += count;
+            return;
+        }
+        if (validCount > *effectiveSize)
+        {
+            totalOutputs += validCount - *effectiveSize;
+            *effectiveSize = validCount;
+        }
+    };
+
+    for (const sh::ShaderVariable &var : vertexShader.outputVaryings)
+    {
+        if (!var.isBuiltIn() || !var.staticUse || var.name == "gl_Position")
+        {
+            continue;
+        }
+        if (var.name == "gl_PointSize")
+        {
+            if (!countedPointSize)
+            {
+                totalOutputs += 1u;
+                countedPointSize = true;
+            }
+        }
+        else if (var.name == "gl_ClipDistance")
+        {
+            accumulateClipOrCullDistance(var, &effectiveClipDistanceSize);
+        }
+        else if (var.name == "gl_CullDistance")
+        {
+            accumulateClipOrCullDistance(var, &effectiveCullDistanceSize);
+        }
+        else
+        {
+            if (var.name == "gl_Layer")
+            {
+                countedLayer = true;
+            }
+            totalOutputs += CountVariableVertexOutputs(var, /*allowComponentSplit=*/false);
+        }
+    }
+
+    // OVR_multiview2 may synthesize gl_Layer and/or a multiview varying during shader translation.
+    if (vertexShader.numViews != -1)
+    {
+        totalOutputs += countedLayer ? 1u : 2u;
+    }
+
+    // Translating clip/cull distance via DeclarePerVertexBlocks may declare gl_PointSize even when
+    // absent from vertexShader.outputVaryings.
+    if ((effectiveClipDistanceSize > 0u || effectiveCullDistanceSize > 0u) && !countedPointSize)
+    {
+        totalOutputs += 1u;
+    }
+
+    // User varyings output from the vertex shader: count those statically read by the next stage
+    // (e.g. fragment shader), and for separable programs also count unmatched outputs
+    // (ref.backShader == nullptr) since a separate downstream stage in a program pipeline may read
+    // them.
+    for (const gl::ProgramVaryingRef &ref : mergedVaryings)
+    {
+        if (ref.frontShaderStage == gl::ShaderType::Vertex && ref.frontShader != nullptr &&
+            !ref.frontShader->isBuiltIn() &&
+            ((ref.backShader != nullptr && ref.backShader->staticUse) ||
+             (isSeparable && ref.backShader == nullptr)))
+        {
+            totalOutputs +=
+                CountVariableVertexOutputs(*ref.frontShader, /*allowComponentSplit=*/true);
+        }
+    }
+
+    // Transform feedback outputs captured from the vertex shader.
+    if (linkedTransformFeedbackStage == gl::ShaderType::Vertex)
+    {
+        for (const gl::TransformFeedbackVarying &tfVarying : linkedTransformFeedbackVaryings)
+        {
+            size_t elementCount = 1u;
+            if (tfVarying.arrayIndex == GL_INVALID_INDEX)
+            {
+                if (tfVarying.isArray())
+                {
+                    elementCount = std::max<size_t>(
+                        1u, static_cast<size_t>(tfVarying.getOutermostArraySize()));
+                }
+                if (tfVarying.name == "gl_ClipDistance")
+                {
+                    elementCount = std::max(elementCount, effectiveClipDistanceSize);
+                }
+                else if (tfVarying.name == "gl_CullDistance")
+                {
+                    elementCount = std::max(elementCount, effectiveCullDistanceSize);
+                }
+            }
+            totalOutputs += CheckedNumeric<size_t>(elementCount) *
+                            CountBasicTypeVertexOutputs(tfVarying.type,
+                                                        /*allowComponentSplit=*/false);
+        }
+    }
+
+    if (!totalOutputs.AssignIfValid(outVertexOutputCount))
+    {
+        *outVertexOutputCount = 0u;
+        return false;
+    }
+
+    return true;
 }
 
 }  // namespace rx
