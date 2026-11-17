@@ -34,7 +34,9 @@
 #include <cassert>
 #include <fstream>
 #include <functional>
+#include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string_view>
 
@@ -139,7 +141,14 @@ class TracePerfTest : public ANGLERenderTest
         return static_cast<int>(frameCount());
     }
 
-    void TestBody() override { run(); }
+    void TestBody() override
+    {
+        run();
+        if (gFrameTimesFile)
+        {
+            writeFrameTimesFile();
+        }
+    }
 
     bool traceNameIs(std::string_view name) const
     {
@@ -176,6 +185,26 @@ class TracePerfTest : public ANGLERenderTest
 
     void MaybeSwitchToMainContext(EGLContext currentEglContext);
     void MaybeSwitchToTraceContext(EGLContext currentEglContext);
+
+    // Per-frame timing, enabled with --frame-times-file.  All times are seconds relative to the
+    // start of the trial.
+    struct FrameTimeSample
+    {
+        uint32_t trial;
+        uint32_t frame;
+        double beginSec;
+        double replayEndSec;
+        double endSec;
+    };
+    void recordFrameTimeSample(double beginSec, double replayEndSec);
+    void writeFrameTimesFile();
+
+    std::vector<FrameTimeSample> mFrameTimeSamples;
+    // Incremented at the start of every trial (including warmup trials, if any).
+    uint32_t mFrameTimeTrialCount = 0;
+    // Duration of the trace's setup (SetupReplay() and a glFinish()), which runs once before the
+    // first trial.
+    double mSetupTimeSec = 0.0;
 
     std::unique_ptr<const TracePerfParams> mParams;
 
@@ -1349,6 +1378,12 @@ TracePerfTest::TracePerfTest(std::unique_ptr<const TracePerfParams> params)
         mStepsToRun = frameCount();
     }
 
+    if (gFrameTimesFile)
+    {
+        // Avoid reallocations mid-trial for the common case of a few passes through the trace.
+        mFrameTimeSamples.reserve(static_cast<size_t>(frameCount()) * (gTestTrials + 1));
+    }
+
     if (gRunToKeyFrame)
     {
         if (mParams->traceInfo.keyFrames.empty())
@@ -1379,6 +1414,8 @@ void TracePerfTest::startTest()
         // unaligned run left pending work.
         glFlush();
     }
+
+    mFrameTimeTrialCount++;
 
     ANGLERenderTest::startTest();
 }
@@ -1528,9 +1565,13 @@ void TracePerfTest::initializeBenchmark()
     }
 
     // Potentially slow. Can load a lot of resources.
+    Timer setupTimer;
+    setupTimer.start();
     mTraceReplay->setupReplay();
 
     glFinish();
+    setupTimer.stop();
+    mSetupTimeSec = setupTimer.getElapsedWallClockTime();
 
     ASSERT_GE(mEndFrame, mStartFrame);
 
@@ -1588,6 +1629,65 @@ void TracePerfTest::sampleTime()
     }
 }
 
+void TracePerfTest::recordFrameTimeSample(double beginSec, double replayEndSec)
+{
+    FrameTimeSample sample;
+    sample.trial        = mFrameTimeTrialCount > 0 ? mFrameTimeTrialCount - 1 : 0;
+    sample.frame        = mCurrentFrame;
+    sample.beginSec     = beginSec;
+    sample.replayEndSec = replayEndSec;
+    sample.endSec       = mTrialTimer.getElapsedWallClockTime();
+    mFrameTimeSamples.push_back(sample);
+}
+
+void TracePerfTest::writeFrameTimesFile()
+{
+    ASSERT(gFrameTimesFile != nullptr);
+    if (mFrameTimeSamples.empty())
+    {
+        return;
+    }
+
+    std::ofstream out(gFrameTimesFile);
+    if (!out)
+    {
+        std::cerr << "Unable to open frame times file for writing: " << gFrameTimesFile << "\n";
+        return;
+    }
+
+    // begin_ms:    start of the frame, relative to the start of the trial
+    // replay_ms:   duration of replayFrame() (the trace's GL calls)
+    // frame_ms:    start of the frame through swap (or offscreen blit/flush/wait)
+    // interval_ms: end of the previous frame (or start of the trial) to the end of this frame
+    // The first row is the trace's setup (SetupReplay() and a glFinish()), with trial "setup" and
+    // frame 0.  It runs once, before the first trial.
+    out << "trial,frame,begin_ms,replay_ms,frame_ms,interval_ms\n";
+    out << std::fixed << std::setprecision(4);
+
+    constexpr double kMsPerSec = 1000.0;
+    const double setupMs       = mSetupTimeSec * kMsPerSec;
+    out << "setup,0," << 0.0 << "," << setupMs << "," << setupMs << "," << setupMs << "\n";
+
+    uint32_t prevTrial = std::numeric_limits<uint32_t>::max();
+    double prevEndSec  = 0.0;
+    for (const FrameTimeSample &sample : mFrameTimeSamples)
+    {
+        if (sample.trial != prevTrial)
+        {
+            prevTrial  = sample.trial;
+            prevEndSec = 0.0;
+        }
+        out << sample.trial << "," << sample.frame << "," << sample.beginSec * kMsPerSec << ","
+            << (sample.replayEndSec - sample.beginSec) * kMsPerSec << ","
+            << (sample.endSec - sample.beginSec) * kMsPerSec << ","
+            << (sample.endSec - prevEndSec) * kMsPerSec << "\n";
+        prevEndSec = sample.endSec;
+    }
+
+    std::cout << "Wrote " << mFrameTimeSamples.size() << " per-frame time samples to "
+              << gFrameTimesFile << "\n";
+}
+
 void TracePerfTest::MaybeSwitchToMainContext(EGLContext currentEglContext)
 {
     if (currentEglContext != mEglContext)
@@ -1621,6 +1721,9 @@ void TracePerfTest::drawBenchmark()
         static_cast<double>(kOffscreenWidth / static_cast<double>(kFramesPerX)));
     const uint32_t kOffscreenFrameHeight = static_cast<uint32_t>(
         static_cast<double>(kOffscreenHeight / static_cast<double>(kFramesPerY)));
+
+    const bool trackFrameTimes = gFrameTimesFile != nullptr;
+    const double frameBeginSec = trackFrameTimes ? mTrialTimer.getElapsedWallClockTime() : 0.0;
 
     // Add a time sample from GL and the host.
     if (mCurrentFrame == mStartFrame)
@@ -1664,9 +1767,11 @@ void TracePerfTest::drawBenchmark()
     const double beginReplayFrameTimeSec =
         gTrackFrameWallTime ? mTrialTimer.getElapsedWallClockTime() : 0.0;
     mTraceReplay->replayFrame(mCurrentFrame);
+    const double replayEndSec =
+        (gTrackFrameWallTime || trackFrameTimes) ? mTrialTimer.getElapsedWallClockTime() : 0.0;
     if (gTrackFrameWallTime)
     {
-        mFrameWallTimeSec += mTrialTimer.getElapsedWallClockTime() - beginReplayFrameTimeSec;
+        mFrameWallTimeSec += replayEndSec - beginReplayFrameTimeSec;
     }
     stopVulkanApiTimer();
 
@@ -1821,6 +1926,12 @@ void TracePerfTest::drawBenchmark()
     }
 
     ANGLE_TRACE_EVENT_END("gpu.angle");
+
+    // Record before resetReplay() below so the reset cost isn't attributed to the last frame.
+    if (trackFrameTimes)
+    {
+        recordFrameTimeSample(frameBeginSec, replayEndSec);
+    }
 
     mTotalFrameCount++;
 
