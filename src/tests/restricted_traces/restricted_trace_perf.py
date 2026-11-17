@@ -77,16 +77,23 @@ Result = namedtuple('Result', ['stdout', 'stderr', 'time'])
 
 class _global(object):
     current_user = None
+    package = None
     storage_dir = None
     cache_dir = None
 
 
+def set_test_package(package):
+    # Trace-per-APK builds use a different package for each trace
+    _global.package = package
+    _global.storage_dir = '/data/user/' + _global.current_user + '/' + package + '/files'
+    _global.cache_dir = '/data/user_de/' + _global.current_user + '/' + package + '/cache'
+    logging.debug('Running with user %s, package %s, storage %s, cache %s', _global.current_user,
+                  _global.package, _global.storage_dir, _global.cache_dir)
+
+
 def init():
     _global.current_user = run_adb_shell_command('am get-current-user').strip()
-    _global.storage_dir = '/data/user/' + _global.current_user + '/com.android.angle.test/files'
-    _global.cache_dir = '/data/user_de/' + _global.current_user + '/com.android.angle.test/cache'
-    logging.debug('Running with user %s, storage %s, cache %s', _global.current_user,
-                  _global.storage_dir, _global.cache_dir)
+    set_test_package(android_helper.CurrentPackage())
 
 
 def run_async_adb_shell_command(cmd):
@@ -281,7 +288,8 @@ def run_trace(trace, args, screenshot_device_dir, extra_args):
             os.path.join(angle_path_util.ANGLE_ROOT_DIR, 'src', 'tests', 'restricted_traces',
                          'gpumem.sh'), '/data/local/tmp'
         ])
-        memory_command = 'sh /data/local/tmp/gpumem.sh 0.25 ' + _global.storage_dir
+        memory_command = ('sh /data/local/tmp/gpumem.sh 0.25 ' + _global.storage_dir + ' ' +
+                          _global.package)
         memory_process = run_async_adb_shell_command(memory_command)
 
     flags = [
@@ -343,10 +351,10 @@ am instrument -w \
     -e org.chromium.native_test.NativeTestInstrumentationTestRunner.ShardNanoTimeout "1000000000000000000" \
     -e org.chromium.native_test.NativeTestInstrumentationTestRunner.NativeTestActivity \
     com.android.angle.test.AngleUnitTestActivity \
-    com.android.angle.test/org.chromium.build.gtest_apk.NativeTestInstrumentationTestRunner
+    {package}/org.chromium.build.gtest_apk.NativeTestInstrumentationTestRunner
     '''.format(
-        flags=r' '.join(flags),
-        storage=_global.storage_dir).strip()  # Note: space escaped due to subprocess shell=True
+        flags=r' '.join(flags), storage=_global.storage_dir,
+        package=_global.package).strip()  # Note: space escaped due to subprocess shell=True
 
     start_time = time.time()
     result = run_adb_shell_command(shell_command)
@@ -425,7 +433,7 @@ def get_gpu_memory(trace_duration):
 
         # Look for this line and grab the last entry:
         #   com.android.angle.test:test_process 31933
-        if "com.android.angle.test" in line:
+        if line.startswith(_global.package + ':'):
             test_process = line.split()[-1]
             logging.debug('test_process: %s' % test_process)
             continue
@@ -719,13 +727,13 @@ def collect_cpu_inst(done_event, target_cpu_inst, results):
         else:
             assert target_cpu_inst == 'user_and_kernel', 'Unrecognized target_cpu_inst option: %s' % target_cpu_inst
 
-        # Collect cpu instructions of "com.android.angle.test:test_process"
+        # Collect cpu instructions of the test app (_global.package)
         run_adb_shell_command(f'''simpleperf record \
             -o {tmp_data_file} \
             -e {event} \
             -f 4000 \
             -g \
-            --app com.android.angle.test''')
+            --app {_global.package}''')
 
         # Get the start time of simple perf to filter simpleperf data file
         start_ns = run_adb_shell_command(f'''simpleperf report-sample \
@@ -1172,6 +1180,7 @@ def run_traces(args, extra_args):
 
         with run_from_dir(args.build_dir):
             android_helper.PrepareRestrictedTraces([trace])
+        set_test_package(android_helper.CurrentPackage())
 
         # Start with clean data containers for each trace
         rows.clear()
@@ -1200,16 +1209,14 @@ def run_traces(args, extra_args):
 
                 if renderer == "native":
                     # Force the settings to native
-                    run_adb_shell_command(
-                        'settings put global angle_gl_driver_selection_pkgs com.android.angle.test'
-                    )
+                    run_adb_shell_command('settings put global angle_gl_driver_selection_pkgs ' +
+                                          _global.package)
                     run_adb_shell_command(
                         'settings put global angle_gl_driver_selection_values native')
                 elif renderer == "vulkan":
                     # Force the settings to ANGLE
-                    run_adb_shell_command(
-                        'settings put global angle_gl_driver_selection_pkgs com.android.angle.test'
-                    )
+                    run_adb_shell_command('settings put global angle_gl_driver_selection_pkgs ' +
+                                          _global.package)
                     run_adb_shell_command(
                         'settings put global angle_gl_driver_selection_values angle')
                 elif renderer == "default":
@@ -1225,13 +1232,22 @@ def run_traces(args, extra_args):
                     logging.error('Unsupported renderer {}'.format(renderer))
                     exit()
 
-                if args.angle_package == 'system':
+                angle_package = args.angle_package
+                if android_helper.IsTracePerApkMode() and angle_package == DEFAULT_ANGLE_PACKAGE:
+                    # The default means "the test APK": the trace's own APK if it bundles ANGLE,
+                    # otherwise the ANGLE already on the device
+                    if android_helper.TracePackageBundlesAngle():
+                        angle_package = _global.package
+                    else:
+                        angle_package = 'system'
+
+                if angle_package == 'system':
                     # Clear the debug package so ANGLE will be loaded from /system/lib64
                     run_adb_shell_command('settings delete global angle_debug_package')
                 else:
                     # Otherwise, load ANGLE from the specified APK
                     run_adb_shell_command('settings put global angle_debug_package ' +
-                                          args.angle_package)
+                                          angle_package)
 
                 # Remove any previous perf results
                 cleanup()
@@ -2099,6 +2115,15 @@ def main():
         'already on the device',
         default=DEFAULT_ANGLE_PACKAGE)
     parser.add_argument(
+        '--trace-per-apk',
+        help='Run the traces from the trace APKs of a build with ' + 'angle_trace_per_apk = true.',
+        action='store_true')
+    parser.add_argument(
+        '--keep-trace-apks',
+        help='With --trace-per-apk: keep each trace APK installed after its tests, instead of ' +
+        'uninstalling it before the next trace and at the end of the run.',
+        action='store_true')
+    parser.add_argument(
         '--build-dir',
         help='Where to find the APK on the host, i.e. out/Android. If unset, it is assumed you ' +
         'are running from the build dir already, or are using the wrapper script ' +
@@ -2192,7 +2217,9 @@ def main():
     else:
 
         with run_from_dir(args.build_dir):
-            android_helper.Initialize("angle_trace_tests")  # includes adb root
+            # Includes adb root
+            android_helper.Initialize("angle_trace_tests", args.trace_per_apk)
+            android_helper.SetKeepTraceApks(args.keep_trace_apks)
 
         # Determine some starting parameters
         init()
@@ -2213,6 +2240,7 @@ def main():
             run_adb_shell_command('settings delete global angle_debug_package')
             run_adb_shell_command('settings delete global angle_gl_driver_selection_pkgs')
             run_adb_shell_command('settings delete global angle_gl_driver_selection_values')
+            android_helper.UninstallCurrentTraceApk()
 
     return 0
 

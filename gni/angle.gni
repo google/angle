@@ -53,6 +53,15 @@ declare_args() {
   # Benchmark mode golden default directory
   angle_standalone_benchmark_goldens_dir = ""
 
+  # Build one self-contained APK, including ANGLE, libs, and binary data for
+  # each trace This obviates the need to push any additional files.
+  angle_trace_per_apk = false
+
+  # Trim the trace APKs to just what's needed to run the GLES workload,
+  # leaving out ANGLE, the Vulkan validation layers, and any other files
+  # not needed to run the trace.
+  angle_trace_apks_trimmed = false
+
   # Whether the ANGLE translator should be built with IR instead
   # THIS IS CURRENTLY EXPERIMENTAL.
   angle_ir = false

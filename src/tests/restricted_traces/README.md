@@ -99,6 +99,17 @@ Common options used are:
 --use-gl=native
 ```
 
+### Trace-per-APK builds for Android
+On Android, the traces can also be built as one self-contained APK per trace, alongside
+`angle_trace_tests`. Once the APK is installed, the trace can be run from the app drawer or with
+`adb shell am instrument`, with no other files to push to the device. Add these GN args:
+```
+build_angle_trace_perf_tests = true
+angle_trace_per_apk = true
+```
+See [TracePerApk.md](../../../doc/TracePerApk.md) for building, running and the ANGLE scripts in
+this mode.
+
 ### Building and running all traces for Android
 Our trace library has gotten large enough that they no longer fit in a single APK.  To support building and running the entire library, we can compile the libraries by themselves, outside of the APK, and push them to locations accessible by the test harness.
 

@@ -830,15 +830,32 @@ void ValidateSerializedState(const char *serializedState, const char *fileName, 
     gCurrentTracePerfTest->validateSerializedState(serializedState, fileName, line);
 }
 
+// Use instead of angle::FindTestDataPath for all test data in this file. Trace APKs search their
+// app data directory first, where their test data is extracted while other tests search it last
+bool FindTraceHarnessDataPath(const char *searchPath, char *dataPathOut, size_t maxDataPathOutLen)
+{
+#if defined(ANGLE_TRACE_DATA_IN_APK)
+    const std::string appDataPath =
+        AndroidWindow::GetApplicationDirectory() + "/chromium_tests_root/" + searchPath;
+    if (appDataPath.size() < maxDataPathOutLen &&
+        (angle::IsDirectory(appDataPath.c_str()) || std::ifstream(appDataPath).good()))
+    {
+        snprintf(dataPathOut, maxDataPathOutLen, "%s", appDataPath.c_str());
+        return true;
+    }
+#endif  // defined(ANGLE_TRACE_DATA_IN_APK)
+    return angle::FindTestDataPath(searchPath, dataPathOut, maxDataPathOutLen);
+}
+
 bool FindTraceTestDataPath(const char *traceName, char *testDataDirOut, size_t maxDataDirLen)
 {
     std::string relativeTestDataDir = ConcatenatePath(kTraceTestFolder, traceName);
-    return angle::FindTestDataPath(relativeTestDataDir.c_str(), testDataDirOut, maxDataDirLen);
+    return FindTraceHarnessDataPath(relativeTestDataDir.c_str(), testDataDirOut, maxDataDirLen);
 }
 
 bool FindRootTraceTestDataPath(char *testDataDirOut, size_t maxDataDirLen)
 {
-    return angle::FindTestDataPath(kTraceTestFolder, testDataDirOut, maxDataDirLen);
+    return FindTraceHarnessDataPath(kTraceTestFolder, testDataDirOut, maxDataDirLen);
 }
 
 GPUTestConfig::API getTestConfigAPIFromRenderer(angle::GLESDriverType driverType,
@@ -934,7 +951,8 @@ TracePerfTest::TracePerfTest(std::unique_ptr<const TracePerfParams> params)
         "src/tests/perf_tests/angle_trace_tests_expectations.txt";
     constexpr size_t kMaxPath = 512;
     std::array<char, kMaxPath> foundDataPath;
-    if (!angle::FindTestDataPath(kTestExpectationsPath, foundDataPath.data(), foundDataPath.size()))
+    if (!FindTraceHarnessDataPath(kTestExpectationsPath, foundDataPath.data(),
+                                  foundDataPath.size()))
     {
         failTest(std::string("Unable to find ANGLE trace tests expectations path: ") +
                  std::string(kTestExpectationsPath));
@@ -1424,7 +1442,7 @@ std::string FindTraceGzPath(const std::string &traceName)
     std::stringstream pathStream;
 
     char genDir[kMaxPath] = {};
-    if (!angle::FindTestDataPath("gen", genDir, kMaxPath))
+    if (!FindTraceHarnessDataPath("gen", genDir, kMaxPath))
     {
         return "";
     }
@@ -2557,7 +2575,14 @@ using namespace params;
 
 void RegisterTraceTests()
 {
-    GLESDriverType driverType = GetDriverTypeFromString(gUseGL, GLESDriverType::AngleEGL);
+#if defined(ANGLE_TRACE_DEFAULT_TO_SYSTEM_EGL)
+    // Trace APKs without bundled ANGLE default to the platform EGL loader, just as if
+    // --use-gl=system was specified
+    constexpr GLESDriverType kDefaultDriverType = GLESDriverType::SystemEGL;
+#else
+    constexpr GLESDriverType kDefaultDriverType = GLESDriverType::AngleEGL;
+#endif  // defined(ANGLE_TRACE_DEFAULT_TO_SYSTEM_EGL)
+    GLESDriverType driverType = GetDriverTypeFromString(gUseGL, kDefaultDriverType);
     GLenum platformType       = EGL_PLATFORM_ANGLE_TYPE_DEFAULT_ANGLE;
     GLenum deviceType         = EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE_ANGLE;
     if (IsANGLE(driverType))
@@ -2578,7 +2603,7 @@ void RegisterTraceTests()
     std::vector<std::string> traces;
     {
         char traceListPath[kMaxPath] = {};
-        if (!angle::FindTestDataPath("gen/trace_list.json", traceListPath, kMaxPath))
+        if (!FindTraceHarnessDataPath("gen/trace_list.json", traceListPath, kMaxPath))
         {
             ERR() << "Cannot find gen/trace_list.json";
             return;
