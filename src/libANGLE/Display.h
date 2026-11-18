@@ -15,7 +15,9 @@
 #include <atomic>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "common/SimpleMutex.h"
@@ -220,6 +222,63 @@ inline void IncrementCurrentThreadDisplayRefCount() {}
 inline void DecrementCurrentThreadDisplayRefCount() {}
 #endif
 
+class DisplayInitKey;
+
+// Wrapper for ThreadSafeDisplay members that may only be modified in Display::initialize() (and
+// reset in Display::terminate()), enforcing constness at compile time everywhere else.
+template <typename T>
+class DisplayInitOnly final : angle::NonCopyable
+{
+  public:
+    DisplayInitOnly()  = default;
+    ~DisplayInitOnly() = default;
+
+    const T &get() const { return mValue; }
+    const T &operator*() const { return mValue; }
+    const T *operator->() const { return &mValue; }
+
+    T &getMutable(const DisplayInitKey &) { return mValue; }
+    template <typename U>
+    void set(const DisplayInitKey &, U &&value)
+    {
+        mValue = std::forward<U>(value);
+    }
+    void reset(const DisplayInitKey &) { mValue = T{}; }
+
+  private:
+    T mValue{};
+};
+
+class DisplayDynamicStringKey;
+
+// Wrapper for ThreadSafeDisplay string members that are initialized in Display::initialize() and
+// may be updated under mDisplayMutex (e.g., on GPU switch) while read locklessly via
+// ThreadSafeDisplay.  All previously published strings remain alive in mStrings until destruction,
+// so const char * pointers returned by eglQueryString() never dangle across updates.
+class DisplayDynamicString final : angle::NonCopyable
+{
+  public:
+    DisplayDynamicString()  = default;
+    ~DisplayDynamicString() = default;
+
+    const std::string &get() const
+    {
+        const std::string *str = mCurrent.load(std::memory_order_acquire);
+        ASSERT(str != nullptr);
+        return *str;
+    }
+
+    void set(const DisplayDynamicStringKey &, std::string value)
+    {
+        const auto it = mStrings.insert(std::move(value)).first;
+        mCurrent.store(&*it, std::memory_order_release);
+    }
+
+  private:
+    std::set<std::string> mStrings;
+    std::atomic<const std::string *> mCurrent{nullptr};
+};
+
 // Access to this class is thread safe, i.e. can be called from multiple threads without holding the
 // display's mutex lock.
 class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
@@ -242,14 +301,14 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
     bool isInitializedAndNotTerminating() const;
     bool isDeviceLost() const;
 
-    const DisplayExtensions &getExtensions() const { return mDisplayExtensions; }
-    const angle::FrontendFeatures &getFrontendFeatures() const { return mFrontendFeatures; }
+    const DisplayExtensions &getExtensions() const { return mDisplayExtensions.get(); }
+    const angle::FrontendFeatures &getFrontendFeatures() const { return mFrontendFeatures.get(); }
 
-    const std::string &getExtensionString() const { return mDisplayExtensionString; }
-    const std::string &getVendorString() const { return mVendorString; }
-    const std::string &getVersionString() const { return mVersionString; }
-    const std::string &getClientAPIString() const { return mClientAPIString; }
-    const std::string &getRendererString() const { return mRendererString; }
+    const std::string &getExtensionString() const { return mDisplayExtensionString.get(); }
+    const std::string &getVendorString() const { return mVendorString.get(); }
+    const std::string &getVersionString() const { return mVersionString.get(); }
+    const std::string &getClientAPIString() const { return mClientAPIString.get(); }
+    const std::string &getRendererString() const { return mRendererString.get(); }
 
     std::vector<const Config *> getConfigs(const AttributeMap &attribs) const;
     std::vector<const Config *> chooseConfig(const AttributeMap &attribs) const;
@@ -430,16 +489,16 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
 
     rx::ThreadSafeDisplayImpl *mThreadSafeImpl;
 
-    DisplayExtensions mDisplayExtensions;
-    angle::FrontendFeatures mFrontendFeatures;
+    DisplayInitOnly<DisplayExtensions> mDisplayExtensions;
+    DisplayInitOnly<angle::FrontendFeatures> mFrontendFeatures;
 
-    ConfigSet mConfigSet;
+    DisplayInitOnly<ConfigSet> mConfigSet;
 
-    std::string mDisplayExtensionString;
-    std::string mVendorString;
-    std::string mVersionString;
-    std::string mClientAPIString;
-    std::string mRendererString;
+    DisplayInitOnly<std::string> mDisplayExtensionString;
+    DisplayDynamicString mVendorString;
+    DisplayInitOnly<std::string> mVersionString;
+    DisplayInitOnly<std::string> mClientAPIString;
+    DisplayInitOnly<std::string> mRendererString;
 
     SyncSet mSyncSet;
     StreamSet mStreamSet;
@@ -562,7 +621,9 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
 
     const Caps &getCaps() const;
 
-    // Builds the string returned by glGetString(GL_RENDERER).
+    // Builds the renderer string used to snapshot eglQueryString(EGL_RENDERER_STRING_ANGLE) in
+    // initialize() and to populate glGetString(GL_RENDERER).
+    // Safe to call without mDisplayMutex when a context is current on the calling thread.
     std::string generateRendererString(bool includeFullVersion) const;
 
     std::string getBackendRendererDescription() const;
@@ -580,8 +641,6 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
     gl::Version getMaxSupportedESVersion() const;
 
     const DisplayState &getState() const { return mState; }
-
-    void overrideFrontendFeatures(const std::vector<std::string> &featureNames, bool enabled);
 
     const angle::FeatureList &getFeatures() const { return mFeatures; }
 
@@ -643,12 +702,9 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
     void setAttributes(const AttributeMap &attribMap) { mAttributeMap = attribMap; }
     void setupDisplayPlatform(rx::DisplayImpl *impl);
 
-    void initDisplayExtensions();
-    void initVendorString();
-    void initVersionString();
-    void initClientAPIString();
-    void initRendererString();
-    void initializeFrontendFeatures();
+    DisplayExtensions generateDisplayExtensions() const;
+    std::string generateVendorString() const;
+    void initializeFrontendFeatures(angle::FrontendFeatures *frontendFeatures) const;
 
     Error destroyInvalidEglObjects();
 
@@ -686,6 +742,23 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
     template <typename DisplayT>
     friend class ScopedDisplayLockAndRefT;
     mutable angle::SimpleMutex mDisplayMutex;
+};
+
+class DisplayInitKey final : angle::NonCopyable
+{
+  private:
+    friend Error Display::initialize();
+    friend Error Display::terminate(Thread *thread, Display::TerminateReason terminateReason);
+    DisplayInitKey() = default;
+};
+
+class DisplayDynamicStringKey final : angle::NonCopyable
+{
+  private:
+    friend Error Display::initialize();
+    friend void Display::onSubjectStateChange(angle::SubjectIndex index,
+                                              angle::SubjectMessage message);
+    DisplayDynamicStringKey() = default;
 };
 
 template <typename DisplayT>

@@ -1076,7 +1076,8 @@ EGLLabelKHR Context::getLabel() const
     return mLabel;
 }
 
-// Make sure this function only uses ThreadSafeDisplay since caller will not take display lock.
+// Make sure this function only uses ThreadSafeDisplay (or Display methods documented as safe
+// without mDisplayMutex when a context is current) since caller will not take display lock.
 egl::Error Context::makeCurrent(egl::ThreadSafeDisplay *display,
                                 egl::Surface *drawSurface,
                                 egl::Surface *readSurface)
@@ -1095,6 +1096,8 @@ egl::Error Context::makeCurrent(egl::ThreadSafeDisplay *display,
     if (!mHasBeenCurrent)
     {
         initializeDefaultResources();
+        // initRendererString() calls Display::generateRendererString(), which is safe without
+        // mDisplayMutex once the backend context is current on this thread.
         initRendererString();
         initVendorString();
         initVersionStrings();
@@ -4560,6 +4563,8 @@ void Context::initCaps()
 #endif
     }
 
+    bool disableProgramBinary = mDisplay->getFrontendFeatures().disableProgramBinary.enabled;
+
     // If we're capturing application calls for replay, apply some feature limits to increase
     // portability of the trace.
     if (getShareGroup()->getFrameCaptureShared()->enabled() ||
@@ -4576,7 +4581,7 @@ void Context::initCaps()
             // Some apps insist on being able to use glProgramBinary. For those, we'll allow the
             // extension to remain on. Otherwise, force the extension off.
             INFO() << "Disabling GL_OES_get_program_binary for trace portability";
-            mDisplay->overrideFrontendFeatures({"disable_program_binary"}, true);
+            disableProgramBinary = true;
         }
 
         // Set to the most common limit per gpuinfo.org. Required for several platforms we test.
@@ -4696,7 +4701,7 @@ void Context::initCaps()
     }
 
     // Disable support for OES_get_program_binary
-    if (mDisplay->getFrontendFeatures().disableProgramBinary.enabled)
+    if (disableProgramBinary)
     {
         extensions->getProgramBinaryOES = false;
         caps->shaderBinaryFormats.clear();
@@ -9831,9 +9836,10 @@ egl::Error Context::reacquireHighPowerGPU()
 
 void Context::onGPUSwitch()
 {
-    // Re-initialize the renderer string, which just changed, and
+    // Re-initialize the renderer and vendor strings, which just changed, and
     // which must be visible to applications.
     initRendererString();
+    initVendorString();
 }
 
 egl::Error Context::acquireExternalContext(egl::Surface *drawAndReadSurface)
