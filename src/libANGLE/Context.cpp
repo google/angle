@@ -10369,8 +10369,9 @@ ErrorSet::ErrorSet(Debug *debug,
       mContextLostForced(false),
       mResetStatus(GraphicsResetStatus::NoError),
       mErrorMessageCount(0),
-      // Limit the error message spam to a small number when the context is not in debug mode, as
-      // some apps make invalid but harmless calls and the spam has a non-trivial cost.
+      // Limit the error message spam to a small number when the context is not in debug mode and
+      // GL_DEBUG_OUTPUT is disabled, as some apps make invalid but harmless calls and the spam has
+      // a non-trivial cost.
       //
       // Note: mMaxErrorMessages is kept far from max to avoid overflowing mErrorMessageCount in
       // case of multiple contexts simultaneously adding (context loss) errors, hence the division
@@ -10424,9 +10425,11 @@ void ErrorSet::validationError(angle::EntryPoint entryPoint, GLenum errorCode, c
     // first few messages. This can still be helpful to application developers who can fix the first
     // few errors more easily and get more messages on the next run.
     //
-    // The error messages are always reported for Chromium which uses the debug callback to detect
-    // errors instead of glGetError().
+    // The error messages are always reported when GL_DEBUG_OUTPUT is enabled (so applications and
+    // KHR_debug tests receive all messages), and for Chromium which uses the debug callback to
+    // detect errors instead of glGetError().
     reportMessage =
+        mDebug->isOutputEnabled() ||
         MessageCounterBelowMaxRepeat(&mErrorMessageCount, mMaxErrorMessages, &isLastMessage);
 #endif
 
