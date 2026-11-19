@@ -94,15 +94,19 @@ class TextureMultisampleTest : public ANGLETest<>
                !EnsureGLExtensionEnabled("GL_ANGLE_texture_multisample");
     }
 
-    const char *multisampleTextureFragmentShader()
+    const std::string multisampleTextureFetchFragmentShader(int version, const char *type)
     {
-        return R"(#version 300 es
-#extension GL_ANGLE_texture_multisample : require
-precision highp float;
+        std::stringstream result;
+        result << "#version " << version << " es\n";
+        if (version == 300)
+        {
+            result << "#extension GL_ANGLE_texture_multisample : require\n";
+        }
+        result << R"(precision highp float;
 precision highp int;
-
-uniform highp sampler2DMS tex;
-uniform int sampleNum;
+)";
+        result << "uniform highp " << type << " tex;\n";
+        result << R"(uniform int sampleNum;
 
 in vec4 v_position;
 out vec4 my_FragColor;
@@ -110,85 +114,29 @@ out vec4 my_FragColor;
 void main() {
     ivec2 texSize = textureSize(tex);
     ivec2 sampleCoords = ivec2((v_position.xy * 0.5 + 0.5) * vec2(texSize.xy - 1));
-    my_FragColor = texelFetch(tex, sampleCoords, sampleNum);
+    my_FragColor = vec4(texelFetch(tex, sampleCoords, sampleNum));
 }
 )";
+        return result.str();
     }
 
-    const char *blitArrayTextureLayerFragmentShader300()
+    const std::string multisampleArrayTextureFetchFragmentShader(int version, const char *type)
     {
-        return R"(#version 300 es
-#extension GL_ANGLE_texture_multisample : require
-precision highp float;
+        std::stringstream result;
+        result << "#version " << version << " es\n";
+        if (version == 300)
+        {
+            result << "#extension GL_ANGLE_texture_multisample : require\n";
+        }
+        else if (version == 310)
+        {
+            result << "#extension GL_OES_texture_storage_multisample_2d_array : require\n";
+        }
+        result << R"(precision highp float;
 precision highp int;
-
-uniform highp sampler2DMSArray tex;
-uniform int layer;
-uniform int sampleNum;
-
-in vec4 v_position;
-out vec4 my_FragColor;
-
-void main() {
-    ivec3 texSize = textureSize(tex);
-    ivec2 sampleCoords = ivec2((v_position.xy * 0.5 + 0.5) * vec2(texSize.xy - 1));
-    my_FragColor = texelFetch(tex, ivec3(sampleCoords, layer), sampleNum);
-}
 )";
-    }
-
-    const char *blitArrayTextureLayerFragmentShader310()
-    {
-        return R"(#version 310 es
-#extension GL_OES_texture_storage_multisample_2d_array : require
-precision highp float;
-precision highp int;
-
-uniform highp sampler2DMSArray tex;
-uniform int layer;
-uniform int sampleNum;
-
-in vec4 v_position;
-out vec4 my_FragColor;
-
-void main() {
-    ivec3 texSize = textureSize(tex);
-    ivec2 sampleCoords = ivec2((v_position.xy * 0.5 + 0.5) * vec2(texSize.xy - 1));
-    my_FragColor = texelFetch(tex, ivec3(sampleCoords, layer), sampleNum);
-}
-)";
-    }
-
-    const char *blitArrayTextureLayerFragmentShader320()
-    {
-        return R"(#version 320 es
-precision highp float;
-precision highp int;
-
-uniform highp sampler2DMSArray tex;
-uniform int layer;
-uniform int sampleNum;
-
-in vec4 v_position;
-out vec4 my_FragColor;
-
-void main() {
-    ivec3 texSize = textureSize(tex);
-    ivec2 sampleCoords = ivec2((v_position.xy * 0.5 + 0.5) * vec2(texSize.xy - 1));
-    my_FragColor = texelFetch(tex, ivec3(sampleCoords, layer), sampleNum);
-}
-)";
-    }
-
-    const char *blitIntArrayTextureLayerFragmentShader300()
-    {
-        return R"(#version 300 es
-#extension GL_ANGLE_texture_multisample : require
-precision highp float;
-precision highp int;
-
-uniform highp isampler2DMSArray tex;
-uniform int layer;
+        result << "uniform highp " << type << " tex;\n";
+        result << R"(uniform int layer;
 uniform int sampleNum;
 
 in vec4 v_position;
@@ -200,49 +148,30 @@ void main() {
     my_FragColor = vec4(texelFetch(tex, ivec3(sampleCoords, layer), sampleNum));
 }
 )";
+        return result.str();
     }
 
-    const char *blitIntArrayTextureLayerFragmentShader310()
+    const std::string multisampleArrayTextureSizeCheckFragmentShader(int version, const char *type)
     {
-        return R"(#version 310 es
-#extension GL_OES_texture_storage_multisample_2d_array : require
-precision highp float;
-precision highp int;
+        std::stringstream result;
+        result << "#version " << version << " es\n";
+        if (version == 300)
+        {
+            result << "#extension GL_ANGLE_texture_multisample : require\n";
+        }
+        else if (version == 310)
+        {
+            result << "#extension GL_OES_texture_storage_multisample_2d_array : require\n";
+        }
+        result << "uniform highp " << type << " tex;\n";
 
-uniform highp isampler2DMSArray tex;
-uniform int layer;
-uniform int sampleNum;
-
-in vec4 v_position;
-out vec4 my_FragColor;
-
+        result << R"(
+out highp vec4 my_FragColor;
 void main() {
-    ivec3 texSize = textureSize(tex);
-    ivec2 sampleCoords = ivec2((v_position.xy * 0.5 + 0.5) * vec2(texSize.xy - 1));
-    my_FragColor = vec4(texelFetch(tex, ivec3(sampleCoords, layer), sampleNum));
+        my_FragColor = (textureSize(tex) == ivec3(8, 4, 2)) ? vec4(0, 1, 0, 1) : vec4(1, 0, 0, 1);
 }
 )";
-    }
-
-    const char *blitIntArrayTextureLayerFragmentShader320()
-    {
-        return R"(#version 320 es
-precision highp float;
-precision highp int;
-
-uniform highp isampler2DMSArray tex;
-uniform int layer;
-uniform int sampleNum;
-
-in vec4 v_position;
-out vec4 my_FragColor;
-
-void main() {
-    ivec3 texSize = textureSize(tex);
-    ivec2 sampleCoords = ivec2((v_position.xy * 0.5 + 0.5) * vec2(texSize.xy - 1));
-    my_FragColor = vec4(texelFetch(tex, ivec3(sampleCoords, layer), sampleNum));
-}
-)";
+        return result.str();
     }
 };
 
@@ -621,7 +550,7 @@ TEST_P(TextureMultisampleTest, GetMultisamplefvAfterClear)
     ASSERT_GL_NO_ERROR();
 
     ANGLE_GL_PROGRAM(texelFetchProgram, essl3_shaders::vs::Passthrough(),
-                     multisampleTextureFragmentShader());
+                     multisampleTextureFetchFragmentShader(300, "sampler2DMS").c_str());
     GLint texLocation = glGetUniformLocation(texelFetchProgram, "tex");
     ASSERT_GE(texLocation, 0);
     GLint sampleNumLocation = glGetUniformLocation(texelFetchProgram, "sampleNum");
@@ -653,13 +582,32 @@ TEST_P(TextureMultisampleTest, GetMultisamplefvAfterClear)
     ASSERT_GL_NO_ERROR();
 }
 
-// Test textureSize and texelFetch when using ANGLE_texture_multisample with GLSL ES 3.00 shaders
+// Clear a multisample texture and then sample all the samples in a shader.
 TEST_P(TextureMultisampleTest, SimpleTexelFetch)
 {
-    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_ANGLE_texture_multisample"));
+    ANGLE_SKIP_TEST_IF(lessThanES31MultisampleExtNotSupported());
 
-    ANGLE_GL_PROGRAM(texelFetchProgram, essl3_shaders::vs::Passthrough(),
-                     multisampleTextureFragmentShader());
+    GLProgram texelFetchProgram;
+    ASSERT(getClientMajorVersion() == 3);
+    if (getClientMinorVersion() == 0)
+    {
+        texelFetchProgram.makeRaster(
+            essl3_shaders::vs::Passthrough(),
+            multisampleTextureFetchFragmentShader(300, "sampler2DMS").c_str());
+    }
+    else if (getClientMinorVersion() == 1)
+    {
+        texelFetchProgram.makeRaster(
+            essl31_shaders::vs::Passthrough(),
+            multisampleTextureFetchFragmentShader(310, "sampler2DMS").c_str());
+    }
+    else
+    {
+        texelFetchProgram.makeRaster(
+            essl32_shaders::vs::Passthrough(),
+            multisampleTextureFetchFragmentShader(320, "sampler2DMS").c_str());
+    }
+    ASSERT_TRUE(texelFetchProgram.valid());
 
     GLint texLocation = glGetUniformLocation(texelFetchProgram, "tex");
     ASSERT_GE(texLocation, 0);
@@ -695,6 +643,154 @@ TEST_P(TextureMultisampleTest, SimpleTexelFetch)
 
     for (GLint sampleNum = 0; sampleNum < samplesToUse; ++sampleNum)
     {
+        glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glUniform1i(sampleNumLocation, sampleNum);
+        drawQuad(texelFetchProgram, essl3_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_RECT_EQ(0, 0, kWidth, kHeight, clearColor);
+    }
+}
+
+// Clear a multisample integer texture and then sample all the samples in a shader.
+TEST_P(TextureMultisampleTest, IntegerTexelFetch)
+{
+    ANGLE_SKIP_TEST_IF(lessThanES31MultisampleExtNotSupported());
+
+    GLProgram texelFetchProgram;
+    ASSERT(getClientMajorVersion() == 3);
+    if (getClientMinorVersion() == 0)
+    {
+        texelFetchProgram.makeRaster(
+            essl3_shaders::vs::Passthrough(),
+            multisampleTextureFetchFragmentShader(300, "isampler2DMS").c_str());
+    }
+    else if (getClientMinorVersion() == 1)
+    {
+        texelFetchProgram.makeRaster(
+            essl31_shaders::vs::Passthrough(),
+            multisampleTextureFetchFragmentShader(310, "isampler2DMS").c_str());
+    }
+    else
+    {
+        texelFetchProgram.makeRaster(
+            essl32_shaders::vs::Passthrough(),
+            multisampleTextureFetchFragmentShader(320, "isampler2DMS").c_str());
+    }
+    ASSERT_TRUE(texelFetchProgram.valid());
+
+    GLint texLocation = glGetUniformLocation(texelFetchProgram, "tex");
+    ASSERT_GE(texLocation, 0);
+    GLint sampleNumLocation = glGetUniformLocation(texelFetchProgram, "sampleNum");
+    ASSERT_GE(sampleNumLocation, 0);
+
+    const GLsizei kWidth  = 4;
+    const GLsizei kHeight = 4;
+
+    std::vector<GLenum> testFormats = {GL_RGBA8I};
+    GLint samplesToUse              = getSamplesToUse(GL_TEXTURE_2D_MULTISAMPLE_ANGLE, testFormats);
+
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE_ANGLE, mTexture);
+    texStorageMultisample(GL_TEXTURE_2D_MULTISAMPLE_ANGLE, samplesToUse, GL_RGBA8I, kWidth, kHeight,
+                          GL_TRUE);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear texture zero to green.
+    glBindFramebuffer(GL_FRAMEBUFFER, mFramebuffer);
+    GLColor clearColor = GLColor::green;
+
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE_ANGLE,
+                           mTexture, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    std::array<GLint, 4> intColor;
+    for (size_t j = 0; j < intColor.size(); ++j)
+    {
+        intColor[j] = clearColor[j] / 255;
+    }
+    glClearBufferiv(GL_COLOR, 0, intColor.data());
+    ASSERT_GL_NO_ERROR();
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glUseProgram(texelFetchProgram);
+    glViewport(0, 0, kWidth, kHeight);
+
+    for (GLint sampleNum = 0; sampleNum < samplesToUse; ++sampleNum)
+    {
+        glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glUniform1i(sampleNumLocation, sampleNum);
+        drawQuad(texelFetchProgram, essl3_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_RECT_EQ(0, 0, kWidth, kHeight, clearColor);
+    }
+}
+
+// Clear a multisample unsigned integer texture and then sample all the samples in a shader.
+TEST_P(TextureMultisampleTest, UnsignedIntegerTexelFetch)
+{
+    ANGLE_SKIP_TEST_IF(lessThanES31MultisampleExtNotSupported());
+
+    GLProgram texelFetchProgram;
+    ASSERT(getClientMajorVersion() == 3);
+    if (getClientMinorVersion() == 0)
+    {
+        texelFetchProgram.makeRaster(
+            essl3_shaders::vs::Passthrough(),
+            multisampleTextureFetchFragmentShader(300, "usampler2DMS").c_str());
+    }
+    else if (getClientMinorVersion() == 1)
+    {
+        texelFetchProgram.makeRaster(
+            essl31_shaders::vs::Passthrough(),
+            multisampleTextureFetchFragmentShader(310, "usampler2DMS").c_str());
+    }
+    else
+    {
+        texelFetchProgram.makeRaster(
+            essl32_shaders::vs::Passthrough(),
+            multisampleTextureFetchFragmentShader(320, "usampler2DMS").c_str());
+    }
+    ASSERT_TRUE(texelFetchProgram.valid());
+
+    GLint texLocation = glGetUniformLocation(texelFetchProgram, "tex");
+    ASSERT_GE(texLocation, 0);
+    GLint sampleNumLocation = glGetUniformLocation(texelFetchProgram, "sampleNum");
+    ASSERT_GE(sampleNumLocation, 0);
+
+    const GLsizei kWidth  = 4;
+    const GLsizei kHeight = 4;
+
+    std::vector<GLenum> testFormats = {GL_RGBA8UI};
+    GLint samplesToUse              = getSamplesToUse(GL_TEXTURE_2D_MULTISAMPLE_ANGLE, testFormats);
+
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE_ANGLE, mTexture);
+    texStorageMultisample(GL_TEXTURE_2D_MULTISAMPLE_ANGLE, samplesToUse, GL_RGBA8UI, kWidth,
+                          kHeight, GL_TRUE);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear texture zero to green.
+    glBindFramebuffer(GL_FRAMEBUFFER, mFramebuffer);
+    GLColor clearColor = GLColor::green;
+
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE_ANGLE,
+                           mTexture, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    std::array<GLuint, 4> uintColor;
+    for (size_t j = 0; j < uintColor.size(); ++j)
+    {
+        uintColor[j] = clearColor[j] / 255;
+    }
+    glClearBufferuiv(GL_COLOR, 0, uintColor.data());
+    ASSERT_GL_NO_ERROR();
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glUseProgram(texelFetchProgram);
+    glViewport(0, 0, kWidth, kHeight);
+
+    for (GLint sampleNum = 0; sampleNum < samplesToUse; ++sampleNum)
+    {
+        glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
         glUniform1i(sampleNumLocation, sampleNum);
         drawQuad(texelFetchProgram, essl3_shaders::PositionAttrib(), 0.5f, 1.0f, true);
         ASSERT_GL_NO_ERROR();
@@ -759,7 +855,7 @@ TEST_P(TextureMultisampleTest, MaskedDrawWithSampleID)
     ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_OES_sample_variables"));
 
     ANGLE_GL_PROGRAM(fetchProgram, essl3_shaders::vs::Passthrough(),
-                     multisampleTextureFragmentShader());
+                     multisampleTextureFetchFragmentShader(300, "sampler2DMS").c_str());
     glUseProgram(fetchProgram);
     const GLint sampleLocation = glGetUniformLocation(fetchProgram, "sampleNum");
     ASSERT_GE(sampleLocation, 0);
@@ -1381,47 +1477,25 @@ TEST_P(TextureMultisampleArrayTest, TextureSizeInShader)
 {
     ANGLE_SKIP_TEST_IF(!ensureMultisampleArrays());
 
-    constexpr char kFS300[] = R"(#version 300 es
-#extension GL_ANGLE_texture_multisample : require
-
-uniform highp sampler2DMSArray tex;
-out highp vec4 my_FragColor;
-
-void main() {
-        my_FragColor = (textureSize(tex) == ivec3(8, 4, 2)) ? vec4(0, 1, 0, 1) : vec4(1, 0, 0, 1);
-})";
-
-    constexpr char kFS310[] = R"(#version 310 es
-#extension GL_OES_texture_storage_multisample_2d_array : require
-
-uniform highp sampler2DMSArray tex;
-out highp vec4 my_FragColor;
-
-void main() {
-        my_FragColor = (textureSize(tex) == ivec3(8, 4, 2)) ? vec4(0, 1, 0, 1) : vec4(1, 0, 0, 1);
-})";
-
-    constexpr char kFS320[] = R"(#version 320 es
-uniform highp sampler2DMSArray tex;
-out highp vec4 my_FragColor;
-
-void main() {
-        my_FragColor = (textureSize(tex) == ivec3(8, 4, 2)) ? vec4(0, 1, 0, 1) : vec4(1, 0, 0, 1);
-})";
-
     GLProgram texSizeProgram;
     ASSERT(getClientMajorVersion() == 3);
     if (getClientMinorVersion() == 0)
     {
-        texSizeProgram.makeRaster(essl3_shaders::vs::Simple(), kFS300);
+        texSizeProgram.makeRaster(
+            essl3_shaders::vs::Simple(),
+            multisampleArrayTextureSizeCheckFragmentShader(300, "sampler2DMSArray").c_str());
     }
     else if (getClientMinorVersion() == 1)
     {
-        texSizeProgram.makeRaster(essl31_shaders::vs::Simple(), kFS310);
+        texSizeProgram.makeRaster(
+            essl31_shaders::vs::Simple(),
+            multisampleArrayTextureSizeCheckFragmentShader(310, "sampler2DMSArray").c_str());
     }
     else
     {
-        texSizeProgram.makeRaster(essl32_shaders::vs::Simple(), kFS320);
+        texSizeProgram.makeRaster(
+            essl32_shaders::vs::Simple(),
+            multisampleArrayTextureSizeCheckFragmentShader(320, "sampler2DMSArray").c_str());
     }
     ASSERT_TRUE(texSizeProgram.valid());
 
@@ -1445,6 +1519,100 @@ void main() {
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
 }
 
+// Check the size of a multisample array integer texture in a shader.
+TEST_P(TextureMultisampleArrayTest, IntegerTextureSizeInShader)
+{
+    ANGLE_SKIP_TEST_IF(!ensureMultisampleArrays());
+
+    GLProgram texSizeProgram;
+    ASSERT(getClientMajorVersion() == 3);
+    if (getClientMinorVersion() == 0)
+    {
+        texSizeProgram.makeRaster(
+            essl3_shaders::vs::Simple(),
+            multisampleArrayTextureSizeCheckFragmentShader(300, "isampler2DMSArray").c_str());
+    }
+    else if (getClientMinorVersion() == 1)
+    {
+        texSizeProgram.makeRaster(
+            essl31_shaders::vs::Simple(),
+            multisampleArrayTextureSizeCheckFragmentShader(310, "isampler2DMSArray").c_str());
+    }
+    else
+    {
+        texSizeProgram.makeRaster(
+            essl32_shaders::vs::Simple(),
+            multisampleArrayTextureSizeCheckFragmentShader(320, "isampler2DMSArray").c_str());
+    }
+    ASSERT_TRUE(texSizeProgram.valid());
+
+    GLint texLocation = glGetUniformLocation(texSizeProgram, "tex");
+    ASSERT_GE(texLocation, 0);
+
+    const GLsizei kWidth  = 8;
+    const GLsizei kHeight = 4;
+
+    std::vector<GLenum> testFormats = {GL_RGBA8I};
+    GLint samplesToUse = getSamplesToUse(GL_TEXTURE_2D_MULTISAMPLE_ARRAY_OES, testFormats);
+
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE_ARRAY_OES, mTexture);
+    texStorage3DMultisample(GL_TEXTURE_2D_MULTISAMPLE_ARRAY_OES, samplesToUse, GL_RGBA8I, kWidth,
+                            kHeight, 2, GL_TRUE);
+    ASSERT_GL_NO_ERROR();
+
+    drawQuad(texSizeProgram, essl3_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+    ASSERT_GL_NO_ERROR();
+
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+}
+
+// Check the size of a multisample array integer texture in a shader.
+TEST_P(TextureMultisampleArrayTest, UnsignedIntegerTextureSizeInShader)
+{
+    ANGLE_SKIP_TEST_IF(!ensureMultisampleArrays());
+
+    GLProgram texSizeProgram;
+    ASSERT(getClientMajorVersion() == 3);
+    if (getClientMinorVersion() == 0)
+    {
+        texSizeProgram.makeRaster(
+            essl3_shaders::vs::Simple(),
+            multisampleArrayTextureSizeCheckFragmentShader(300, "usampler2DMSArray").c_str());
+    }
+    else if (getClientMinorVersion() == 1)
+    {
+        texSizeProgram.makeRaster(
+            essl31_shaders::vs::Simple(),
+            multisampleArrayTextureSizeCheckFragmentShader(310, "usampler2DMSArray").c_str());
+    }
+    else
+    {
+        texSizeProgram.makeRaster(
+            essl32_shaders::vs::Simple(),
+            multisampleArrayTextureSizeCheckFragmentShader(320, "usampler2DMSArray").c_str());
+    }
+    ASSERT_TRUE(texSizeProgram.valid());
+
+    GLint texLocation = glGetUniformLocation(texSizeProgram, "tex");
+    ASSERT_GE(texLocation, 0);
+
+    const GLsizei kWidth  = 8;
+    const GLsizei kHeight = 4;
+
+    std::vector<GLenum> testFormats = {GL_RGBA8UI};
+    GLint samplesToUse = getSamplesToUse(GL_TEXTURE_2D_MULTISAMPLE_ARRAY_OES, testFormats);
+
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE_ARRAY_OES, mTexture);
+    texStorage3DMultisample(GL_TEXTURE_2D_MULTISAMPLE_ARRAY_OES, samplesToUse, GL_RGBA8UI, kWidth,
+                            kHeight, 2, GL_TRUE);
+    ASSERT_GL_NO_ERROR();
+
+    drawQuad(texSizeProgram, essl3_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+    ASSERT_GL_NO_ERROR();
+
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+}
+
 // Clear the layers of a multisample array texture, and then sample all the samples from all the
 // layers in a shader.
 TEST_P(TextureMultisampleArrayTest, SimpleTexelFetch)
@@ -1455,18 +1623,21 @@ TEST_P(TextureMultisampleArrayTest, SimpleTexelFetch)
     ASSERT(getClientMajorVersion() == 3);
     if (getClientMinorVersion() == 0)
     {
-        texelFetchProgram.makeRaster(essl3_shaders::vs::Passthrough(),
-                                     blitArrayTextureLayerFragmentShader300());
+        texelFetchProgram.makeRaster(
+            essl3_shaders::vs::Passthrough(),
+            multisampleArrayTextureFetchFragmentShader(300, "sampler2DMSArray").c_str());
     }
     else if (getClientMinorVersion() == 1)
     {
-        texelFetchProgram.makeRaster(essl31_shaders::vs::Passthrough(),
-                                     blitArrayTextureLayerFragmentShader310());
+        texelFetchProgram.makeRaster(
+            essl31_shaders::vs::Passthrough(),
+            multisampleArrayTextureFetchFragmentShader(310, "sampler2DMSArray").c_str());
     }
     else
     {
-        texelFetchProgram.makeRaster(essl32_shaders::vs::Passthrough(),
-                                     blitArrayTextureLayerFragmentShader320());
+        texelFetchProgram.makeRaster(
+            essl32_shaders::vs::Passthrough(),
+            multisampleArrayTextureFetchFragmentShader(320, "sampler2DMSArray").c_str());
     }
     ASSERT_TRUE(texelFetchProgram.valid());
 
@@ -1511,6 +1682,8 @@ TEST_P(TextureMultisampleArrayTest, SimpleTexelFetch)
         glUniform1i(layerLocation, layer);
         for (GLint sampleNum = 0; sampleNum < samplesToUse; ++sampleNum)
         {
+            glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
             glUniform1i(sampleNumLocation, sampleNum);
             drawQuad(texelFetchProgram, essl3_shaders::PositionAttrib(), 0.5f, 1.0f, true);
             ASSERT_GL_NO_ERROR();
@@ -1529,18 +1702,21 @@ TEST_P(TextureMultisampleArrayTest, IntegerTexelFetch)
     ASSERT(getClientMajorVersion() == 3);
     if (getClientMinorVersion() == 0)
     {
-        texelFetchProgram.makeRaster(essl3_shaders::vs::Passthrough(),
-                                     blitIntArrayTextureLayerFragmentShader300());
+        texelFetchProgram.makeRaster(
+            essl3_shaders::vs::Passthrough(),
+            multisampleArrayTextureFetchFragmentShader(300, "isampler2DMSArray").c_str());
     }
     else if (getClientMinorVersion() == 1)
     {
-        texelFetchProgram.makeRaster(essl31_shaders::vs::Passthrough(),
-                                     blitIntArrayTextureLayerFragmentShader310());
+        texelFetchProgram.makeRaster(
+            essl31_shaders::vs::Passthrough(),
+            multisampleArrayTextureFetchFragmentShader(310, "isampler2DMSArray").c_str());
     }
     else
     {
-        texelFetchProgram.makeRaster(essl32_shaders::vs::Passthrough(),
-                                     blitIntArrayTextureLayerFragmentShader320());
+        texelFetchProgram.makeRaster(
+            essl32_shaders::vs::Passthrough(),
+            multisampleArrayTextureFetchFragmentShader(320, "isampler2DMSArray").c_str());
     }
     ASSERT_TRUE(texelFetchProgram.valid());
 
@@ -1576,6 +1752,87 @@ TEST_P(TextureMultisampleArrayTest, IntegerTexelFetch)
             intColor[j] = clearColors[i][j] / 255;
         }
         glClearBufferiv(GL_COLOR, 0, intColor.data());
+        ASSERT_GL_NO_ERROR();
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glUseProgram(texelFetchProgram);
+    glViewport(0, 0, kWidth, kHeight);
+    for (GLint layer = 0; static_cast<GLsizei>(layer) < kLayerCount; ++layer)
+    {
+        glUniform1i(layerLocation, layer);
+        for (GLint sampleNum = 0; sampleNum < samplesToUse; ++sampleNum)
+        {
+            glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glUniform1i(sampleNumLocation, sampleNum);
+            drawQuad(texelFetchProgram, essl3_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+            ASSERT_GL_NO_ERROR();
+            EXPECT_PIXEL_RECT_EQ(0, 0, kWidth, kHeight, clearColors[layer]);
+        }
+    }
+}
+
+// Clear the layers of an unsigned integer multisample array texture, and then sample all
+// the samples from all the layers in a shader.
+TEST_P(TextureMultisampleArrayTest, UnsignedIntegerTexelFetch)
+{
+    ANGLE_SKIP_TEST_IF(!ensureMultisampleArrays());
+
+    GLProgram texelFetchProgram;
+    ASSERT(getClientMajorVersion() == 3);
+    if (getClientMinorVersion() == 0)
+    {
+        texelFetchProgram.makeRaster(
+            essl3_shaders::vs::Passthrough(),
+            multisampleArrayTextureFetchFragmentShader(300, "usampler2DMSArray").c_str());
+    }
+    else if (getClientMinorVersion() == 1)
+    {
+        texelFetchProgram.makeRaster(
+            essl31_shaders::vs::Passthrough(),
+            multisampleArrayTextureFetchFragmentShader(310, "usampler2DMSArray").c_str());
+    }
+    else
+    {
+        texelFetchProgram.makeRaster(
+            essl32_shaders::vs::Passthrough(),
+            multisampleArrayTextureFetchFragmentShader(320, "usampler2DMSArray").c_str());
+    }
+    ASSERT_TRUE(texelFetchProgram.valid());
+
+    GLint texLocation = glGetUniformLocation(texelFetchProgram, "tex");
+    ASSERT_GE(texLocation, 0);
+    GLint layerLocation = glGetUniformLocation(texelFetchProgram, "layer");
+    ASSERT_GE(layerLocation, 0);
+    GLint sampleNumLocation = glGetUniformLocation(texelFetchProgram, "sampleNum");
+    ASSERT_GE(layerLocation, 0);
+
+    const GLsizei kWidth      = 4;
+    const GLsizei kHeight     = 4;
+    const GLsizei kLayerCount = 2;
+
+    std::vector<GLenum> testFormats = {GL_RGBA8UI};
+    GLint samplesToUse = getSamplesToUse(GL_TEXTURE_2D_MULTISAMPLE_ARRAY_OES, testFormats);
+
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE_ARRAY_OES, mTexture);
+    texStorage3DMultisample(GL_TEXTURE_2D_MULTISAMPLE_ARRAY_OES, samplesToUse, GL_RGBA8UI, kWidth,
+                            kHeight, kLayerCount, GL_TRUE);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear layer zero to green and layer one to blue.
+    glBindFramebuffer(GL_FRAMEBUFFER, mFramebuffer);
+    std::vector<GLColor> clearColors = {{GLColor::green, GLColor::blue}};
+    for (GLint i = 0; static_cast<GLsizei>(i) < kLayerCount; ++i)
+    {
+        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, mTexture, 0, i);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+        std::array<GLuint, 4> uintColor;
+        for (size_t j = 0; j < uintColor.size(); ++j)
+        {
+            uintColor[j] = clearColors[i][j] / 255;
+        }
+        glClearBufferuiv(GL_COLOR, 0, uintColor.data());
         ASSERT_GL_NO_ERROR();
     }
 
