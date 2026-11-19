@@ -694,6 +694,7 @@ class TParseContext : angle::NonCopyable
     void addAndCheckVaryings(const TVariable &variable, const TSourceLoc &line);
 
     void checkNestingLevel(const TSourceLoc &line);
+    void checkControlFlowMergeBranches(TOperator branchOp, const TSourceLoc &line);
     bool checkCase(const TSourceLoc &line, int64_t caseValue, const char *caseOrDefault);
 
     void checkCanBeDeclaredWithoutInitializer(const TSourceLoc &line,
@@ -1035,6 +1036,7 @@ class TParseContext : angle::NonCopyable
     //
     // * That case is within switch, continue is within loop, and break is within loop or switch
     // * That the shader statements don't get too nested (based on `MaxStatementDepth`)
+    // * That control-flow merge points don't exceed `MaxControlFlowMergeBranches` incoming branches
     // * In tessellation control shaders, barrier() cannot be called in divergent control flow.
     // * ESSL 1.0 limits restricts the shape of `for` loops (see Appendix A)
     // * ESSL 1.0 limits array indices to `constant-index-expressions` (see Appendix A)
@@ -1060,8 +1062,14 @@ class TParseContext : angle::NonCopyable
         TBasicType switchType                      = EbtInt;
         static constexpr int64_t kDefaultCaseLabel = std::numeric_limits<int64_t>::max();
         TVector<int64_t> caseLabels;
+
+        // Counts incoming jump branches targeting this loop or switch merge point.
+        uint64_t mergeBranchCount = 0;
+        // Counts `case` and `default` labels in a switch statement.
+        uint64_t caseLabelCount = 0;
     };
     std::vector<ControlFlow> mControlFlow;
+    uint64_t mCurrentFunctionReturnCount;
     // Whether ESSL 1.0 limitations in Appendix A must be enforced.
     bool mValidateESSL100Limitations;
     // Whether the variable is initialized to true, and never modified.  If this is used as a loop

@@ -272,7 +272,13 @@ void InitBuiltInResources(ShBuiltInResources *resources)
 
     resources->MaxExpressionComplexity = 256;
     resources->MaxStatementDepth       = 256;
-    resources->MaxCallStackDepth       = 256;
+    // Mesa ACO stores an instruction's definition span byte offset in a 16-bit integer,
+    // wrapping to zero when a phi instruction reaches 8,191 incoming predecessors.
+    // Use 4,096 (half of 8,192) as a conservative limit to leave headroom for fallthrough
+    // edges and downstream lowering (such as inlining or loop unrolling) that can add
+    // predecessors.
+    resources->MaxControlFlowMergeBranches = 4096u;
+    resources->MaxCallStackDepth           = 256;
     // Note: SPIR-V and MSL don't allow more than 255 parameters to a function.
     resources->MaxFunctionParameters = 255;
 

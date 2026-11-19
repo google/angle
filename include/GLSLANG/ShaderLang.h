@@ -26,7 +26,7 @@
 
 // Version number for shader translation API.
 // It is incremented every time the API changes.
-#define ANGLE_SH_VERSION 441
+#define ANGLE_SH_VERSION 442
 
 enum ShShaderSpec
 {
@@ -648,6 +648,10 @@ struct ShBuiltInResources
 
     // The maximum depth of certain nestable statements (while, switch);
     int MaxStatementDepth;
+
+    // The maximum number of control-flow branches targeting a single loop, switch, or function
+    // merge point.
+    unsigned int MaxControlFlowMergeBranches;
 
     // The maximum depth a call stack can be.
     int MaxCallStackDepth;

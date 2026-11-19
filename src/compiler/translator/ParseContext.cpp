@@ -958,6 +958,7 @@ TParseContext::TParseContext(TSymbolTable &symt,
       mDeclaringMain(false),
       mMainFunction(nullptr),
       mIsReturnVisitedInMain(false),
+      mCurrentFunctionReturnCount(0),
       mValidateESSL100Limitations(
           ShouldEnforceESSL100LoopAndIndexingLimitations(spec, mShaderVersion)),
       mFragmentOutputIndex1Used(false),
@@ -2260,6 +2261,64 @@ void TParseContext::checkNestingLevel(const TSourceLoc &line)
     if (mControlFlow.size() > static_cast<size_t>(mResources.MaxStatementDepth))
     {
         error(line, "statement is too deeply nested", "");
+    }
+}
+
+void TParseContext::checkControlFlowMergeBranches(TOperator branchOp, const TSourceLoc &line)
+{
+    const uint64_t maxBranches = mResources.MaxControlFlowMergeBranches;
+    bool exceeded              = false;
+
+    const char *token = "";
+    switch (branchOp)
+    {
+        case EOpBreak:
+            token = "break";
+            break;
+        case EOpContinue:
+            token = "continue";
+            break;
+        case EOpReturn:
+            token = "return";
+            if (++mCurrentFunctionReturnCount == maxBranches + 1)
+            {
+                exceeded = true;
+            }
+            break;
+        case EOpKill:
+            // discard does not branch to a control-flow merge point.
+            return;
+        default:
+            UNREACHABLE();
+            break;
+    }
+
+    // Unwind enclosing scopes from innermost to outermost until reaching the branch target.
+    // Every switch or loop exited along the way (including switches crossed by `continue` in IR
+    // and all enclosing switches/loops crossed by `return`) gains a merge branch.
+    for (ControlFlow &controlFlow : angle::Reversed(mControlFlow))
+    {
+        if (controlFlow.type != ControlFlowType::Loop &&
+            controlFlow.type != ControlFlowType::Switch)
+        {
+            continue;
+        }
+
+        if (++controlFlow.mergeBranchCount == maxBranches + 1)
+        {
+            exceeded = true;
+        }
+        if (branchOp == EOpBreak ||
+            (branchOp == EOpContinue && controlFlow.type == ControlFlowType::Loop))
+        {
+            break;
+        }
+    }
+
+    if (exceeded)
+    {
+        error(line, "Number of control-flow merge branches exceeds implementation-defined limit",
+              token);
     }
 }
 
@@ -6750,8 +6809,9 @@ void TParseContext::parseFunctionDefinitionHeader(const TSourceLoc &location,
     }
 
     // Remember the return type for later checking for return statements.
-    mCurrentFunction      = function;
-    mFunctionReturnsValue = false;
+    mCurrentFunction            = function;
+    mFunctionReturnsValue       = false;
+    mCurrentFunctionReturnCount = 0;
     // The function is about to be defined
     mDefinedFunctions.insert(function);
 
@@ -9404,6 +9464,17 @@ bool TParseContext::checkCase(const TSourceLoc &line, int64_t caseValue, const c
         error(line, "case and default labels need to be inside switch statements", caseOrDefault);
         return false;
     }
+    const uint64_t maxBranches = mResources.MaxControlFlowMergeBranches;
+    if (++mControlFlow.back().caseLabelCount > maxBranches)
+    {
+        if (mControlFlow.back().caseLabelCount == maxBranches + 1)
+        {
+            error(line,
+                  "Number of control-flow merge branches exceeds implementation-defined limit",
+                  caseOrDefault);
+        }
+        return false;
+    }
     for (int64_t existingCaseLabel : mControlFlow.back().caseLabels)
     {
         if (caseValue == existingCaseLabel)
@@ -10194,6 +10265,9 @@ TIntermBranch *TParseContext::addBranch(TOperator op,
         }
         mIRBuilder.branchReturnValue();
     }
+
+    checkControlFlowMergeBranches(op, loc);
+
     TIntermBranch *node = new TIntermBranch(op, expression);
     node->setLine(loc);
     return node;

@@ -819,6 +819,8 @@
 588002787 WIN D3D11 : GLSLTest_ES3.BitwiseShiftAndPrecedence/* = SKIP
 // D3D11 does not support inverted depth ranges (near > far).
 42261135 WIN D3D11 : GLSLTest.InvertedDepthRange/* = SKIP
+// FXC (D3DCompile) is superlinear on thousands of branches inside dynamic loops.
+580898635 WIN D3D11 : GLSLValidationTest_ES3.TooManyControlFlowMergeBranches/* = SKIP
 
 // Android
 42264624 ANDROID GLES : GLSLTest_ES3.InitGlobalComplexConstant/* = SKIP
