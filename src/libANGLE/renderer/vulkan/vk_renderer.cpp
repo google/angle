@@ -6979,19 +6979,12 @@ void Renderer::initFeatures(const vk::ExtensionNameList &deviceExtensionNames,
     const bool isGraphicsPipelineLibraryBroken =
         (isNvidia && driverVersion < angle::VersionTriple(531, 0, 0)) || isRADV || isPowerVR;
 
-    // It is also not used where it is slower.  Some unacceptable performance degradation has been
-    // observed on device with ARM proprietary driver when graphics pipeline is enabled, therefore
-    // it's recommended to disable it until the problematic area gets addressed and fixed.
-    // http://anglebug.com/404581992
-    const bool isGraphicsPipelineLibrarySlow = isARMProprietary;
-
     // For testing, allowGraphicsPipelineLibraryForTesting uses it wherever it is supported, so that
     // it can be developed on drivers where it is not otherwise used.
-    ANGLE_FEATURE_CONDITION(
-        &mFeatures, supportsGraphicsPipelineLibrary,
-        mGraphicsPipelineLibraryFeatures.graphicsPipelineLibrary == VK_TRUE &&
-            (mFeatures.allowGraphicsPipelineLibraryForTesting.enabled ||
-             (!isGraphicsPipelineLibraryBroken && !isGraphicsPipelineLibrarySlow)));
+    ANGLE_FEATURE_CONDITION(&mFeatures, supportsGraphicsPipelineLibrary,
+                            mGraphicsPipelineLibraryFeatures.graphicsPipelineLibrary == VK_TRUE &&
+                                (mFeatures.allowGraphicsPipelineLibraryForTesting.enabled ||
+                                 !isGraphicsPipelineLibraryBroken));
 
     // When VK_EXT_graphics_pipeline_library is not used:
     //
