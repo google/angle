@@ -406,16 +406,7 @@ class ProgramExecutableVk::WarmUpTaskCommon : public vk::ErrorContext, public Li
             return angle::Result::Stop;
         }
 
-        // Accumulate relevant perf counters
-        const angle::VulkanPerfCounters &from = getPerfCounters();
-        angle::VulkanPerfCounters &to         = contextVk->getPerfCounters();
-
-        to.pipelineCreationCacheHits += from.pipelineCreationCacheHits;
-        to.pipelineCreationCacheMisses += from.pipelineCreationCacheMisses;
-        to.pipelineCreationTotalCacheHitsDurationNs +=
-            from.pipelineCreationTotalCacheHitsDurationNs;
-        to.pipelineCreationTotalCacheMissesDurationNs +=
-            from.pipelineCreationTotalCacheMissesDurationNs;
+        contextVk->accumulateFromTaskContext(*this);
 
         return angle::Result::Continue;
     }

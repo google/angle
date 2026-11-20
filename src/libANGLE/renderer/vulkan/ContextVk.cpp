@@ -43,6 +43,7 @@
 #include "libANGLE/renderer/vulkan/VertexArrayVk.h"
 #include "libANGLE/renderer/vulkan/vk_renderer.h"
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -666,6 +667,46 @@ VkDependencyFlags GetLocalDependencyFlags(ContextVk *contextVk)
         dependencyFlags |= VK_DEPENDENCY_VIEW_LOCAL_BIT;
     }
     return dependencyFlags;
+}
+
+void LogPipelineLatencyStatistics(ContextVk *contextVk,
+                                  std::vector<float> *data,
+                                  const char *annotation)
+{
+    ASSERT(data);
+    std::stringstream statsString;
+    if (data->size() == 0)
+    {
+        statsString << "Pipeline latency statistics for context 0x" << contextVk << " "
+                    << annotation << ": (count: 0)";
+        INFO() << statsString.str();
+        return;
+    }
+
+    std::nth_element(data->begin(), data->begin() + data->size() / 2, data->end(), std::greater{});
+    auto [min, max] = std::minmax_element(data->begin(), data->end());
+    double average  = 0;
+    for (float datum : *data)
+    {
+        average += datum;
+    }
+    const double count = static_cast<double>(data->size());
+    average /= count;
+
+    double stddev = 0;
+    for (float datum : *data)
+    {
+        double deviation = average - static_cast<double>(datum);
+        stddev += (deviation * deviation) / count;
+    }
+    stddev = sqrt(stddev);
+
+    statsString << "Pipeline latency statistics for context 0x" << contextVk << " " << annotation
+                << ": (count: " << data->size() << " min : " << *min << "ms, " << "max: " << *max
+                << "ms, " << "avg: " << average << "ms, "
+                << "median: " << data->at(data->size() / 2) << "ms, " << "stddev: " << stddev
+                << "ms)";
+    INFO() << statsString.str();
 }
 
 bool BlendModeSupportsDither(const ContextVk *contextVk, size_t colorIndex)
@@ -1368,7 +1409,22 @@ ContextVk::ContextVk(const gl::State &state, gl::ErrorSet *errorSet, vk::Rendere
         getFeatures().forceSizePointerForBoundVertexBuffers.enabled || hasRobustAccess();
 }
 
-ContextVk::~ContextVk() {}
+ContextVk::~ContextVk()
+{
+    angle::VulkanPerfCounters &perfCounters = getPerfCounters();
+    if (vk::kEnablePipelineCreationDurationLog && (!perfCounters.pipelineLatencyDataHits.empty() ||
+                                                   !perfCounters.pipelineLatencyDataMisses.empty()))
+    {
+        LogPipelineLatencyStatistics(this, &perfCounters.pipelineLatencyDataHits, "(Cache hits)");
+        LogPipelineLatencyStatistics(this, &perfCounters.pipelineLatencyDataMisses,
+                                     "(Cache misses)");
+    }
+
+    if (vk::kEnablePerfCountersDump)
+    {
+        vk::LogVulkanPerformanceCounters(this, mPerfCounters);
+    }
+}
 
 void ContextVk::onDestroy(const gl::Context *context)
 {
@@ -2780,7 +2836,7 @@ angle::Result ContextVk::handleDirtyComputePipelineDesc(DirtyBits::Iterator *dir
 
         executableVk->waitForComputePostLinkTasks(this);
         ANGLE_TRY(executableVk->getOrCreateComputePipeline(
-            this, &pipelineCache, PipelineSource::Draw, pipelineRobustness(),
+            this, &pipelineCache, PipelineSource::Dispatch, pipelineRobustness(),
             pipelineProtectedAccess(), &mCurrentComputePipeline));
     }
 

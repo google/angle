@@ -65,6 +65,8 @@ enum class DescriptorSetIndex : uint32_t
     EnumCount   = InvalidEnum,
 };
 
+enum class PipelineSource;
+
 namespace vk
 {
 class Context;
@@ -101,6 +103,9 @@ using DescriptorSetLayoutPtr = AtomicSharedPtr<DescriptorSetLayout>;
 
 // Enable struct padding warnings for the code below since it is used in caches.
 ANGLE_ENABLE_STRUCT_PADDING_WARNINGS
+
+CacheLookUpFeedback GetCacheLookUpFeedbackForPipelineSource(const PipelineSource source,
+                                                            const bool isCacheHit);
 
 enum class ResourceAccess
 {
@@ -419,19 +424,25 @@ enum class GraphicsPipelineSubset
 {
     Complete,  // Include all subsets
     Shaders,   // Include only the shader subsets, excluding vertex input and fragment output state.
+    InvalidEnum,
+    EnumCount = InvalidEnum
 };
 
 enum class CacheLookUpFeedback
 {
     None,
-    Hit,
-    Miss,
+    DrawHit,
+    DrawMiss,
     LinkedDrawHit,
     LinkedDrawMiss,
     WarmUpHit,
     WarmUpMiss,
     UtilsHit,
     UtilsMiss,
+    DispatchHit,
+    DispatchMiss,
+    InvalidEnum,
+    EnumCount = InvalidEnum,
 };
 
 struct PackedAttachmentOpsDesc final
@@ -935,6 +946,7 @@ class GraphicsPipelineDesc final
                                 const RenderPass &compatibleRenderPass,
                                 const PipelineLayout &pipelineLayout,
                                 const GraphicsPipelineShadersInfo &shaders,
+                                PipelineSource source,
                                 Pipeline *pipelineOut,
                                 CacheLookUpFeedback *feedbackOut) const;
 

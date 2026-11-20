@@ -255,6 +255,12 @@ config("internal_config") {
   if (angle_dump_pipeline_cache_graph) {
     defines += [ "ANGLE_DUMP_PIPELINE_CACHE_GRAPH=1" ]
   }
+  if (angle_log_pipeline_creation_duration) {
+    defines += [ "ANGLE_LOG_PIPELINE_CREATION_DURATION_STATS=1" ]
+  }
+  if (angle_log_perf_counters) {
+    defines += [ "ANGLE_LOG_PERF_COUNTERS=1" ]
+  }
 
   # Checks that unwind backtrace support for Android is enabled only for debug
   # mode.

@@ -2247,11 +2247,11 @@ Renderer::Renderer()
     ASSERT(IsLittleEndian());
 
     mDumpPipelineCacheGraph =
-        (angle::GetEnvironmentVarOrAndroidProperty("ANGLE_DUMP_PIPELINE_CACHE_GRAPH",
-                                                   "angle.dump_pipeline_cache_graph") == "1");
+        (angle::GetEnvironmentVarOrAndroidProperty("DEBUG_ANGLE_DUMP_PIPELINE_CACHE_GRAPH",
+                                                   "debug.angle.dump_pipeline_cache_graph") == "1");
 
     mPipelineCacheGraphDumpPath = angle::GetEnvironmentVarOrAndroidProperty(
-        "ANGLE_PIPELINE_CACHE_GRAPH_DUMP_PATH", "angle.pipeline_cache_graph_dump_path");
+        "DEBUG_ANGLE_PIPELINE_CACHE_GRAPH_DUMP_PATH", "debug.angle.pipeline_cache_graph_dump_path");
     if (mPipelineCacheGraphDumpPath.size() == 0)
     {
         mPipelineCacheGraphDumpPath = kDefaultPipelineCacheGraphDumpPath;

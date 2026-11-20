@@ -14,6 +14,7 @@
 #include "common/unsafe_buffers.h"
 
 #include "common/span.h"
+
 #include "libANGLE/Context.h"
 #include "libANGLE/Display.h"
 #include "libANGLE/renderer/vulkan/BufferVk.h"
@@ -351,6 +352,58 @@ VkDevice ErrorContext::getDevice() const
 const angle::FeaturesVk &ErrorContext::getFeatures() const
 {
     return mRenderer->getFeatures();
+}
+
+void ErrorContext::accumulateFromTaskContext(const ErrorContext &task)
+{
+    const angle::VulkanPerfCounters &taskCounters = task.getPerfCounters();
+
+#define ANGLE_ACCUMULATE_PERF_COUNTERS(COUNTER) mPerfCounters.COUNTER += taskCounters.COUNTER;
+    ANGLE_VK_PERF_COUNTERS_X(ANGLE_ACCUMULATE_PERF_COUNTERS)
+#undef ANGLE_ACCUMULATE_PERF_COUNTERS
+
+    // Latency is only recorded from pipeline creation feedback.
+    if (!kEnablePipelineCreationDurationLog ||
+        !getFeatures().supportsPipelineCreationFeedback.enabled)
+    {
+        return;
+    }
+
+    ASSERT(taskCounters.pipelineLatencyDataHits.size() +
+               taskCounters.pipelineLatencyDataMisses.size() ==
+           1);
+    if (taskCounters.pipelineLatencyDataHits.size() == 1)
+    {
+        recordPipelineLatency(taskCounters.pipelineLatencyDataHits[0], true);
+    }
+    else
+    {
+        recordPipelineLatency(taskCounters.pipelineLatencyDataMisses[0], false);
+    }
+}
+
+void LogVulkanPerformanceCounters(const ContextVk *contextVk,
+                                  const angle::VulkanPerfCounters &perfCounters)
+{
+    ASSERT(kEnablePerfCountersDump);
+
+    std::stringstream statsString;
+    statsString << "Dumping performance counters for context " << contextVk << ":";
+    INFO() << statsString.str();
+
+#define ANGLE_LOG_PERF_COUNTER(COUNTER)                               \
+    do                                                                \
+    {                                                                 \
+        if (perfCounters.COUNTER > 0)                                 \
+        {                                                             \
+            std::stringstream pcString;                               \
+            pcString << "    " #COUNTER ": " << perfCounters.COUNTER; \
+            INFO() << pcString.str();                                 \
+        }                                                             \
+    } while (0);
+
+    ANGLE_VK_PERF_COUNTERS_X(ANGLE_LOG_PERF_COUNTER)
+#undef ANGLE_LOG_PERF_COUNTER
 }
 
 // MemoryProperties implementation.
@@ -1081,22 +1134,109 @@ void ClampViewport(VkViewport *viewport)
 }
 
 void ApplyPipelineCreationFeedback(ErrorContext *context,
-                                   const VkPipelineCreationFeedback &feedback)
+                                   const VkPipelineCreationFeedback &pipelineCreationFeedback,
+                                   const GraphicsPipelineSubset subset,
+                                   const CacheLookUpFeedback cacheLookUpFeedback)
 {
-    const bool cacheHit =
-        (feedback.flags & VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT) != 0;
+    ASSERT(subset != GraphicsPipelineSubset::InvalidEnum);
+    ASSERT(cacheLookUpFeedback != CacheLookUpFeedback::None &&
+           cacheLookUpFeedback != CacheLookUpFeedback::InvalidEnum);
+
+    // Do not accumulate GPL-linked complete pipeline creation feedback to vulkan performance
+    // counters since this feedback is inconsistent across vendors
+    if (cacheLookUpFeedback == CacheLookUpFeedback::LinkedDrawHit ||
+        cacheLookUpFeedback == CacheLookUpFeedback::LinkedDrawMiss)
+    {
+        return;
+    }
+
+    const bool cacheHit = (pipelineCreationFeedback.flags &
+                           VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT) != 0;
 
     angle::VulkanPerfCounters &perfCounters = context->getPerfCounters();
 
     if (cacheHit)
     {
         ++perfCounters.pipelineCreationCacheHits;
-        perfCounters.pipelineCreationTotalCacheHitsDurationNs += feedback.duration;
+        perfCounters.pipelineCreationCacheHitsDurationNs += pipelineCreationFeedback.duration;
+        if (cacheLookUpFeedback == CacheLookUpFeedback::DrawHit)
+        {
+            ++perfCounters.pipelineCreationCacheDrawHits;
+            perfCounters.pipelineCreationCacheDrawHitsDurationNs +=
+                pipelineCreationFeedback.duration;
+        }
+        switch (subset)
+        {
+            case GraphicsPipelineSubset::Complete:
+                ++perfCounters.pipelineCreationCompleteCacheHits;
+                perfCounters.pipelineCreationCompleteCacheHitsDurationNs +=
+                    pipelineCreationFeedback.duration;
+                break;
+            case GraphicsPipelineSubset::Shaders:
+                ++perfCounters.pipelineCreationShadersCacheHits;
+                perfCounters.pipelineCreationShadersCacheHitsDurationNs +=
+                    pipelineCreationFeedback.duration;
+                break;
+            default:
+                UNREACHABLE();
+        }
     }
     else
     {
         ++perfCounters.pipelineCreationCacheMisses;
-        perfCounters.pipelineCreationTotalCacheMissesDurationNs += feedback.duration;
+        perfCounters.pipelineCreationCacheMissesDurationNs += pipelineCreationFeedback.duration;
+        if (cacheLookUpFeedback == CacheLookUpFeedback::DrawMiss)
+        {
+            ++perfCounters.pipelineCreationCacheDrawMisses;
+            perfCounters.pipelineCreationCacheDrawMissesDurationNs +=
+                pipelineCreationFeedback.duration;
+        }
+        switch (subset)
+        {
+            case GraphicsPipelineSubset::Complete:
+                ++perfCounters.pipelineCreationCompleteCacheMisses;
+                perfCounters.pipelineCreationCompleteCacheMissesDurationNs +=
+                    pipelineCreationFeedback.duration;
+                break;
+            case GraphicsPipelineSubset::Shaders:
+                ++perfCounters.pipelineCreationShadersCacheMisses;
+                perfCounters.pipelineCreationShadersCacheMissesDurationNs +=
+                    pipelineCreationFeedback.duration;
+                break;
+            default:
+                UNREACHABLE();
+        }
+    }
+
+    if (kEnablePipelineCreationDurationLog)
+    {
+        constexpr angle::PackedEnumMap<CacheLookUpFeedback, const char *> kCacheLookUpFeedback = {{
+            {CacheLookUpFeedback::WarmUpHit, "CacheLookup WarmUp Hit, "},
+            {CacheLookUpFeedback::WarmUpMiss, "CacheLookup WarmUp Miss, "},
+            {CacheLookUpFeedback::DrawHit, "CacheLookup Draw Hit, "},
+            {CacheLookUpFeedback::DrawMiss, "CacheLookup Draw Miss, "},
+            {CacheLookUpFeedback::UtilsHit, "CacheLookup Utils Hit, "},
+            {CacheLookUpFeedback::UtilsMiss, "CacheLookup Utils Miss, "},
+            {CacheLookUpFeedback::DispatchHit, "CacheLookup Dispatch Hit, "},
+            {CacheLookUpFeedback::DispatchMiss, "CacheLookup Dispatch Miss, "},
+        }};
+
+        constexpr angle::PackedEnumMap<GraphicsPipelineSubset, const char *> kBaseString = {{
+            {GraphicsPipelineSubset::Complete, "Complete Pipeline creation duration (ms): "},
+            {GraphicsPipelineSubset::Shaders, "Shaders Pipeline creation duration (ms): "},
+        }};
+
+        const float durationMs = static_cast<float>(
+            static_cast<double>(pipelineCreationFeedback.duration) / kNanoSecToMilliSec);
+
+        if (!cacheHit)
+        {
+            std::stringstream durationString;
+            durationString << kCacheLookUpFeedback[cacheLookUpFeedback] << kBaseString[subset]
+                           << durationMs;
+            INFO() << durationString.str();
+        }
+        context->recordPipelineLatency(durationMs, cacheHit);
     }
 }
 

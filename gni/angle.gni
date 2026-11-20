@@ -357,6 +357,8 @@ declare_args() {
   angle_enable_perfetto = defined(angle_perfetto_cpp_dir) && angle_has_build &&
                           (build_with_chromium || is_clang)
   angle_dump_pipeline_cache_graph = false
+  angle_log_pipeline_creation_duration = false
+  angle_log_perf_counters = false
 
   angle_always_log_info = false
 
@@ -410,6 +412,11 @@ declare_args() {
   # Android platform's addTraceEvent ignores the timestamp and time() is a
   # relatively heavy call.
   angle_trace_events_ignore_timestamp = is_android && angle_standalone
+}
+
+# Pipeline creation duration and perf counter logs are emitted at INFO level.
+if (angle_log_pipeline_creation_duration || angle_log_perf_counters) {
+  angle_always_log_info = true
 }
 
 declare_args() {
