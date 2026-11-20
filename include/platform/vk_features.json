@@ -1401,6 +1401,15 @@
             "issue": "https://anglebug.com/42265839"
         },
         {
+            "name": "allow_graphics_pipeline_library_for_testing",
+            "category": "Features",
+            "description": [
+                "Use VK_EXT_graphics_pipeline_library wherever it is supported, including where ",
+                "it is otherwise disabled, for testing."
+            ],
+            "issue": "http://anglebug.com/404581992"
+        },
+        {
             "name": "prefer_monolithic_pipelines_over_libraries",
             "category": "Workarounds",
             "description": [

@@ -32,6 +32,7 @@ enum class Feature
     AllowExtensionDisableAfterNonPpTokens,
     AllowGenerateMipmapWithCompute,
     AllowGenMultipleMipsPerPass,
+    AllowGraphicsPipelineLibraryForTesting,
     AllowHostImageCopyAfterInitialUpload,
     AllowHostImageCopyDespiteNonIdenticalLayout,
     AllowInlineConstVertexData,

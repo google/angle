@@ -32,6 +32,7 @@ constexpr PackedEnumMap<Feature, const char *> kFeatureNames = {{
     {Feature::AllowExtensionDisableAfterNonPpTokens, "allowExtensionDisableAfterNonPpTokens"},
     {Feature::AllowGenerateMipmapWithCompute, "allowGenerateMipmapWithCompute"},
     {Feature::AllowGenMultipleMipsPerPass, "allowGenMultipleMipsPerPass"},
+    {Feature::AllowGraphicsPipelineLibraryForTesting, "allowGraphicsPipelineLibraryForTesting"},
     {Feature::AllowHostImageCopyAfterInitialUpload, "allowHostImageCopyAfterInitialUpload"},
     {Feature::AllowHostImageCopyDespiteNonIdenticalLayout, "allowHostImageCopyDespiteNonIdenticalLayout"},
     {Feature::AllowInlineConstVertexData, "allowInlineConstVertexData"},

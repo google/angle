@@ -1070,6 +1070,12 @@ struct FeaturesVk : FeatureSetBase
         &members,
     };
 
+    FeatureInfo allowGraphicsPipelineLibraryForTesting = {
+        "allowGraphicsPipelineLibraryForTesting",
+        FeatureCategory::VulkanFeatures,
+        &members,
+    };
+
     FeatureInfo preferMonolithicPipelinesOverLibraries = {
         "preferMonolithicPipelinesOverLibraries",
         FeatureCategory::VulkanWorkarounds,

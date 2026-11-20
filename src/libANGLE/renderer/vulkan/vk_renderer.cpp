@@ -6970,21 +6970,28 @@ void Renderer::initFeatures(const vk::ExtensionNameList &deviceExtensionNames,
                             mPipelineProtectedAccessFeatures.pipelineProtectedAccess == VK_TRUE &&
                                 mProtectedMemoryFeatures.protectedMemory == VK_TRUE);
 
-    // VK_EXT_graphics_pipeline_library is available on NVIDIA drivers earlier
-    // than version 531, but there are transient visual glitches with rendering
-    // on those earlier versions.  http://anglebug.com/42266655
+    // VK_EXT_graphics_pipeline_library is not used where it is known to be broken:
     //
-    // On RADV, creating graphics pipeline can crash in the driver.  http://crbug.com/1497512
-    //
-    // Some unacceptable performance degradation has been observed on device with ARM proprietary
-    // driver when graphics pipeline is enabled, therefore it's recommended to disable it until the
-    // problematic area gets addressed and fixed. http://anglebug.com/404581992
-    //
-    // PowerVR graphics pipeline support is in development and not yet tested with ANGLE.
-    ANGLE_FEATURE_CONDITION(&mFeatures, supportsGraphicsPipelineLibrary,
-                            mGraphicsPipelineLibraryFeatures.graphicsPipelineLibrary == VK_TRUE &&
-                                (!isNvidia || driverVersion >= angle::VersionTriple(531, 0, 0)) &&
-                                !isRADV && !isARMProprietary && !isPowerVR);
+    // - It is available on NVIDIA drivers earlier than version 531, but there are transient visual
+    //   glitches with rendering on those earlier versions.  http://anglebug.com/42266655
+    // - On RADV, creating graphics pipeline can crash in the driver.  http://crbug.com/1497512
+    // - PowerVR graphics pipeline support is in development and not yet tested with ANGLE.
+    const bool isGraphicsPipelineLibraryBroken =
+        (isNvidia && driverVersion < angle::VersionTriple(531, 0, 0)) || isRADV || isPowerVR;
+
+    // It is also not used where it is slower.  Some unacceptable performance degradation has been
+    // observed on device with ARM proprietary driver when graphics pipeline is enabled, therefore
+    // it's recommended to disable it until the problematic area gets addressed and fixed.
+    // http://anglebug.com/404581992
+    const bool isGraphicsPipelineLibrarySlow = isARMProprietary;
+
+    // For testing, allowGraphicsPipelineLibraryForTesting uses it wherever it is supported, so that
+    // it can be developed on drivers where it is not otherwise used.
+    ANGLE_FEATURE_CONDITION(
+        &mFeatures, supportsGraphicsPipelineLibrary,
+        mGraphicsPipelineLibraryFeatures.graphicsPipelineLibrary == VK_TRUE &&
+            (mFeatures.allowGraphicsPipelineLibraryForTesting.enabled ||
+             (!isGraphicsPipelineLibraryBroken && !isGraphicsPipelineLibrarySlow)));
 
     // When VK_EXT_graphics_pipeline_library is not used:
     //
