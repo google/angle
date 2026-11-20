@@ -78,6 +78,12 @@ class ProgramPipelineObjectBenchmark
     GLuint mFragProg1 = 0;
     GLuint mFragProg2 = 0;
     GLuint mPpo       = 0;
+    GLuint mBuffer    = 0;
+
+    GLint mRedLocation1   = -1;
+    GLint mGreenLocation1 = -1;
+    GLint mRedLocation2   = -1;
+    GLint mGreenLocation2 = -1;
 };
 
 ProgramPipelineObjectBenchmark::ProgramPipelineObjectBenchmark()
@@ -109,11 +115,46 @@ void main()
     ASSERT_NE(mFragProg1, 0u);
     mFragProg2 = glCreateShaderProgramv(GL_FRAGMENT_SHADER, 1, &fragString);
     ASSERT_NE(mFragProg2, 0u);
+
+    mRedLocation1   = glGetUniformLocation(mFragProg1, "redColorIn");
+    mGreenLocation1 = glGetUniformLocation(mFragProg1, "greenColorIn");
+    mRedLocation2   = glGetUniformLocation(mFragProg2, "redColorIn");
+    mGreenLocation2 = glGetUniformLocation(mFragProg2, "greenColorIn");
+    ASSERT_NE(mRedLocation1, -1);
+    ASSERT_NE(mGreenLocation1, -1);
+    ASSERT_NE(mRedLocation2, -1);
+    ASSERT_NE(mGreenLocation2, -1);
+
+    // Both vertex programs come from the same source, so they share the attribute location.
+    const GLint positionLocation =
+        glGetAttribLocation(mVertProg1, essl31_shaders::PositionAttrib());
+    ASSERT_NE(positionLocation, -1);
+
+    const std::array<Vector3, 6> kQuadVertices = {{
+        Vector3(-1.0f, 1.0f, 0.5f),
+        Vector3(-1.0f, -1.0f, 0.5f),
+        Vector3(1.0f, -1.0f, 0.5f),
+        Vector3(-1.0f, 1.0f, 0.5f),
+        Vector3(1.0f, -1.0f, 0.5f),
+        Vector3(1.0f, 1.0f, 0.5f),
+    }};
+
+    glGenBuffers(1, &mBuffer);
+    glBindBuffer(GL_ARRAY_BUFFER, mBuffer);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(kQuadVertices), kQuadVertices.data(), GL_STATIC_DRAW);
+    glVertexAttribPointer(positionLocation, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glEnableVertexAttribArray(positionLocation);
+
+    // Keep the GPU cost of each draw negligible, so the CPU cost of relinking the pipeline is what
+    // gets measured.
+    glViewport(0, 0, 1, 1);
+
+    ASSERT_GL_NO_ERROR();
 }
 
 void ProgramPipelineObjectBenchmark::destroyBenchmark()
 {
-
+    glDeleteBuffers(1, &mBuffer);
     glDeleteProgramPipelines(1, &mPpo);
     glDeleteProgram(mVertProg1);
     glDeleteProgram(mVertProg2);
@@ -123,46 +164,35 @@ void ProgramPipelineObjectBenchmark::destroyBenchmark()
 
 void ProgramPipelineObjectBenchmark::drawBenchmark()
 {
-    glUseProgramStages(mPpo, GL_VERTEX_SHADER_BIT, mVertProg1);
-    glUseProgramStages(mPpo, GL_FRAGMENT_SHADER_BIT, mFragProg1);
+    const ProgramPipelineObjectParams &params = GetParam();
 
-    // Set the output color to red
-    GLint location = glGetUniformLocation(mFragProg1, "redColorIn");
-    glActiveShaderProgram(mPpo, mFragProg1);
-    glUniform1f(location, 1.0);
-    location = glGetUniformLocation(mFragProg1, "greenColorIn");
-    glActiveShaderProgram(mPpo, mFragProg1);
-    glUniform1f(location, 0.0);
+    for (unsigned int iteration = 0; iteration < params.iterationsPerStep; ++iteration)
+    {
+        // Alternate between the two sets of programs, so the pipeline has to be relinked before
+        // every draw.
+        if (iteration % 2 == 0)
+        {
+            glUseProgramStages(mPpo, GL_VERTEX_SHADER_BIT, mVertProg1);
+            glUseProgramStages(mPpo, GL_FRAGMENT_SHADER_BIT, mFragProg1);
 
-    // Change vertex and fragment programs of the pipeline before the draw.
-    glUseProgramStages(mPpo, GL_VERTEX_SHADER_BIT, mVertProg2);
-    glUseProgramStages(mPpo, GL_FRAGMENT_SHADER_BIT, mFragProg2);
+            // Set the output color to red
+            glProgramUniform1f(mFragProg1, mRedLocation1, 1.0);
+            glProgramUniform1f(mFragProg1, mGreenLocation1, 0.0);
+        }
+        else
+        {
+            glUseProgramStages(mPpo, GL_VERTEX_SHADER_BIT, mVertProg2);
+            glUseProgramStages(mPpo, GL_FRAGMENT_SHADER_BIT, mFragProg2);
 
-    // Set the output color to green
-    location = glGetUniformLocation(mFragProg2, "redColorIn");
-    glActiveShaderProgram(mPpo, mFragProg2);
-    glUniform1f(location, 0.0);
-    location = glGetUniformLocation(mFragProg2, "greenColorIn");
-    glActiveShaderProgram(mPpo, mFragProg2);
-    glUniform1f(location, 1.0);
+            // Set the output color to green
+            glProgramUniform1f(mFragProg2, mRedLocation2, 0.0);
+            glProgramUniform1f(mFragProg2, mGreenLocation2, 1.0);
+        }
 
-    // Draw
-    const std::array<Vector3, 6> kQuadVertices = {{
-        Vector3(-1.0f, 1.0f, 0.5f),
-        Vector3(-1.0f, -1.0f, 0.5f),
-        Vector3(1.0f, -1.0f, 0.5f),
-        Vector3(-1.0f, 1.0f, 0.5f),
-    }};
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
 
-    GLint positionLocation = glGetAttribLocation(mVertProg2, "a_position");
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glVertexAttribPointer(positionLocation, 3, GL_FLOAT, GL_FALSE, 0, kQuadVertices.data());
-    glEnableVertexAttribArray(positionLocation);
-
-    glDrawArrays(GL_TRIANGLES, 0, 6);
-
-    glDisableVertexAttribArray(positionLocation);
-    glVertexAttribPointer(positionLocation, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
+    ASSERT_GL_NO_ERROR();
 }
 
 using namespace egl_platform;
