@@ -7449,12 +7449,16 @@ void main()
 }
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(FramebufferFetchES31);
-ANGLE_INSTANTIATE_TEST_ES31_AND(FramebufferFetchES31,
-                                ES31_VULKAN().disable(Feature::SupportsSPIRV14));
+ANGLE_INSTANTIATE_TEST_ES31_AND(
+    FramebufferFetchES31,
+    ES31_VULKAN().disable(Feature::SupportsSPIRV14),
+    ES31_VULKAN().enable(Feature::AllowGraphicsPipelineLibraryForTesting));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(FramebufferFetchAndAdvancedBlendES31);
-ANGLE_INSTANTIATE_TEST_ES31_AND(FramebufferFetchAndAdvancedBlendES31,
-                                ES31_VULKAN_SWIFTSHADER()
-                                    .disable(Feature::SupportsBlendOperationAdvanced)
-                                    .enable(Feature::EmulateAdvancedBlendEquations));
+ANGLE_INSTANTIATE_TEST_ES31_AND(
+    FramebufferFetchAndAdvancedBlendES31,
+    ES31_VULKAN_SWIFTSHADER()
+        .disable(Feature::SupportsBlendOperationAdvanced)
+        .enable(Feature::EmulateAdvancedBlendEquations),
+    ES31_VULKAN().enable(Feature::AllowGraphicsPipelineLibraryForTesting));
 }  // namespace angle

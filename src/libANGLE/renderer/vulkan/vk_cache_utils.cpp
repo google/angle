@@ -517,13 +517,15 @@ void DeriveRenderingInfo(Renderer *renderer,
     }
 }
 
-void AttachPipelineRenderingInfo(ErrorContext *context,
-                                 const RenderPassDesc &desc,
-                                 DynamicRenderingInfo &renderingInfo,
-                                 GraphicsPipelineSubset subset,
-                                 VkPipelineRenderingCreateInfoKHR *pipelineRenderingInfoOut,
-                                 VkPipelineCreateFlags2CreateInfoKHR *createFlags2,
-                                 VkGraphicsPipelineCreateInfo *createInfoOut)
+void AttachPipelineRenderingInfo(
+    ErrorContext *context,
+    const RenderPassDesc &desc,
+    DynamicRenderingInfo &renderingInfo,
+    GraphicsPipelineSubset subset,
+    VkPipelineRenderingCreateInfoKHR *pipelineRenderingInfoOut,
+    VkRenderingInputAttachmentIndexInfoKHR *inputAttachmentIndexInfoOut,
+    VkPipelineCreateFlags2CreateInfoKHR *createFlags2,
+    VkGraphicsPipelineCreateInfo *createInfoOut)
 {
     *pipelineRenderingInfoOut          = {};
     pipelineRenderingInfoOut->sType    = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
@@ -539,6 +541,24 @@ void AttachPipelineRenderingInfo(ErrorContext *context,
         pipelineRenderingInfoOut->stencilAttachmentFormat = renderingInfo.stencilAttachmentFormat;
     }
     AddToPNextChain(createInfoOut, pipelineRenderingInfoOut);
+
+    // With VK_KHR_dynamic_rendering_local_read, framebuffer fetch reads the color attachments as
+    // input attachments.  Without VkRenderingInputAttachmentIndexInfoKHR, the color attachments
+    // that can be read this way are determined by VkPipelineRenderingCreateInfo's
+    // colorAttachmentCount, which is not provided to the shaders subset, as it should not depend on
+    // the attachment formats.  Instead, the count is provided through
+    // VkRenderingInputAttachmentIndexInfoKHR, leaving the input attachment indices as nullptr to
+    // keep the default identity mapping.
+    if (!GraphicsPipelineHasFragmentOutput(subset) && desc.hasColorFramebufferFetch() &&
+        context->getFeatures().supportsDynamicRenderingLocalRead.enabled)
+    {
+        *inputAttachmentIndexInfoOut = {};
+        inputAttachmentIndexInfoOut->sType =
+            VK_STRUCTURE_TYPE_RENDERING_INPUT_ATTACHMENT_INDEX_INFO_KHR;
+        inputAttachmentIndexInfoOut->colorAttachmentCount =
+            renderingInfo.renderingInfo.colorAttachmentCount;
+        AddToPNextChain(createInfoOut, inputAttachmentIndexInfoOut);
+    }
 
     if (desc.hasFragmentShadingAttachment())
     {
@@ -3537,6 +3557,7 @@ VkResult GraphicsPipelineDesc::initializePipeline(ErrorContext *context,
     // other flag is set.
     DynamicRenderingInfo renderingInfo;
     VkPipelineRenderingCreateInfoKHR pipelineRenderingInfo;
+    VkRenderingInputAttachmentIndexInfoKHR inputAttachmentIndexInfo;
     VkPipelineCreateFlags2CreateInfoKHR createFlags2 = {};
     if (context->getFeatures().preferDynamicRendering.enabled)
     {
@@ -3544,7 +3565,8 @@ VkResult GraphicsPipelineDesc::initializePipeline(ErrorContext *context,
                             DynamicRenderingInfoSubset::Pipeline, {}, VK_SUBPASS_CONTENTS_INLINE,
                             {}, {}, {}, 0, &renderingInfo, nullptr);
         AttachPipelineRenderingInfo(context, getRenderPassDesc(), renderingInfo, subset,
-                                    &pipelineRenderingInfo, &createFlags2, &createInfo);
+                                    &pipelineRenderingInfo, &inputAttachmentIndexInfo,
+                                    &createFlags2, &createInfo);
     }
 
     // Pipeline binaries need flags2, which dynamic rendering may have chained already
