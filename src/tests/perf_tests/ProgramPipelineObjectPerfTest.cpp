@@ -43,8 +43,16 @@ struct ProgramPipelineObjectParams final : public RenderTestParams
             strstr << "_null";
         }
 
+        if (warmUpPipelineCacheAtLink)
+        {
+            strstr << "_warm_up_at_link";
+        }
+
         return strstr.str();
     }
+
+    // Force pipeline cache warm up at link time, as program pipelines are relinked at every draw.
+    bool warmUpPipelineCacheAtLink = false;
 };
 
 std::ostream &operator<<(std::ostream &os, const ProgramPipelineObjectParams &params)
@@ -173,6 +181,15 @@ ProgramPipelineObjectParams ProgramPipelineObjectVulkanNullParams()
     return params;
 }
 
+ProgramPipelineObjectParams ProgramPipelineObjectVulkanWarmUpParams()
+{
+    ProgramPipelineObjectParams params;
+    params.eglParameters = VULKAN();
+    params.eglParameters.enable(Feature::WarmUpPipelineCacheAtLink);
+    params.warmUpPipelineCacheAtLink = true;
+    return params;
+}
+
 // Test performance of switching programs before a draw.
 TEST_P(ProgramPipelineObjectBenchmark, Run)
 {
@@ -181,6 +198,7 @@ TEST_P(ProgramPipelineObjectBenchmark, Run)
 
 ANGLE_INSTANTIATE_TEST(ProgramPipelineObjectBenchmark,
                        ProgramPipelineObjectVulkanParams(),
-                       ProgramPipelineObjectVulkanNullParams());
+                       ProgramPipelineObjectVulkanNullParams(),
+                       ProgramPipelineObjectVulkanWarmUpParams());
 
 }  // anonymous namespace
