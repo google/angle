@@ -86,6 +86,10 @@ class ProgramGL : public ProgramImpl
                                   StateManagerGL *stateManager,
                                   bool passthroughShaders);
 
+    GLuint createLinkProgram() const;
+    void commitLinkProgram(StateManagerGL *stateManager);
+    void discardLinkProgram();
+
     void attachShaders();
     void applyTransformFeedbackState();
 
@@ -114,6 +118,8 @@ class ProgramGL : public ProgramImpl
     gl::ShaderMap<GLuint> mAttachedShaders;
 
     GLuint mProgramID;
+    // The native program that the link or load in progress targets, or 0.
+    GLuint mLinkProgramID = 0;
     bool mHasAppliedTransformFeedbackVaryings;
 
     std::shared_ptr<RendererGL> mRenderer;

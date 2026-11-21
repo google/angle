@@ -219,6 +219,7 @@ ProgramGL::~ProgramGL() = default;
 
 void ProgramGL::destroy(const gl::Context *context)
 {
+    discardLinkProgram();
     GetStateManagerGL(context)->deleteProgram(mProgramID);
     mProgramID                           = 0;
     mHasAppliedTransformFeedbackVaryings = false;
@@ -238,16 +239,23 @@ angle::Result ProgramGL::load(const gl::Context *context,
     angle::Span<const uint8_t> binary = stream->remainingSpan().first(binaryLength);
     stream->skip(binaryLength);
 
+    // On a MemoryProgramCache hit, this replaces the target picked by prepareForLink().
+    discardLinkProgram();
+    mLinkProgramID = createLinkProgram();
+
     // Load the binary
-    mFunctions->programBinary(mProgramID, binaryFormat, binary.data(), binaryLength);
+    mFunctions->programBinary(mLinkProgramID, binaryFormat, binary.data(), binaryLength);
 
     // Verify that the program linked.  Ensure failure if program binary is intentionally corrupted,
     // even if the corruption didn't really cause a failure.
     if (!checkLinkStatus() ||
         GetImplAs<ContextGL>(context)->getFeaturesGL().corruptProgramBinaryForTesting.enabled)
     {
+        discardLinkProgram();
         return angle::Result::Continue;
     }
+
+    commitLinkProgram(GetStateManagerGL(context));
 
     executableGL->postLink(mFunctions, mStateManager, mFeatures, mProgramID,
                            context->getState().usesPassthroughShaders());
@@ -310,6 +318,10 @@ void ProgramGL::setSeparable(bool separable)
 
 void ProgramGL::prepareForLink(const gl::ShaderMap<ShaderImpl *> &shaders)
 {
+    // This also discards the target of a previous link that stopped before postLinkJobImpl().
+    discardLinkProgram();
+    mLinkProgramID = createLinkProgram();
+
     for (gl::ShaderType shaderType : gl::AllShaderTypes())
     {
         mAttachedShaders[shaderType] = 0;
@@ -334,11 +346,11 @@ void ProgramGL::prepareForPassthroughLink(
     // locations are queried after link and given back to the frontend.
     for (const auto &attributeBinding : mState.getAttributeBindings())
     {
-        mFunctions->bindAttribLocation(mProgramID, attributeBinding.second,
+        mFunctions->bindAttribLocation(mLinkProgramID, attributeBinding.second,
                                        attributeBinding.first.c_str());
     }
 
-    mFunctions->linkProgram(mProgramID);
+    mFunctions->linkProgram(mLinkProgramID);
 
     if (!checkLinkStatus())
     {
@@ -350,10 +362,11 @@ void ProgramGL::prepareForPassthroughLink(
     std::vector<sh::ShaderVariable> uniforms;
     {
         GLint numUniforms = 0;
-        mFunctions->getProgramiv(mProgramID, GL_ACTIVE_UNIFORMS, &numUniforms);
+        mFunctions->getProgramiv(mLinkProgramID, GL_ACTIVE_UNIFORMS, &numUniforms);
 
         GLint activeUniformMaxLength = 0;
-        mFunctions->getProgramiv(mProgramID, GL_ACTIVE_UNIFORM_MAX_LENGTH, &activeUniformMaxLength);
+        mFunctions->getProgramiv(mLinkProgramID, GL_ACTIVE_UNIFORM_MAX_LENGTH,
+                                 &activeUniformMaxLength);
 
         std::vector<char> uniformNameBuf(activeUniformMaxLength, 0);
         for (GLint uniformIndex = 0; uniformIndex < numUniforms; uniformIndex++)
@@ -361,8 +374,8 @@ void ProgramGL::prepareForPassthroughLink(
             GLsizei length = 0;
             GLint size     = 0;
             GLenum type    = GL_NONE;
-            mFunctions->getActiveUniform(mProgramID, uniformIndex, activeUniformMaxLength, &length,
-                                         &size, &type, uniformNameBuf.data());
+            mFunctions->getActiveUniform(mLinkProgramID, uniformIndex, activeUniformMaxLength,
+                                         &length, &size, &type, uniformNameBuf.data());
 
             std::string name = TrimArraySuffix(uniformNameBuf.data(), length);
 
@@ -389,10 +402,10 @@ void ProgramGL::prepareForPassthroughLink(
             std::make_shared<gl::CompiledShaderState>(*originalVertexState.get());
 
         GLint numAttributes = 0;
-        mFunctions->getProgramiv(mProgramID, GL_ACTIVE_ATTRIBUTES, &numAttributes);
+        mFunctions->getProgramiv(mLinkProgramID, GL_ACTIVE_ATTRIBUTES, &numAttributes);
 
         GLint activeAttributeMaxLength = 0;
-        mFunctions->getProgramiv(mProgramID, GL_ACTIVE_ATTRIBUTE_MAX_LENGTH,
+        mFunctions->getProgramiv(mLinkProgramID, GL_ACTIVE_ATTRIBUTE_MAX_LENGTH,
                                  &activeAttributeMaxLength);
 
         std::vector<char> attribNameBuf(activeAttributeMaxLength, 0);
@@ -401,8 +414,8 @@ void ProgramGL::prepareForPassthroughLink(
             GLsizei length = 0;
             GLint size     = 0;
             GLenum type    = GL_NONE;
-            mFunctions->getActiveAttrib(mProgramID, attribIndex, activeAttributeMaxLength, &length,
-                                        &size, &type, attribNameBuf.data());
+            mFunctions->getActiveAttrib(mLinkProgramID, attribIndex, activeAttributeMaxLength,
+                                        &length, &size, &type, attribNameBuf.data());
 
             sh::ShaderVariable attribute(type);
             attribute.precision  = GL_HIGH_FLOAT;
@@ -410,7 +423,8 @@ void ProgramGL::prepareForPassthroughLink(
             attribute.mappedName = attribute.name;
             attribute.staticUse  = true;
             attribute.active     = true;
-            attribute.location   = mFunctions->getAttribLocation(mProgramID, attribNameBuf.data());
+            attribute.location =
+                mFunctions->getAttribLocation(mLinkProgramID, attribNameBuf.data());
             attribute.hasImplicitLocation = false;
 
             vertexState->allAttributes.push_back(attribute);
@@ -445,7 +459,7 @@ angle::Result ProgramGL::link(const gl::Context *context, std::shared_ptr<LinkTa
     StateManagerGL *stateManager = GetStateManagerGL(context);
     *linkTaskOut                 = std::make_shared<LinkTaskGL>(
         this, mRenderer->hasNativeParallelCompile(), mFunctions, context->getExtensions(),
-        stateManager, mProgramID, context->getState().usesPassthroughShaders(),
+        stateManager, mLinkProgramID, context->getState().usesPassthroughShaders(),
         maxVaryingComponents);
 
     return angle::Result::Continue;
@@ -524,7 +538,7 @@ angle::Result ProgramGL::linkJobImpl(const gl::Extensions &extensions,
                 continue;
             }
 
-            mFunctions->bindAttribLocation(mProgramID, attribute.getLocation(),
+            mFunctions->bindAttribLocation(mLinkProgramID, attribute.getLocation(),
                                            attribute.mappedName.c_str());
         }
 
@@ -549,9 +563,9 @@ angle::Result ProgramGL::linkJobImpl(const gl::Extensions &extensions,
                     // for builtins into the symbol table would be one fairly clean way to do it.
                     if (output.name == "gl_SecondaryFragColorEXT")
                     {
-                        mFunctions->bindFragDataLocationIndexed(mProgramID, 0, 0,
+                        mFunctions->bindFragDataLocationIndexed(mLinkProgramID, 0, 0,
                                                                 "webgl_FragColor");
-                        mFunctions->bindFragDataLocationIndexed(mProgramID, 0, 1,
+                        mFunctions->bindFragDataLocationIndexed(mLinkProgramID, 0, 1,
                                                                 "webgl_SecondaryFragColor");
                     }
                     else if (output.name == "gl_SecondaryFragDataEXT")
@@ -575,8 +589,9 @@ angle::Result ProgramGL::linkJobImpl(const gl::Extensions &extensions,
                         // uniformly.
                         ASSERT(output.isArray() && output.getOutermostArraySize() == 1);
 
-                        mFunctions->bindFragDataLocationIndexed(mProgramID, 0, 0, "webgl_FragData");
-                        mFunctions->bindFragDataLocationIndexed(mProgramID, 0, 1,
+                        mFunctions->bindFragDataLocationIndexed(mLinkProgramID, 0, 0,
+                                                                "webgl_FragData");
+                        mFunctions->bindFragDataLocationIndexed(mLinkProgramID, 0, 1,
                                                                 "webgl_SecondaryFragData");
                     }
                 }
@@ -619,7 +634,7 @@ angle::Result ProgramGL::linkJobImpl(const gl::Extensions &extensions,
                             }
 
                             mFunctions->bindFragDataLocationIndexed(
-                                mProgramID, static_cast<int>(outputLocationIndex),
+                                mLinkProgramID, static_cast<int>(outputLocationIndex),
                                 outputVar.pod.index, outputVar.mappedName.c_str());
                         }
                     };
@@ -640,7 +655,7 @@ angle::Result ProgramGL::linkJobImpl(const gl::Extensions &extensions,
         }
     }
 
-    mFunctions->linkProgram(mProgramID);
+    mFunctions->linkProgram(mLinkProgramID);
     return angle::Result::Continue;
 }
 
@@ -652,7 +667,7 @@ angle::Result ProgramGL::postLinkJobImpl(const gl::ProgramLinkedResources &resou
 
     if (mAttachedShaders[gl::ShaderType::Compute] != 0)
     {
-        mFunctions->detachShader(mProgramID, mAttachedShaders[gl::ShaderType::Compute]);
+        mFunctions->detachShader(mLinkProgramID, mAttachedShaders[gl::ShaderType::Compute]);
     }
     else
     {
@@ -660,7 +675,7 @@ angle::Result ProgramGL::postLinkJobImpl(const gl::ProgramLinkedResources &resou
         {
             if (mAttachedShaders[shaderType] != 0)
             {
-                mFunctions->detachShader(mProgramID, mAttachedShaders[shaderType]);
+                mFunctions->detachShader(mLinkProgramID, mAttachedShaders[shaderType]);
             }
         }
     }
@@ -668,8 +683,11 @@ angle::Result ProgramGL::postLinkJobImpl(const gl::ProgramLinkedResources &resou
     // Verify the link
     if (!checkLinkStatus())
     {
+        discardLinkProgram();
         return angle::Result::Stop;
     }
+
+    commitLinkProgram(stateManager);
 
     // glUseProgram applies to the native context that is current, i.e. the one linking or
     // resolving this program, which may differ from the context that created it (mStateManager).
@@ -692,11 +710,55 @@ angle::Result ProgramGL::passthroughLinkJobImpl(const gl::Extensions &extensions
     return angle::Result::Continue;
 }
 
+GLuint ProgramGL::createLinkProgram() const
+{
+    if (!mFeatures.recreateProgramOnRelink.enabled)
+    {
+        return mProgramID;
+    }
+
+    // Never link or load mProgramID in place; it may be current in any context.  The new program
+    // replaces mProgramID only if the link or load succeeds.
+    GLuint programID = mFunctions->createProgram();
+    if (mFunctions->programParameteri)
+    {
+        if (mState.hasBinaryRetrieveableHint())
+        {
+            mFunctions->programParameteri(programID, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+        }
+        if (mState.isSeparable())
+        {
+            mFunctions->programParameteri(programID, GL_PROGRAM_SEPARABLE, GL_TRUE);
+        }
+    }
+    return programID;
+}
+
+void ProgramGL::commitLinkProgram(StateManagerGL *stateManager)
+{
+    if (mLinkProgramID != mProgramID)
+    {
+        // This unbinds the old program first if it is current.
+        stateManager->deleteProgram(mProgramID);
+        mProgramID = mLinkProgramID;
+    }
+    mLinkProgramID = 0;
+}
+
+void ProgramGL::discardLinkProgram()
+{
+    if (mLinkProgramID != 0 && mLinkProgramID != mProgramID)
+    {
+        mFunctions->deleteProgram(mLinkProgramID);
+    }
+    mLinkProgramID = 0;
+}
+
 void ProgramGL::attachShaders()
 {
     if (mAttachedShaders[gl::ShaderType::Compute] != 0)
     {
-        mFunctions->attachShader(mProgramID, mAttachedShaders[gl::ShaderType::Compute]);
+        mFunctions->attachShader(mLinkProgramID, mAttachedShaders[gl::ShaderType::Compute]);
     }
     else
     {
@@ -704,7 +766,7 @@ void ProgramGL::attachShaders()
         {
             if (mAttachedShaders[shaderType] != 0)
             {
-                mFunctions->attachShader(mProgramID, mAttachedShaders[shaderType]);
+                mFunctions->attachShader(mLinkProgramID, mAttachedShaders[shaderType]);
             }
         }
     }
@@ -733,7 +795,7 @@ void ProgramGL::applyTransformFeedbackState()
         if (mHasAppliedTransformFeedbackVaryings)
         {
             ASSERT(mFunctions->transformFeedbackVaryings);
-            mFunctions->transformFeedbackVaryings(mProgramID, 0, nullptr,
+            mFunctions->transformFeedbackVaryings(mLinkProgramID, 0, nullptr,
                                                   mState.getTransformFeedbackBufferMode());
             mHasAppliedTransformFeedbackVaryings = false;
         }
@@ -747,7 +809,7 @@ void ProgramGL::applyTransformFeedbackState()
             transformFeedbackVaryings.push_back(varying.c_str());
         }
         mFunctions->transformFeedbackVaryings(
-            mProgramID, static_cast<GLsizei>(transformFeedbackVaryingMappedNames.size()),
+            mLinkProgramID, static_cast<GLsizei>(transformFeedbackVaryingMappedNames.size()),
             &transformFeedbackVaryings[0], mState.getTransformFeedbackBufferMode());
         mHasAppliedTransformFeedbackVaryings = true;
     }
@@ -891,19 +953,19 @@ void ProgramGL::getAtomicCounterBufferSizeMap(std::map<int, unsigned int> *sizeM
 bool ProgramGL::checkLinkStatus()
 {
     GLint linkStatus = GL_FALSE;
-    mFunctions->getProgramiv(mProgramID, GL_LINK_STATUS, &linkStatus);
+    mFunctions->getProgramiv(mLinkProgramID, GL_LINK_STATUS, &linkStatus);
     if (linkStatus == GL_FALSE)
     {
         // Linking or program binary loading failed, put the error into the info log.
         GLint infoLogLength = 0;
-        mFunctions->getProgramiv(mProgramID, GL_INFO_LOG_LENGTH, &infoLogLength);
+        mFunctions->getProgramiv(mLinkProgramID, GL_INFO_LOG_LENGTH, &infoLogLength);
 
         // Info log length includes the null terminator, so 1 means that the info log is an empty
         // string.
         if (infoLogLength > 1)
         {
             std::vector<char> buf(infoLogLength);
-            mFunctions->getProgramInfoLog(mProgramID, infoLogLength, nullptr, &buf[0]);
+            mFunctions->getProgramInfoLog(mLinkProgramID, infoLogLength, nullptr, &buf[0]);
 
             mState.getExecutable().getInfoLog() << buf.data();
 
@@ -916,7 +978,7 @@ bool ProgramGL::checkLinkStatus()
 
         // This may happen under normal circumstances if we're loading program binaries and the
         // driver or hardware has changed.
-        ASSERT(mProgramID != 0);
+        ASSERT(mLinkProgramID != 0);
         return false;
     }
 

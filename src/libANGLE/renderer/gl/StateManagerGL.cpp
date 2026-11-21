@@ -3913,6 +3913,13 @@ angle::Result StateManagerGL::syncState(const gl::Context *context,
                 break;
             case gl::state::DIRTY_BIT_PROGRAM_EXECUTABLE:
             {
+                // With recreateProgramOnRelink, a relink from a context with a different
+                // StateManagerGL replaces the native program but only sets this bit here.
+                if (mFeatures.recreateProgramOnRelink.enabled)
+                {
+                    syncProgramState(context);
+                }
+
                 const gl::ProgramExecutable *executable = state.getProgramExecutable();
 
                 if (executable)

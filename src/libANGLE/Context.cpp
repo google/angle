@@ -3962,15 +3962,10 @@ void Context::beginTransformFeedback(PrimitiveMode primitiveMode)
 
 bool Context::hasActiveTransformFeedback(ShaderProgramID program) const
 {
-    // Note: transform feedback objects are private to context and so the map doesn't need locking
-    for (auto pair : UnsafeResourceMapIter(mTransformFeedbackMap))
-    {
-        if (pair.second != nullptr && pair.second->hasBoundProgram(program))
-        {
-            return true;
-        }
-    }
-    return false;
+    // Transform feedback objects are private to the context, but the program may be shared and be
+    // in use by transform feedback in another context.
+    const Program *programObject = getProgramNoResolveLink(program);
+    return programObject != nullptr && programObject->isUsedByTransformFeedback();
 }
 
 Extensions Context::generateSupportedExtensions() const

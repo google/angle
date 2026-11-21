@@ -1300,6 +1300,16 @@
                 "texture or renderbuffer that has been attached to a framebuffer."
             ],
             "issue": "https://crbug.com/591789327"
+        },
+        {
+            "name": "recreate_program_on_relink",
+            "category": "Workarounds",
+            "description": [
+                "Recreate the native GL program object when relinking or reloading a program ",
+                "binary so Qualcomm drivers do not retain stale specialized stage state across ",
+                "relinks."
+            ],
+            "issue": "https://crbug.com/586772487"
         }
     ]
 }
