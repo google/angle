@@ -6269,6 +6269,42 @@ TEST_P(TransformFeedbackTest, DestroyContextWhileOtherContextCapturesThenEnd)
     destroyContextWhileOtherContextCapturesTest(AfterDestroyAction::EndImmediately);
 }
 
+// Test that linking a program that transform feedback in another context is capturing with
+// generates GL_INVALID_OPERATION, and succeeds once transform feedback ends.
+TEST_P(TransformFeedbackTest, LinkProgramUsedByTransformFeedbackInOtherContext)
+{
+    ScopedTestContexts contexts(getEGLWindow());
+    const EGLContext otherContext = contexts.create(contexts.getBaseContext());
+    ASSERT_NE(otherContext, EGL_NO_CONTEXT);
+
+    std::vector<std::string> tfVaryings = {"v_tf"};
+    ANGLE_GL_PROGRAM_TRANSFORM_FEEDBACK(xfbProgram, kCaptureVertexIDVS, essl3_shaders::fs::Red(),
+                                        tfVaryings, GL_INTERLEAVED_ATTRIBS);
+    GLTransformFeedback tf;
+    GLBuffer tfBuffer;
+    glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, tf);
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, tfBuffer);
+    glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 1024, nullptr, GL_DYNAMIC_COPY);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, tfBuffer);
+    glUseProgram(xfbProgram);
+    glBeginTransformFeedback(GL_TRIANGLES);
+    ASSERT_GL_NO_ERROR();
+
+    ASSERT_EGL_TRUE(contexts.makeCurrent(otherContext));
+    glLinkProgram(xfbProgram);
+    EXPECT_GL_ERROR(GL_INVALID_OPERATION);
+
+    ASSERT_EGL_TRUE(contexts.makeCurrent(contexts.getBaseContext()));
+    glEndTransformFeedback();
+    ASSERT_GL_NO_ERROR();
+
+    ASSERT_EGL_TRUE(contexts.makeCurrent(otherContext));
+    glLinkProgram(xfbProgram);
+    EXPECT_GL_NO_ERROR();
+
+    ASSERT_EGL_TRUE(contexts.makeCurrent(contexts.getBaseContext()));
+}
+
 class HardenedTransformFeedbackTest : public TransformFeedbackTest
 {
   public:
