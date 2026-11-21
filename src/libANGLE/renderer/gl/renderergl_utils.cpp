@@ -2985,6 +2985,11 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     // https://crbug.com/591720795
     ANGLE_FEATURE_CONDITION(features, clampTextureMaxLevelToConsistentMipChain, isIntel || isAMD);
 
+    // Link or load into a new native program, replacing the old one only on success, so Qualcomm
+    // drivers do not retain stale specialized stage state across relinks.
+    // https://crbug.com/586772487
+    ANGLE_FEATURE_CONDITION(features, recreateProgramOnRelink, !isMesa && isQualcomm);
+
     // Default to state validation disabled. It is extremely costly and should only be enabled
     // explicitly when debugging.
     ANGLE_FEATURE_CONDITION(features, validateState, false);

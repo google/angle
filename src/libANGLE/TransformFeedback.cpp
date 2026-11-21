@@ -190,7 +190,7 @@ angle::Result TransformFeedback::end(const Context *context)
     mState.mVertexCapacity = std::nullopt;
     if (mState.mProgram != nullptr)
     {
-        mState.mProgram->release(context);
+        mState.mProgram->releaseTransformFeedbackRef(context);
         mState.mProgram = nullptr;
     }
     if (mState.mProgramPipeline != nullptr)
@@ -300,12 +300,12 @@ void TransformFeedback::bindProgram(const Context *context, Program *program)
     {
         if (mState.mProgram != nullptr)
         {
-            mState.mProgram->release(context);
+            mState.mProgram->releaseTransformFeedbackRef(context);
         }
         mState.mProgram = program;
         if (mState.mProgram != nullptr)
         {
-            mState.mProgram->addRef();
+            mState.mProgram->addTransformFeedbackRef();
         }
     }
 }

@@ -1105,6 +1105,475 @@ void main()
     ASSERT_GL_NO_ERROR();
 }
 
+class RecreateProgramOnRelinkTest : public ANGLETest<>
+{
+  protected:
+    RecreateProgramOnRelinkTest()
+    {
+        setWindowWidth(kSize);
+        setWindowHeight(kSize);
+        setConfigRedBits(8);
+        setConfigGreenBits(8);
+        setConfigBlueBits(8);
+        setConfigAlphaBits(8);
+    }
+
+    bool supportsProgramBinaries() const
+    {
+        if (!IsGLExtensionEnabled("GL_OES_get_program_binary"))
+        {
+            return false;
+        }
+        GLint formatCount = 0;
+        glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS_OES, &formatCount);
+        return formatCount > 0;
+    }
+
+    static constexpr GLsizei kSize = 64;
+};
+
+class RecreateProgramOnRelinkTestES3 : public RecreateProgramOnRelinkTest
+{};
+
+class RecreateProgramOnRelinkCorruptBinaryTestES3 : public RecreateProgramOnRelinkTest
+{};
+
+class RecreateProgramOnRelinkPassthroughTest : public RecreateProgramOnRelinkTest
+{};
+
+// Catches the Qualcomm Adreno GLES driver bug (http://crbug.com/586772487): drawing with a shadow
+// sampler bound to a fast-cleared depth texture triggers shader specialization in the driver, and
+// subsequently relinking the same program in place leaves a dangling stage wrapper in the driver's
+// alternate executable. Without the recreateProgramOnRelink workaround, this test crashes inside
+// libGLESv2_adreno.so during glDeleteProgram() on Qualcomm; with the workaround, it passes.
+TEST_P(RecreateProgramOnRelinkTestES3, ShadowSamplerSpecializationRelinkAndDelete)
+{
+    constexpr char kVSInitial[] = R"(#version 300 es
+const vec2 kPositions[3] = vec2[3](
+    vec2(-1.0, -1.0),
+    vec2( 3.0, -1.0),
+    vec2(-1.0,  3.0));
+void main()
+{
+    gl_Position = vec4(kPositions[gl_VertexID], 0.0, 1.0);
+})";
+
+    constexpr char kVSRelink[] = R"(#version 300 es
+const vec2 kPositions[3] = vec2[3](
+    vec2(-1.0, -1.0),
+    vec2( 3.0, -1.0),
+    vec2(-1.0,  3.0));
+void main()
+{
+    gl_Position = vec4(kPositions[gl_VertexID], 0.1234567, 1.0);
+})";
+
+    constexpr char kFSShadow[] = R"(#version 300 es
+precision highp float;
+uniform highp sampler2DShadow uShadow;
+out vec4 color;
+void main()
+{
+    float shadow = texture(uShadow, vec3(0.5, 0.5, 0.5));
+    color = vec4(shadow, 1.0 - shadow, 0.0, 1.0);
+})";
+
+    GLShader vs(GL_VERTEX_SHADER);
+    const char *vsInitialSrc = kVSInitial;
+    glShaderSource(vs, 1, &vsInitialSrc, nullptr);
+    glCompileShader(vs);
+
+    GLShader fs(GL_FRAGMENT_SHADER);
+    const char *fsShadowSrc = kFSShadow;
+    glShaderSource(fs, 1, &fsShadowSrc, nullptr);
+    glCompileShader(fs);
+
+    GLuint program = glCreateProgram();
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    glLinkProgram(program);
+
+    GLint linkStatus = GL_FALSE;
+    glGetProgramiv(program, GL_LINK_STATUS, &linkStatus);
+    ASSERT_GL_TRUE(linkStatus);
+
+    glUseProgram(program);
+    const GLint shadowLoc = glGetUniformLocation(program, "uShadow");
+    ASSERT_NE(-1, shadowLoc);
+    glUniform1i(shadowLoc, 0);
+    ASSERT_GL_NO_ERROR();
+
+    GLTexture depthTexture;
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, depthTexture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT16, kSize, kSize);
+
+    GLRenderbuffer colorRbo;
+    glBindRenderbuffer(GL_RENDERBUFFER, colorRbo);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, kSize, kSize);
+
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, colorRbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depthTexture, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+    glViewport(0, 0, kSize, kSize);
+    glDisable(GL_SCISSOR_TEST);
+    glDepthMask(GL_TRUE);
+    glClearDepthf(1.0f);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    ASSERT_GL_NO_ERROR();
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, kSize, kSize);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, depthTexture);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    ASSERT_GL_NO_ERROR();
+
+    // Recompile the attached vertex shader and relink while |program| remains current, then
+    // immediately unbind and delete as in the original reproduction sequence.
+    const char *vsRelinkSrc = kVSRelink;
+    glShaderSource(vs, 1, &vsRelinkSrc, nullptr);
+    glCompileShader(vs);
+    glLinkProgram(program);
+    glGetProgramiv(program, GL_LINK_STATUS, &linkStatus);
+    ASSERT_GL_TRUE(linkStatus);
+
+    glUseProgram(0);
+    glDeleteProgram(program);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Regression test for http://crbug.com/589746404: relink the current program from a vertex shader
+// with an active uniform block to one without, then draw without calling glUseProgram().  Without
+// the recreateProgramOnRelink workaround, the draw crashes inside libGLESv2_adreno.so on Qualcomm.
+TEST_P(RecreateProgramOnRelinkTestES3, RelinkCurrentProgramDroppingUniformBlockThenDraw)
+{
+    // The uniforms and the statically used sampler are needed to reproduce the driver crash.
+    constexpr char kVSWithBlock[] = R"(#version 300 es
+in vec4 a_pos;
+layout(std140) uniform Block { vec4 u_block; };
+uniform mat2 u_mat;
+uniform float u_value;
+uniform samplerCube u_cube;
+out vec4 v_color;
+void main()
+{
+    if (ceil(u_value) < u_value)
+    {
+        vec4 unused = min(a_pos, texture(u_cube, vec3(100.0, -1.0, 0.25)) - a_pos.zyww);
+    }
+    gl_Position = a_pos;
+    gl_Position.x += u_mat[0][0] + u_block.x;
+    v_color = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+
+    constexpr char kVSWithoutBlock[] = R"(#version 300 es
+in vec4 a_pos;
+uniform float u_value;
+uniform samplerCube u_cube;
+out vec4 v_color;
+void main()
+{
+    if (ceil(u_value) < u_value)
+    {
+        vec4 unused = min(a_pos, texture(u_cube, vec3(100.0, -1.0, 0.25)) - a_pos.zyww);
+    }
+    gl_Position = a_pos;
+    v_color = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+
+    constexpr char kFS[] = R"(#version 300 es
+precision mediump float;
+in vec4 v_color;
+out vec4 color;
+void main()
+{
+    color = v_color;
+})";
+
+    GLShader vsWithBlock(GL_VERTEX_SHADER);
+    const char *src = kVSWithBlock;
+    glShaderSource(vsWithBlock, 1, &src, nullptr);
+    glCompileShader(vsWithBlock);
+    GLShader fs(GL_FRAGMENT_SHADER);
+    src = kFS;
+    glShaderSource(fs, 1, &src, nullptr);
+    glCompileShader(fs);
+
+    GLProgram program;
+    glAttachShader(program, vsWithBlock);
+    glAttachShader(program, fs);
+    glLinkProgram(program);
+    GLint value = GL_FALSE;
+    glGetProgramiv(program, GL_LINK_STATUS, &value);
+    ASSERT_GL_TRUE(value);
+    glGetProgramiv(program, GL_ACTIVE_UNIFORM_BLOCKS, &value);
+    ASSERT_EQ(1, value);
+    glUseProgram(program);
+
+    GLShader vsWithoutBlock(GL_VERTEX_SHADER);
+    src = kVSWithoutBlock;
+    glShaderSource(vsWithoutBlock, 1, &src, nullptr);
+    glCompileShader(vsWithoutBlock);
+    glDetachShader(program, vsWithBlock);
+    glAttachShader(program, vsWithoutBlock);
+    glLinkProgram(program);
+    glGetProgramiv(program, GL_LINK_STATUS, &value);
+    ASSERT_GL_TRUE(value);
+    glGetProgramiv(program, GL_ACTIVE_UNIFORM_BLOCKS, &value);
+    ASSERT_EQ(0, value);
+
+    // |program| is still current, so drawQuad() does not call glUseProgram().
+    drawQuad(program, "a_pos", 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(kSize / 2, kSize / 2, GLColor::green);
+}
+
+// Verify that a MemoryProgramCache hit in glLinkProgram() and a glProgramBinaryOES() call on the
+// current program both update the native program used for drawing.
+TEST_P(RecreateProgramOnRelinkTestES3, ProgramCacheHitAndBinaryReloadWhileBound)
+{
+    ANGLE_SKIP_TEST_IF(!supportsProgramBinaries());
+
+    GLShader vs(GL_VERTEX_SHADER);
+    const char *vsSrc = essl3_shaders::vs::Simple();
+    glShaderSource(vs, 1, &vsSrc, nullptr);
+    glCompileShader(vs);
+
+    GLShader fsGreen(GL_FRAGMENT_SHADER);
+    const char *fsGreenSrc = essl3_shaders::fs::Green();
+    glShaderSource(fsGreen, 1, &fsGreenSrc, nullptr);
+    glCompileShader(fsGreen);
+
+    GLShader fsRed(GL_FRAGMENT_SHADER);
+    const char *fsRedSrc = essl3_shaders::fs::Red();
+    glShaderSource(fsRed, 1, &fsRedSrc, nullptr);
+    glCompileShader(fsRed);
+
+    // Get a program binary for (vs, fsGreen).
+    GLProgram binaryProgram;
+    glProgramParameteri(binaryProgram, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+    glAttachShader(binaryProgram, vs);
+    glAttachShader(binaryProgram, fsGreen);
+    glLinkProgram(binaryProgram);
+    GLint linkStatus = GL_FALSE;
+    glGetProgramiv(binaryProgram, GL_LINK_STATUS, &linkStatus);
+    ASSERT_GL_TRUE(linkStatus);
+
+    GLint binaryLength = 0;
+    glGetProgramiv(binaryProgram, GL_PROGRAM_BINARY_LENGTH_OES, &binaryLength);
+    ASSERT_GT(binaryLength, 0);
+    std::vector<uint8_t> greenBinary(binaryLength);
+    GLenum binaryFormat  = GL_NONE;
+    GLsizei writtenBytes = 0;
+    glGetProgramBinaryOES(binaryProgram, binaryLength, &writtenBytes, &binaryFormat,
+                          greenBinary.data());
+    ASSERT_GL_NO_ERROR();
+
+    // Store (vs, fsRed) in the MemoryProgramCache.
+    GLProgram redProgram;
+    glAttachShader(redProgram, vs);
+    glAttachShader(redProgram, fsRed);
+    glLinkProgram(redProgram);
+    glGetProgramiv(redProgram, GL_LINK_STATUS, &linkStatus);
+    ASSERT_GL_TRUE(linkStatus);
+
+    // Link |program| with (vs, fsGreen), bind it, and draw.
+    GLProgram program;
+    glAttachShader(program, vs);
+    glAttachShader(program, fsGreen);
+    glLinkProgram(program);
+    glGetProgramiv(program, GL_LINK_STATUS, &linkStatus);
+    ASSERT_GL_TRUE(linkStatus);
+    glUseProgram(program);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+
+    // Relink |program| with (vs, fsRed), hitting the MemoryProgramCache.  |program| is still
+    // current, so drawQuad() does not call glUseProgram().
+    glDetachShader(program, fsGreen);
+    glAttachShader(program, fsRed);
+    glLinkProgram(program);
+    glGetProgramiv(program, GL_LINK_STATUS, &linkStatus);
+    ASSERT_GL_TRUE(linkStatus);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
+
+    // Load the (vs, fsGreen) binary into |program|.
+    glProgramBinaryOES(program, binaryFormat, greenBinary.data(), writtenBytes);
+    glGetProgramiv(program, GL_LINK_STATUS, &linkStatus);
+    ASSERT_GL_TRUE(linkStatus);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+}
+
+// Catches a Qualcomm Adreno GLES driver bug with in-place failed glProgramBinary(): without the
+// recreateProgramOnRelink workaround, an in-place failed glProgramBinaryOES() on a bound program
+// corrupts its linked transform feedback state on Qualcomm (capturing 0 instead of 3.0f); with the
+// workaround, the failed load targets a new native program and leaves the bound one untouched.
+TEST_P(RecreateProgramOnRelinkCorruptBinaryTestES3,
+       PausedTransformFeedbackAcrossFailedBinaryReloadAndUnbind)
+{
+    ANGLE_SKIP_TEST_IF(!supportsProgramBinaries());
+
+    // Capture a driver-corrupted binary from a non-TF helper program so Program::deserialize()
+    // succeeds even on drivers with disableProgramCachingForTransformFeedback, reaching
+    // ProgramGL::load() before failing checkLinkStatus().
+    GLProgram helperProgram;
+    glProgramParameteri(helperProgram, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+    GLShader helperVS(GL_VERTEX_SHADER);
+    const char *helperVSSrc = essl3_shaders::vs::Simple();
+    glShaderSource(helperVS, 1, &helperVSSrc, nullptr);
+    glCompileShader(helperVS);
+    GLShader helperFS(GL_FRAGMENT_SHADER);
+    const char *helperFSSrc = essl3_shaders::fs::Red();
+    glShaderSource(helperFS, 1, &helperFSSrc, nullptr);
+    glCompileShader(helperFS);
+    glAttachShader(helperProgram, helperVS);
+    glAttachShader(helperProgram, helperFS);
+    glLinkProgram(helperProgram);
+
+    GLint linkStatus = GL_FALSE;
+    glGetProgramiv(helperProgram, GL_LINK_STATUS, &linkStatus);
+    ASSERT_GL_TRUE(linkStatus);
+
+    GLint binaryLength = 0;
+    glGetProgramiv(helperProgram, GL_PROGRAM_BINARY_LENGTH_OES, &binaryLength);
+    ASSERT_GT(binaryLength, 0);
+    std::vector<uint8_t> corruptBinary(binaryLength);
+    GLenum binaryFormat  = GL_NONE;
+    GLsizei writtenBytes = 0;
+    glGetProgramBinaryOES(helperProgram, binaryLength, &writtenBytes, &binaryFormat,
+                          corruptBinary.data());
+    ASSERT_GL_NO_ERROR();
+
+    constexpr char kVSTF[] = R"(#version 300 es
+out float v_tf;
+void main()
+{
+    const vec2 kPositions[3] = vec2[3](
+        vec2(-1.0, -1.0),
+        vec2( 3.0, -1.0),
+        vec2(-1.0,  3.0));
+    gl_Position = vec4(kPositions[gl_VertexID], 0.0, 1.0);
+    v_tf = 3.0;
+})";
+
+    GLShader vs(GL_VERTEX_SHADER);
+    const char *vsSrc = kVSTF;
+    glShaderSource(vs, 1, &vsSrc, nullptr);
+    glCompileShader(vs);
+
+    GLShader fs(GL_FRAGMENT_SHADER);
+    const char *fsGreenSrc = essl3_shaders::fs::Green();
+    glShaderSource(fs, 1, &fsGreenSrc, nullptr);
+    glCompileShader(fs);
+
+    GLProgram program;
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    const char *tfVarying = "v_tf";
+    glTransformFeedbackVaryings(program, 1, &tfVarying, GL_INTERLEAVED_ATTRIBS);
+    glLinkProgram(program);
+    glGetProgramiv(program, GL_LINK_STATUS, &linkStatus);
+    ASSERT_GL_TRUE(linkStatus);
+
+    glUseProgram(program);
+
+    // Fail a binary reload on |program| while it remains current; the previous executable must
+    // remain intact for transform feedback.
+    glProgramBinaryOES(program, binaryFormat, corruptBinary.data(), writtenBytes);
+    glGetProgramiv(program, GL_LINK_STATUS, &linkStatus);
+    EXPECT_GL_FALSE(linkStatus);
+
+    GLTransformFeedback xfb;
+    glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, xfb);
+
+    GLBuffer tfbo;
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, tfbo);
+    glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, sizeof(float) * 3, nullptr, GL_STATIC_READ);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, tfbo);
+
+    glEnable(GL_RASTERIZER_DISCARD);
+    glBeginTransformFeedback(GL_TRIANGLES);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glPauseTransformFeedback();
+    glDisable(GL_RASTERIZER_DISCARD);
+    ASSERT_GL_NO_ERROR();
+
+    // Unbind the current program while transform feedback is paused, then end transform feedback.
+    glUseProgram(0);
+    glEndTransformFeedback();
+    glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, 0);
+    ASSERT_GL_NO_ERROR();
+
+    const float *mapped = static_cast<const float *>(
+        glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(float) * 3, GL_MAP_READ_BIT));
+    ASSERT_NE(nullptr, mapped);
+    EXPECT_FLOAT_EQ(3.0f, mapped[0]);
+    glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
+}
+
+// Verify that relinking the current program with passthrough shaders, which links natively in
+// ProgramGL::prepareForPassthroughLink(), updates the native program used for drawing.  Relinking
+// back to the original shaders hits the MemoryProgramCache.
+TEST_P(RecreateProgramOnRelinkPassthroughTest, BoundProgramRelinkWithPassthroughShaders)
+{
+    GLShader vs(GL_VERTEX_SHADER);
+    const char *vsSrc = essl1_shaders::vs::Simple();
+    glShaderSource(vs, 1, &vsSrc, nullptr);
+    glCompileShader(vs);
+
+    GLShader fsGreen(GL_FRAGMENT_SHADER);
+    const char *fsGreenSrc = essl1_shaders::fs::Green();
+    glShaderSource(fsGreen, 1, &fsGreenSrc, nullptr);
+    glCompileShader(fsGreen);
+
+    GLShader fsRed(GL_FRAGMENT_SHADER);
+    const char *fsRedSrc = essl1_shaders::fs::Red();
+    glShaderSource(fsRed, 1, &fsRedSrc, nullptr);
+    glCompileShader(fsRed);
+
+    GLProgram program;
+    glAttachShader(program, vs);
+    glAttachShader(program, fsGreen);
+    glLinkProgram(program);
+    GLint linkStatus = GL_FALSE;
+    glGetProgramiv(program, GL_LINK_STATUS, &linkStatus);
+    ASSERT_GL_TRUE(linkStatus);
+    glUseProgram(program);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+
+    // |program| stays current, so drawQuad() does not call glUseProgram().
+    glDetachShader(program, fsGreen);
+    glAttachShader(program, fsRed);
+    glLinkProgram(program);
+    glGetProgramiv(program, GL_LINK_STATUS, &linkStatus);
+    ASSERT_GL_TRUE(linkStatus);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
+
+    glDetachShader(program, fsRed);
+    glAttachShader(program, fsGreen);
+    glLinkProgram(program);
+    glGetProgramiv(program, GL_LINK_STATUS, &linkStatus);
+    ASSERT_GL_TRUE(linkStatus);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+}
+
 class LinkAndRelinkMaxTextureImageUnits13Test : public ANGLETest<>
 {
   protected:
@@ -2504,6 +2973,28 @@ ANGLE_INSTANTIATE_TEST_ES3_AND(LinkAndRelinkTestWithWarmUp,
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(LinkAndRelinkTestES31);
 ANGLE_INSTANTIATE_TEST_ES31(LinkAndRelinkTestES31);
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(RecreateProgramOnRelinkTestES3);
+ANGLE_INSTANTIATE_TEST(RecreateProgramOnRelinkTestES3,
+                       ES3_OPENGL().enable(Feature::RecreateProgramOnRelink),
+                       ES3_OPENGLES().enable(Feature::RecreateProgramOnRelink));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(RecreateProgramOnRelinkCorruptBinaryTestES3);
+ANGLE_INSTANTIATE_TEST(RecreateProgramOnRelinkCorruptBinaryTestES3,
+                       ES3_OPENGL()
+                           .enable(Feature::RecreateProgramOnRelink)
+                           .enable(Feature::CorruptProgramBinaryForTesting),
+                       ES3_OPENGLES()
+                           .enable(Feature::RecreateProgramOnRelink)
+                           .enable(Feature::CorruptProgramBinaryForTesting));
+
+// Passthrough shaders are only instantiated on OpenGL ES backends: ESSL 1.00 sources passed through
+// unchanged generally don't compile on desktop OpenGL.
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(RecreateProgramOnRelinkPassthroughTest);
+ANGLE_INSTANTIATE_TEST(RecreateProgramOnRelinkPassthroughTest,
+                       ES2_OPENGLES()
+                           .enable(Feature::RecreateProgramOnRelink)
+                           .enable(Feature::ForcePassthroughShaders));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(LinkAndRelinkMaxTextureImageUnits13Test);
 ANGLE_INSTANTIATE_TEST(LinkAndRelinkMaxTextureImageUnits13Test,

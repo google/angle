@@ -345,6 +345,7 @@ constexpr PackedEnumMap<Feature, const char *> kFeatureNames = {{
     {Feature::ReattachTextureToFboAfterLayerIncrease, "reattachTextureToFboAfterLayerIncrease"},
     {Feature::RecreateFboOnAttachmentRespecification, "recreateFboOnAttachmentRespecification"},
     {Feature::RecreateMipmapLevelsBeforeGenerate, "recreateMipmapLevelsBeforeGenerate"},
+    {Feature::RecreateProgramOnRelink, "recreateProgramOnRelink"},
     {Feature::RecreateTextureOnTexImage3dDepthIncrease, "recreateTextureOnTexImage3dDepthIncrease"},
     {Feature::RecycleVkEvent, "recycleVkEvent"},
     {Feature::RejectRenderbufferStorageWrappingDriverSize, "rejectRenderbufferStorageWrappingDriverSize"},

@@ -345,6 +345,7 @@ enum class Feature
     ReattachTextureToFboAfterLayerIncrease,
     RecreateFboOnAttachmentRespecification,
     RecreateMipmapLevelsBeforeGenerate,
+    RecreateProgramOnRelink,
     RecreateTextureOnTexImage3dDepthIncrease,
     RecycleVkEvent,
     RejectRenderbufferStorageWrappingDriverSize,

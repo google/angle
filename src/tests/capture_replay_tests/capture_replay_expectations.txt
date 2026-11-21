@@ -115,6 +115,7 @@
 589746865 : TransformFeedbackTest.DestroyContextWhileOtherContextCaptures/* = SKIP_FOR_CAPTURE
 589746865 : TransformFeedbackTest.DestroyContextWhileOtherContextCapturesThenEnd/* = SKIP_FOR_CAPTURE
 589746865 : TransformFeedbackTest.DestroyContextWhileTransformFeedbackActive/* = SKIP_FOR_CAPTURE
+586772487 : TransformFeedbackTest.LinkProgramUsedByTransformFeedbackInOtherContext/* = SKIP_FOR_CAPTURE
 589746865 : TransformFeedbackTestES31.DestroyContextWithActiveProgramPipelineTransformFeedback/* = SKIP_FOR_CAPTURE
 591789327 : FlushBeforeFboAttachmentReallocationTest.SharedContextReallocationOfAttachedColorTexture/* = SKIP_FOR_CAPTURE
 

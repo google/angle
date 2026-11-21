@@ -476,6 +476,22 @@ class Program final : public LabeledObject, public angle::Subject
 
     unsigned int getRefCount() const;
     bool isInUse() const { return getRefCount() != 0; }
+
+    // Transform feedback objects are private to a context, but they may capture with a program
+    // shared with other contexts.  These track the references from transform feedback objects so
+    // that relinking from any context can be rejected while they use the program.
+    void addTransformFeedbackRef()
+    {
+        mTransformFeedbackRefCount++;
+        addRef();
+    }
+    void releaseTransformFeedbackRef(const Context *context)
+    {
+        ASSERT(mTransformFeedbackRefCount > 0);
+        mTransformFeedbackRefCount--;
+        release(context);
+    }
+    bool isUsedByTransformFeedback() const { return mTransformFeedbackRefCount != 0; }
     void flagForDeletion();
     bool isFlaggedForDeletion() const;
 
@@ -595,6 +611,7 @@ class Program final : public LabeledObject, public angle::Subject
     egl::BlobCache::Key mProgramHash;
 
     unsigned int mRefCount;
+    unsigned int mTransformFeedbackRefCount = 0;
 
     ShaderProgramManager *mResourceManager;
     const ShaderProgramID mHandle;
