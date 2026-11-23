@@ -9556,9 +9556,9 @@ TEST_P(VulkanPerformanceCounterTest, DrawThenBlitThenDrawWithXFB)
                                                     kQuadCount * sizeof(expect), GL_MAP_READ_BIT);
     ASSERT_FALSE(mappedFloats.empty());
 
-    for (uint32_t quadIndex = 0; quadIndex < kQuadCount; quadIndex++)
+    while (!mappedFloats.empty())
     {
-        EXPECT_EQ(Span(expect), mappedFloats.subspan(quadIndex * expect.size(), expect.size()));
+        EXPECT_EQ(Span(expect), mappedFloats.take_first(expect.size()));
     }
     glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
 }

@@ -31,9 +31,9 @@ void FillWithCompressedBlock(Span<uint8_t> data, Span<const uint8_t> block)
 {
     ASSERT_FALSE(block.empty());
     ASSERT_EQ(data.size() % block.size(), 0u);
-    for (size_t offset = 0; offset < data.size(); offset += block.size())
+    while (!data.empty())
     {
-        data.subspan(offset, block.size()).copy_from(block);
+        data.take_first(block.size()).copy_from(block);
     }
 }
 
