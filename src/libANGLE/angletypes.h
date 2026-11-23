@@ -590,6 +590,9 @@ struct SupportedSampleSet
     // Generate a list of supported sample counts
     std::vector<GLint> sampleCounts() const;
 
+    // Remove any sample counts greater than maxSamples.
+    void limitMaxSamples(GLuint maxSamples);
+
     SupportedSampleSet operator&(const SupportedSampleSet &other) const;
 
   private:

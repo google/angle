@@ -166,6 +166,10 @@ constexpr state::ExtendedDirtyBits kTilingExtendedDirtyBits{};
 constexpr state::DirtyObjects kTilingDirtyObjectsBase{state::DIRTY_OBJECT_DRAW_FRAMEBUFFER};
 
 constexpr bool kEnableAEPRequirementLogging = false;
+// Qualcomm only support up to 4 sample counts.
+// During trace capture, we want to limit the GL_MAX_SAMPLES and format max samples to 4. This
+// will allow trace to be replayed on more devices.
+constexpr GLint kCaptureMaxSamples = 4;
 
 // A helper to return strings as const GLubyte *, adding safety that the reinterpret_cast is applied
 // only to const char *.
@@ -4691,10 +4695,8 @@ void Context::initCaps()
         INFO() << "Limiting GL_MAX_TEXTURE_SIZE to " << max2DTextureSize;
         ANGLE_LIMIT_CAP(caps->max2DTextureSize, max2DTextureSize);
 
-        // Pixel 4 only supports GL_MAX_SAMPLES of 4
-        constexpr GLint maxSamples = 4;
-        INFO() << "Limiting GL_MAX_SAMPLES to " << maxSamples;
-        ANGLE_LIMIT_CAP(caps->maxSamples, maxSamples);
+        INFO() << "Limiting GL_MAX_SAMPLES to " << kCaptureMaxSamples;
+        ANGLE_LIMIT_CAP(caps->maxSamples, kCaptureMaxSamples);
 
         // Test if we require shadow memory for coherent buffer tracking
         getShareGroup()->getFrameCaptureShared()->determineMemoryProtectionSupport(this);
@@ -4799,6 +4801,11 @@ void Context::updateCaps()
         }
         else
         {
+            if (getShareGroup()->getFrameCaptureShared()->enabled() ||
+                getFrontendFeatures().enableCaptureLimits.enabled)
+            {
+                formatCaps.sampleCounts.limitMaxSamples(kCaptureMaxSamples);
+            }
             // We may have limited the max samples for some required renderbuffer formats due to
             // non-conformant formats. In this case MAX_SAMPLES needs to be lowered accordingly.
             GLuint formatMaxSamples = formatCaps.sampleCounts.getMaxSamples();
