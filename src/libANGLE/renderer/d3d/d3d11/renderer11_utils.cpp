@@ -22,6 +22,7 @@
 #include "libANGLE/formatutils.h"
 #include "libANGLE/renderer/d3d/BufferD3D.h"
 #include "libANGLE/renderer/d3d/FramebufferD3D.h"
+#include "libANGLE/renderer/d3d/IndexBuffer.h"
 #include "libANGLE/renderer/d3d/d3d11/Context11.h"
 #include "libANGLE/renderer/d3d/d3d11/RenderTarget11.h"
 #include "libANGLE/renderer/d3d/d3d11/Renderer11.h"
@@ -2431,14 +2432,20 @@ IndexStorageType ClassifyIndexStorage(const gl::State &glState,
         return IndexStorageType::Direct;
     }
 
-    // Use a static copy when available.
+    // Use a static copy when available and either uninitialized (so prepareIndexData will populate
+    // it for the entire buffer) or already populated with a matching translation key. A populated
+    // static copy with a mismatched key is discarded by prepareIndexData, which falls back to
+    // streaming only the current draw's indices.
     StaticIndexBufferInterface *staticBuffer = bufferD3D->getStaticIndexBuffer();
-    if (staticBuffer != nullptr)
+    if (staticBuffer != nullptr &&
+        (staticBuffer->getBufferSize() == 0 ||
+         staticBuffer->matchesIndexData(elementType, destElementType,
+                                        glState.isPrimitiveRestartEnabled())))
     {
         return IndexStorageType::Static;
     }
 
-    // Static buffer not available, fall back to streaming.
+    // Static buffer not available or mismatched, fall back to streaming.
     return IndexStorageType::Dynamic;
 }
 
