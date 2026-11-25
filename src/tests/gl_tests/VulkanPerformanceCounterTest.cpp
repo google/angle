@@ -156,6 +156,10 @@ class VulkanPerformanceCounterTest : public ANGLETest<>
 
     void testSetUp() override
     {
+        // Performance counter tests rely on ANGLE internal state (performance counters and feature
+        // flags) and should only run with ANGLE's EGL driver.
+        ANGLE_SKIP_TEST_IF(getDriverType() != GLESDriverType::AngleEGL);
+
         // Using local variable so that ASAN can catch "stack-buffer-overflow" error.
         GLuint localMonitor;
         glGenPerfMonitorsAMD(1, &localMonitor);
@@ -165,6 +169,11 @@ class VulkanPerformanceCounterTest : public ANGLETest<>
 
     void testTearDown() override
     {
+        if (getDriverType() != GLESDriverType::AngleEGL)
+        {
+            return;
+        }
+
         glEndPerfMonitorAMD(monitor);
         glDeletePerfMonitorsAMD(1, &monitor);
     }

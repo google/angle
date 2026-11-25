@@ -5463,6 +5463,8 @@ TEST_P(GLSLValidationTest_ES3, SamplerInStructRHSOfCommaWithSideEffectWithSelect
     // The GLSLTest_ES3.SamplerInStructRHSOfCommaWithSideEffectWithSelectField test functionally
     // tests this same shader and ensures it translates correctly with the IR.
     // The AST path cannot handle this, and so fails compilation.
+    // Skip when EGL_ANGLE_feature_control is not exposed to query UseIr.
+    ANGLE_SKIP_TEST_IF(!IsEGLClientExtensionEnabled("EGL_ANGLE_feature_control"));
     ANGLE_SKIP_TEST_IF(getEGLWindow()->isFeatureEnabled(Feature::UseIr));
 
     constexpr char kFS[] = R"(#version 300 es

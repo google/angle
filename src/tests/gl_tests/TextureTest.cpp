@@ -5921,6 +5921,9 @@ TEST_P(Texture2DMemoryTestES3, TextureDataInLoopUntilFlush)
 {
     // Run this test for Vulkan only.
     ANGLE_SKIP_TEST_IF(!IsVulkan());
+    // This test relies on ANGLE internal state (performance counters and feature flags) and should
+    // only run with ANGLE's EGL driver.
+    ANGLE_SKIP_TEST_IF(getDriverType() != GLESDriverType::AngleEGL);
 
     // If VK_EXT_host_image_copy is used, uploads will all be done on the CPU and there would be no
     // submissions.
@@ -6003,6 +6006,9 @@ TEST_P(Texture2DMemoryTestES3, TextureDataInLoopManyTimes)
 {
     // Run this test for Vulkan only.
     ANGLE_SKIP_TEST_IF(!IsVulkan());
+    // This test relies on ANGLE internal performance counters and should only run with ANGLE's EGL
+    // driver.
+    ANGLE_SKIP_TEST_IF(getDriverType() != GLESDriverType::AngleEGL);
 
     GLPerfMonitor monitor;
     glBeginPerfMonitorAMD(monitor);
