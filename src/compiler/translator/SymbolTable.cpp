@@ -236,12 +236,13 @@ const TVariable *TSymbolTable::getGlInVariableWithArraySize() const
 
 const TVariable *TSymbolTable::gl_FragData() const
 {
-    return static_cast<const TVariable *>(m_gl_FragData);
+    return static_cast<const TVariable *>(mBuiltInVars[static_cast<size_t>(VarIndex::gl_FragData)]);
 }
 
 const TVariable *TSymbolTable::gl_SecondaryFragDataEXT() const
 {
-    return static_cast<const TVariable *>(m_gl_SecondaryFragDataEXT);
+    return static_cast<const TVariable *>(
+        mBuiltInVars[static_cast<size_t>(VarIndex::gl_SecondaryFragDataEXT)]);
 }
 
 bool TSymbolTable::isSecondaryFragDataUsed() const
@@ -497,7 +498,9 @@ const TSymbol *SymbolRule::get(ShShaderSpec shaderSpec,
                                int shaderVersion,
                                sh::GLenum shaderType,
                                const ShBuiltInResources &resources,
-                               const TSymbolTableBase &symbolTable) const
+                               const TSymbolTableBase &symbolTable,
+                               angle::Span<const TFunction> functions,
+                               angle::Span<const TVariable> variables) const
 {
     if (mVersion == kESSL1Only && shaderVersion != static_cast<int>(kESSL1Only))
         return nullptr;
@@ -511,7 +514,19 @@ const TSymbol *SymbolRule::get(ShShaderSpec shaderSpec,
     if (mExtensionIndex != 0 && !CheckExtension(mExtensionIndex, resources))
         return nullptr;
 
-    return mIsVar > 0 ? symbolTable.*(mSymbolOrVar.var) : mSymbolOrVar.symbol;
+    switch (static_cast<TargetKind>(mTargetKind))
+    {
+        case TargetKind::Function:
+            return &functions[mIndex];
+        case TargetKind::Variable:
+            return &variables[mIndex];
+        case TargetKind::MemberVariable:
+            ASSERT(mIndex < static_cast<uint16_t>(TSymbolTableBase::VarIndex::EnumCount));
+            return symbolTable.mBuiltInVars[mIndex];
+        default:
+            UNREACHABLE();
+            return nullptr;
+    }
 }
 
 const TSymbol *FindMangledBuiltIn(ShShaderSpec shaderSpec,
@@ -519,12 +534,14 @@ const TSymbol *FindMangledBuiltIn(ShShaderSpec shaderSpec,
                                   sh::GLenum shaderType,
                                   const ShBuiltInResources &resources,
                                   const TSymbolTableBase &symbolTable,
-                                  angle::Span<const SymbolRule> rules)
+                                  angle::Span<const SymbolRule> rules,
+                                  angle::Span<const TFunction> functions,
+                                  angle::Span<const TVariable> variables)
 {
     for (const SymbolRule &rule : rules)
     {
-        const TSymbol *symbol =
-            rule.get(shaderSpec, shaderVersion, shaderType, resources, symbolTable);
+        const TSymbol *symbol = rule.get(shaderSpec, shaderVersion, shaderType, resources,
+                                         symbolTable, functions, variables);
         if (symbol)
         {
             return symbol;

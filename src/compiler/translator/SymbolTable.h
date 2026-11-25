@@ -66,7 +66,6 @@ struct UnmangledBuiltIn
     TExtension extension;
 };
 
-using VarPointer        = TSymbol *(TSymbolTableBase::*);
 using ValidateExtension = int ShBuiltInResources::*;
 
 constexpr uint16_t kESSL1Only = 100;
@@ -84,6 +83,16 @@ static_assert(offsetof(ShBuiltInResources, OES_standard_derivatives) != 0,
 
 #define EXT_INDEX(Ext) (offsetof(ShBuiltInResources, Ext) / sizeof(int))
 
+namespace Func
+{
+enum class FuncIndex : uint16_t;
+}  // namespace Func
+
+namespace BuiltInVariable
+{
+enum class BuiltInVarIndex : uint16_t;
+}  // namespace BuiltInVariable
+
 class SymbolRule
 {
   public:
@@ -91,56 +100,57 @@ class SymbolRule
                        int shaderVersion,
                        sh::GLenum shaderType,
                        const ShBuiltInResources &resources,
-                       const TSymbolTableBase &symbolTable) const;
+                       const TSymbolTableBase &symbolTable,
+                       angle::Span<const TFunction> functions,
+                       angle::Span<const TVariable> variables) const;
 
     template <int version, Shader shaders, size_t extensionIndex, typename T>
     constexpr static SymbolRule Get(T value);
 
   private:
-    constexpr SymbolRule(int version, Shader shaders, size_t extensionIndex, const TSymbol *symbol);
+    enum class TargetKind : uint16_t
+    {
+        Function       = 0,
+        Variable       = 1,
+        MemberVariable = 2,
+    };
 
     constexpr SymbolRule(int version,
                          Shader shaders,
                          size_t extensionIndex,
-                         VarPointer resourceVar);
+                         TargetKind targetKind,
+                         uint16_t index);
 
-    union SymbolOrVar
+    constexpr static TargetKind GetTargetKind(Func::FuncIndex) { return TargetKind::Function; }
+    constexpr static TargetKind GetTargetKind(BuiltInVariable::BuiltInVarIndex)
     {
-        constexpr SymbolOrVar(const TSymbol *symbolIn) : symbol(symbolIn) {}
-        constexpr SymbolOrVar(VarPointer varIn) : var(varIn) {}
+        return TargetKind::Variable;
+    }
+    constexpr static TargetKind GetTargetKind(TSymbolTableBase::VarIndex)
+    {
+        return TargetKind::MemberVariable;
+    }
 
-        const TSymbol *symbol;
-        VarPointer var;
-    };
-
-    uint16_t mIsVar : 1;
+    uint16_t mTargetKind : 2;
     uint16_t mVersion : 14;
     uint8_t mShaders;
     uint8_t mExtensionIndex;
-    SymbolOrVar mSymbolOrVar;
+    uint16_t mIndex;
 };
 
 constexpr SymbolRule::SymbolRule(int version,
                                  Shader shaders,
                                  size_t extensionIndex,
-                                 const TSymbol *symbol)
-    : mIsVar(0u),
+                                 TargetKind targetKind,
+                                 uint16_t index)
+    : mTargetKind(static_cast<uint16_t>(targetKind)),
       mVersion(static_cast<uint16_t>(version)),
       mShaders(static_cast<uint8_t>(shaders)),
-      mExtensionIndex(extensionIndex),
-      mSymbolOrVar(symbol)
+      mExtensionIndex(static_cast<uint8_t>(extensionIndex)),
+      mIndex(index)
 {}
 
-constexpr SymbolRule::SymbolRule(int version,
-                                 Shader shaders,
-                                 size_t extensionIndex,
-                                 VarPointer resourceVar)
-    : mIsVar(1u),
-      mVersion(static_cast<uint16_t>(version)),
-      mShaders(static_cast<uint8_t>(shaders)),
-      mExtensionIndex(extensionIndex),
-      mSymbolOrVar(resourceVar)
-{}
+static_assert(sizeof(SymbolRule) == 6, "Unexpected SymbolRule size");
 
 template <int version, Shader shaders, size_t extensionIndex, typename T>
 // static
@@ -149,7 +159,8 @@ constexpr SymbolRule SymbolRule::Get(T value)
     static_assert(version < 0x4000u, "version OOR");
     static_assert(static_cast<uint8_t>(shaders) < 0xFFu, "shaders OOR");
     static_assert(static_cast<uint8_t>(extensionIndex) < 0xFF, "extensionIndex OOR");
-    return SymbolRule(version, shaders, extensionIndex, value);
+    return SymbolRule(version, shaders, extensionIndex, GetTargetKind(value),
+                      static_cast<uint16_t>(value));
 }
 
 const TSymbol *FindMangledBuiltIn(ShShaderSpec shaderSpec,
@@ -157,7 +168,9 @@ const TSymbol *FindMangledBuiltIn(ShShaderSpec shaderSpec,
                                   sh::GLenum shaderType,
                                   const ShBuiltInResources &resources,
                                   const TSymbolTableBase &symbolTable,
-                                  angle::Span<const SymbolRule> rules);
+                                  angle::Span<const SymbolRule> rules,
+                                  angle::Span<const TFunction> functions,
+                                  angle::Span<const TVariable> variables);
 
 class UnmangledEntry
 {

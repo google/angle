@@ -224,14 +224,27 @@ template_symboltable_header = """// GENERATED FILE - DO NOT EDIT.
 #ifndef COMPILER_TRANSLATOR_SYMBOLTABLE_AUTOGEN_H_
 #define COMPILER_TRANSLATOR_SYMBOLTABLE_AUTOGEN_H_
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
 namespace sh
 {{
+
+class TSymbol;
 
 class TSymbolTableBase
 {{
   public:
     TSymbolTableBase() = default;
+
+    enum class VarIndex : uint16_t
+    {{
 {declare_member_variables}
+        EnumCount,
+    }};
+
+    std::array<TSymbol *, static_cast<size_t>(VarIndex::EnumCount)> mBuiltInVars{{}};
 }};
 
 }}  // namespace sh
@@ -291,6 +304,16 @@ namespace BuiltInVariable
 
 {variable_declarations}
 
+enum class BuiltInVarIndex : uint16_t
+{{
+{builtin_var_index_declarations}
+    EnumCount,
+}};
+
+constexpr std::array<TVariable, static_cast<size_t>(BuiltInVarIndex::EnumCount)> kVariables = {{{{
+{builtin_variable_declarations}
+}}}};
+
 {get_variable_definitions}
 
 }}  // namespace BuiltInVariable
@@ -308,13 +331,23 @@ namespace BuiltInParameters
 namespace Func
 {{
 
+enum class FuncIndex : uint16_t
+{{
+{function_index_declarations}
+    EnumCount,
+}};
+
+// TFunction has a mutable ImmutableString mMangledName, so this array lives in
+// .data and omits the k prefix to satisfy mutable-constants checks.
+constexpr std::array<TFunction, static_cast<size_t>(FuncIndex::EnumCount)> functions = {{{{
 {function_declarations}
+}}}};
 
 }}  // namespace Func
 
 namespace BuiltInArray
 {{
-using namespace Func;
+using Func::FuncIndex;
 using Rule = SymbolRule;
 
 // Rules used to initialize the mangled name array.
@@ -376,7 +409,10 @@ const TSymbol *TSymbolTable::findBuiltIn(const ImmutableString &name,
     size_t startIndex = BuiltInArray::kMangledOffsets[nameHash];
     size_t nextIndex = GetNextRuleIndex(nameHash);
 
-    return FindMangledBuiltIn(mShaderSpec, shaderVersion, mShaderType, mResources, *this, angle::Span(BuiltInArray::kRules).first(nextIndex).subspan(startIndex));
+    return FindMangledBuiltIn(
+        mShaderSpec, shaderVersion, mShaderType, mResources, *this,
+        angle::Span(BuiltInArray::kRules).first(nextIndex).subspan(startIndex),
+        Func::functions, BuiltInVariable::kVariables);
 }}
 
 bool TSymbolTable::isUnmangledBuiltInName(const ImmutableString &name,
@@ -783,12 +819,9 @@ class GroupedList:
     def update_arrays(self):
 
         def add_rule(rules, level, shaders, extension, symbol):
-            var = ("&TableBase::%s" % symbol) if symbol.startswith("m_gl") else None
-
             extension_list = []
             versionField = get_shader_version_for_level(level)
             shadersField = "Shader::%s" % ("ALL" if shaders == "NONE" else shaders)
-            symbolOrVarField = symbol.replace("Func::", "") if var is None else var
             if extension != None:
                 extension_list = [ext.strip() for ext in extension.split(',')]
                 for ext in extension_list:
@@ -796,14 +829,14 @@ class GroupedList:
                         "version": versionField,
                         "shaders": shadersField,
                         "extension": "0" if ext == None else "EXT_INDEX(%s)" % ext,
-                        "symbol_or_var": symbolOrVarField
+                        "symbol_or_var": symbol
                     })
             else:
                 rules.append({
                     "version": versionField,
                     "shaders": shadersField,
                     "extension": "0",
-                    "symbol_or_var": symbolOrVarField
+                    "symbol_or_var": symbol
                 })
 
         self.names = []
@@ -1144,8 +1177,11 @@ class VariablesData:
         # Declarations of static array sizes if any builtin TVariable is array.
         self.type_array_sizes_declarations = set()
 
-        # Declarations of builtin TVariables
+        # Declarations of parameter TVariables
         self.variable_declarations = []
+
+        # Built-in shader TVariables stored in BuiltInVariable::kVariables: (name_with_suffix, init_expr)
+        self.builtin_variables = []
 
         # Functions for querying the pointer to a specific TVariable.
         self.get_variable_declarations = []
@@ -1156,7 +1192,8 @@ class FunctionsData:
 
     def __init__(self):
 
-        # Declarations of builtin TFunctions
+        # Enumerator names and initializer expressions for builtin TFunctions
+        self.function_names = []
         self.function_declarations = []
 
         # TOperator enum values (and grouping comments) for built-in functions.
@@ -1559,8 +1596,8 @@ def process_single_function(shader_type, group_name, function_props, symbols, va
             template_args['name_with_suffix'], parameters)
         template_args['mangled_name_length'] = len(template_args['mangled_name'])
 
-        symbol = '&Func::{unique_name}'.format(**template_args)
-        mangled_builtins.add_entry(essl_level, shader_type, template_args['mangled_name'], symbol,
+        mangled_builtins.add_entry(essl_level, shader_type, template_args['mangled_name'],
+                                   'FuncIndex::' + template_args['unique_name'],
                                    template_args['essl_extension'],
                                    symbols.script_generated_hash_tests)
 
@@ -1613,7 +1650,8 @@ def process_single_function(shader_type, group_name, function_props, symbols, va
 
         template_args['extension'] = extension_string
         template_args['data_call'] = data_call
-        template_function_declaration = 'constexpr const TFunction {unique_name}(BuiltInId::{human_readable_name}, BuiltInName::{name_with_suffix}, {extension}, BuiltInParameters::{parameters_var_name}{data_call}, {param_count}, {return_type}, {op}, {known_to_not_have_side_effects});'
+        template_function_declaration = 'TFunction(BuiltInId::{human_readable_name}, BuiltInName::{name_with_suffix}, {extension}, BuiltInParameters::{parameters_var_name}{data_call}, {param_count}, {return_type}, {op}, {known_to_not_have_side_effects})'
+        functions.function_names.append(template_args['unique_name'])
         functions.function_declarations.append(
             template_function_declaration.format(**template_args))
 
@@ -1721,13 +1759,14 @@ def process_single_variable(shader_type, variable_name, props, symbols, variable
     global id_counter
 
     essl_level = props['essl_level'] if 'essl_level' in props else None
+    essl_extension = get_essl_extension(props)
     template_args = {
         'id': id_counter,
         'name': variable_name,
         'name_with_suffix': variable_name + get_suffix(props),
         'essl_level': essl_level,
-        'essl_extension': get_essl_extension(props),
-        'extension': get_essl_extension(props),
+        'essl_extension': essl_extension,
+        'extension': get_extension_list(essl_extension),
         'class': 'TVariable'
     }
 
@@ -1739,8 +1778,6 @@ def process_single_variable(shader_type, variable_name, props, symbols, variable
 
     is_member = True
     template_init_variable = ''
-
-    extension_string = get_extension_list(template_args['extension'])
 
     if 'type' in props:
         if props['type']['basic'] != 'Bool' and 'precision' not in props['type']:
@@ -1768,13 +1805,12 @@ def process_single_variable(shader_type, variable_name, props, symbols, variable
                 variables.init_member_variables.append(template_init_array.format(**template_args))
             template_add_field = '    {fields}->push_back(new TField({field_type_name}, BuiltInName::{field_name}, zeroSourceLoc, SymbolType::BuiltIn));'
             variables.init_member_variables.append(template_add_field.format(**template_args))
-        template_args['extension'] = extension_string
         template_init_temp_variable = '    {class} *{name_with_suffix} = new {class}(BuiltInId::{name_with_suffix}, BuiltInName::{name}, {extension}, {fields});'
         variables.init_member_variables.append(template_init_temp_variable.format(**template_args))
         if 'private' in props and props['private']:
             is_member = False
         else:
-            template_init_variable = '    m_{name_with_suffix} = {name_with_suffix};'
+            template_init_variable = '    mBuiltInVars[static_cast<size_t>(VarIndex::{name_with_suffix})] = {name_with_suffix};'
 
     elif 'initDynamicType' in props:
         # Handle variables whose type can't be expressed as TStaticType
@@ -1785,10 +1821,9 @@ def process_single_variable(shader_type, variable_name, props, symbols, variable
         if 'essl_extension_becomes_core_in' in props and 'essl_extension' not in props:
             template_args['ext_or_core_suffix'] = generate_suffix_from_level(props['essl_level'])
         template_args['initDynamicType'] = props['initDynamicType'].format(**template_args)
-        template_args['extension'] = extension_string
         template_init_variable = """    {initDynamicType}
 {type_name}->realize();
-m_{name_with_suffix} = new TVariable(BuiltInId::{name_with_suffix}, BuiltInName::{name}, SymbolType::BuiltIn, {extension}, {type});"""
+mBuiltInVars[static_cast<size_t>(VarIndex::{name_with_suffix})] = new TVariable(BuiltInId::{name_with_suffix}, BuiltInName::{name}, SymbolType::BuiltIn, {extension}, {type});"""
 
     elif 'value' in props:
         # Handle variables with constant value, such as gl_MaxDrawBuffers.
@@ -1800,29 +1835,31 @@ m_{name_with_suffix} = new TVariable(BuiltInId::{name_with_suffix}, BuiltInName:
             resources_key = props['valueKey']
         template_args['value'] = 'resources.' + resources_key
         template_args['object_size'] = TType(props['type']).get_object_size()
-        template_args['extension'] = extension_string
-        template_init_variable = """    m_{name_with_suffix} = new TVariable(BuiltInId::{name_with_suffix}, BuiltInName::{name}, SymbolType::BuiltIn, {extension}, {type});
+        template_init_variable = """    mBuiltInVars[static_cast<size_t>(VarIndex::{name_with_suffix})] = new TVariable(BuiltInId::{name_with_suffix}, BuiltInName::{name}, SymbolType::BuiltIn, {extension}, {type});
 {{
     TConstantUnion *unionArray = new TConstantUnion[{object_size}];
     unionArray->setIConst({value});
-    static_cast<TVariable *>(m_{name_with_suffix})->shareConstPointer(unionArray);
+    static_cast<TVariable *>(mBuiltInVars[static_cast<size_t>(VarIndex::{name_with_suffix})])->shareConstPointer(unionArray);
 }}"""
         if template_args['object_size'] > 1:
-            template_init_variable = """    m_{name_with_suffix} = new TVariable(BuiltInId::{name_with_suffix}, BuiltInName::{name}, SymbolType::BuiltIn, {extension}, {type});
+            template_init_variable = """    mBuiltInVars[static_cast<size_t>(VarIndex::{name_with_suffix})] = new TVariable(BuiltInId::{name_with_suffix}, BuiltInName::{name}, SymbolType::BuiltIn, {extension}, {type});
 {{
     TConstantUnion *unionArray = new TConstantUnion[{object_size}];
     for (size_t index = 0u; index < {object_size}; ++index)
     {{
         ANGLE_UNSAFE_TODO(unionArray[index].setIConst({value}[index]));
     }}
-    static_cast<TVariable *>(m_{name_with_suffix})->shareConstPointer(unionArray);
+    static_cast<TVariable *>(mBuiltInVars[static_cast<size_t>(VarIndex::{name_with_suffix})])->shareConstPointer(unionArray);
 }}"""
 
     else:
         # Handle variables that can be stored as constexpr TVariable like
         # gl_Position, gl_FragColor etc.
-        define_constexpr_variable(template_args, variables.variable_declarations)
         is_member = False
+
+        template_builtin_var = 'TVariable(BuiltInId::{name_with_suffix}, BuiltInName::{name}, SymbolType::BuiltIn, {extension}, {type})'
+        variables.builtin_variables.append(
+            (template_args['name_with_suffix'], template_builtin_var.format(**template_args)))
 
         template_get_variable_declaration = 'const TVariable *{name_with_suffix}();'
         variables.get_variable_declarations.append(
@@ -1830,13 +1867,13 @@ m_{name_with_suffix} = new TVariable(BuiltInId::{name_with_suffix}, BuiltInName:
 
         template_get_variable_definition = """const TVariable *{name_with_suffix}()
 {{
-return &k{name_with_suffix};
+return &kVariables[static_cast<size_t>(BuiltInVarIndex::{name_with_suffix})];
 }}
 """
         variables.get_variable_definitions.append(
             template_get_variable_definition.format(**template_args))
 
-        obj = '&BuiltInVariable::k{name_with_suffix}'.format(**template_args)
+        obj = 'BuiltInVariable::BuiltInVarIndex::{name_with_suffix}'.format(**template_args)
         mangled_builtins.add_entry(essl_level, shader_type, template_args['name'], obj,
                                    template_args['essl_extension'],
                                    symbols.script_generated_hash_tests)
@@ -1844,11 +1881,11 @@ return &k{name_with_suffix};
     if is_member:
         variables.init_member_variables.append(template_init_variable.format(**template_args))
 
-        template_declare_member_variable = 'TSymbol *m_{name_with_suffix} = nullptr;'
+        template_declare_member_variable = '{name_with_suffix},'
         variables.declare_member_variables.append(
             template_declare_member_variable.format(**template_args))
 
-        obj = 'm_{name_with_suffix}'.format(**template_args)
+        obj = 'TableBase::VarIndex::{name_with_suffix}'.format(**template_args)
 
         mangled_builtins.add_entry(essl_level, shader_type, template_args['name'], obj,
                                    template_args['essl_extension'],
@@ -1966,6 +2003,8 @@ def generate_files(args, functions_txt_filename, variables_json_filename,
 
     mangled_builtins.update_arrays()
 
+    sorted_builtin_variables = sorted(variables.builtin_variables, key=lambda item: item[0])
+
     output_strings = {
         'script_name':
             os.path.basename(__file__),
@@ -1977,8 +2016,10 @@ def generate_files(args, functions_txt_filename, variables_json_filename,
             '\n'.join(sorted(list(symbols.name_declarations))),
         'function_data_source_name':
             functions_txt_filename,
+        'function_index_declarations':
+            ',\n'.join(functions.function_names) + ',',
         'function_declarations':
-            '\n'.join(functions.function_declarations),
+            ',\n'.join(functions.function_declarations),
         'parameter_declarations':
             '\n'.join(sorted(functions.parameter_declarations)),
         'operator_enum_declarations':
@@ -1991,6 +2032,10 @@ def generate_files(args, functions_txt_filename, variables_json_filename,
             '\n'.join(sorted(variables.type_array_sizes_declarations)),
         'variable_declarations':
             '\n'.join(sorted(variables.variable_declarations)),
+        'builtin_var_index_declarations':
+            '\n'.join(['%s,' % name for name, _ in sorted_builtin_variables]),
+        'builtin_variable_declarations':
+            ',\n'.join([decl for _, decl in sorted_builtin_variables]),
         'get_variable_declarations':
             '\n'.join(sorted(variables.get_variable_declarations)),
         'get_variable_definitions':

@@ -12,150 +12,163 @@
 #ifndef COMPILER_TRANSLATOR_SYMBOLTABLE_AUTOGEN_H_
 #define COMPILER_TRANSLATOR_SYMBOLTABLE_AUTOGEN_H_
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
 namespace sh
 {
+
+class TSymbol;
 
 class TSymbolTableBase
 {
   public:
-    TSymbolTableBase()                                       = default;
-    TSymbol *m_gl_DepthRangeParameters                       = nullptr;
-    TSymbol *m_gl_DepthRange                                 = nullptr;
-    TSymbol *m_gl_MaxVertexAttribs                           = nullptr;
-    TSymbol *m_gl_MaxVertexUniformVectors                    = nullptr;
-    TSymbol *m_gl_MaxVertexTextureImageUnits                 = nullptr;
-    TSymbol *m_gl_MaxCombinedTextureImageUnits               = nullptr;
-    TSymbol *m_gl_MaxTextureImageUnits                       = nullptr;
-    TSymbol *m_gl_MaxFragmentUniformVectors                  = nullptr;
-    TSymbol *m_gl_MaxVaryingVectors                          = nullptr;
-    TSymbol *m_gl_MaxDrawBuffers                             = nullptr;
-    TSymbol *m_gl_MaxDualSourceDrawBuffersEXT                = nullptr;
-    TSymbol *m_gl_MaxVertexOutputVectors                     = nullptr;
-    TSymbol *m_gl_MaxFragmentInputVectors                    = nullptr;
-    TSymbol *m_gl_MinProgramTexelOffset                      = nullptr;
-    TSymbol *m_gl_MaxProgramTexelOffset                      = nullptr;
-    TSymbol *m_gl_MaxImageUnits                              = nullptr;
-    TSymbol *m_gl_MaxVertexImageUniforms                     = nullptr;
-    TSymbol *m_gl_MaxFragmentImageUniforms                   = nullptr;
-    TSymbol *m_gl_MaxComputeImageUniforms                    = nullptr;
-    TSymbol *m_gl_MaxCombinedImageUniforms                   = nullptr;
-    TSymbol *m_gl_MaxCombinedShaderOutputResources           = nullptr;
-    TSymbol *m_gl_MaxComputeWorkGroupCount                   = nullptr;
-    TSymbol *m_gl_MaxComputeWorkGroupSize                    = nullptr;
-    TSymbol *m_gl_MaxComputeUniformComponents                = nullptr;
-    TSymbol *m_gl_MaxComputeTextureImageUnits                = nullptr;
-    TSymbol *m_gl_MaxComputeAtomicCounters                   = nullptr;
-    TSymbol *m_gl_MaxComputeAtomicCounterBuffers             = nullptr;
-    TSymbol *m_gl_MaxVertexAtomicCounters                    = nullptr;
-    TSymbol *m_gl_MaxFragmentAtomicCounters                  = nullptr;
-    TSymbol *m_gl_MaxCombinedAtomicCounters                  = nullptr;
-    TSymbol *m_gl_MaxAtomicCounterBindings                   = nullptr;
-    TSymbol *m_gl_MaxVertexAtomicCounterBuffers              = nullptr;
-    TSymbol *m_gl_MaxFragmentAtomicCounterBuffers            = nullptr;
-    TSymbol *m_gl_MaxCombinedAtomicCounterBuffers            = nullptr;
-    TSymbol *m_gl_MaxAtomicCounterBufferSize                 = nullptr;
-    TSymbol *m_gl_ShadingRateFlag2VerticalPixelsEXT          = nullptr;
-    TSymbol *m_gl_ShadingRateFlag4VerticalPixelsEXT          = nullptr;
-    TSymbol *m_gl_ShadingRateFlag2HorizontalPixelsEXT        = nullptr;
-    TSymbol *m_gl_ShadingRateFlag4HorizontalPixelsEXT        = nullptr;
-    TSymbol *m_gl_MaxGeometryInputComponents                 = nullptr;
-    TSymbol *m_gl_MaxGeometryInputComponentsES3_2            = nullptr;
-    TSymbol *m_gl_MaxGeometryOutputComponents                = nullptr;
-    TSymbol *m_gl_MaxGeometryOutputComponentsES3_2           = nullptr;
-    TSymbol *m_gl_MaxGeometryImageUniforms                   = nullptr;
-    TSymbol *m_gl_MaxGeometryImageUniformsES3_2              = nullptr;
-    TSymbol *m_gl_MaxGeometryTextureImageUnits               = nullptr;
-    TSymbol *m_gl_MaxGeometryTextureImageUnitsES3_2          = nullptr;
-    TSymbol *m_gl_MaxGeometryOutputVertices                  = nullptr;
-    TSymbol *m_gl_MaxGeometryOutputVerticesES3_2             = nullptr;
-    TSymbol *m_gl_MaxGeometryTotalOutputComponents           = nullptr;
-    TSymbol *m_gl_MaxGeometryTotalOutputComponentsES3_2      = nullptr;
-    TSymbol *m_gl_MaxGeometryUniformComponents               = nullptr;
-    TSymbol *m_gl_MaxGeometryUniformComponentsES3_2          = nullptr;
-    TSymbol *m_gl_MaxGeometryAtomicCounters                  = nullptr;
-    TSymbol *m_gl_MaxGeometryAtomicCountersES3_2             = nullptr;
-    TSymbol *m_gl_MaxGeometryAtomicCounterBuffers            = nullptr;
-    TSymbol *m_gl_MaxGeometryAtomicCounterBuffersES3_2       = nullptr;
-    TSymbol *m_gl_MaxTessControlInputComponents              = nullptr;
-    TSymbol *m_gl_MaxTessControlInputComponentsES3_2         = nullptr;
-    TSymbol *m_gl_MaxTessControlOutputComponents             = nullptr;
-    TSymbol *m_gl_MaxTessControlOutputComponentsES3_2        = nullptr;
-    TSymbol *m_gl_MaxTessControlTextureImageUnits            = nullptr;
-    TSymbol *m_gl_MaxTessControlTextureImageUnitsES3_2       = nullptr;
-    TSymbol *m_gl_MaxTessControlUniformComponents            = nullptr;
-    TSymbol *m_gl_MaxTessControlUniformComponentsES3_2       = nullptr;
-    TSymbol *m_gl_MaxTessControlTotalOutputComponents        = nullptr;
-    TSymbol *m_gl_MaxTessControlTotalOutputComponentsES3_2   = nullptr;
-    TSymbol *m_gl_MaxTessControlImageUniforms                = nullptr;
-    TSymbol *m_gl_MaxTessControlImageUniformsES3_2           = nullptr;
-    TSymbol *m_gl_MaxTessControlAtomicCounters               = nullptr;
-    TSymbol *m_gl_MaxTessControlAtomicCountersES3_2          = nullptr;
-    TSymbol *m_gl_MaxTessControlAtomicCounterBuffers         = nullptr;
-    TSymbol *m_gl_MaxTessControlAtomicCounterBuffersES3_2    = nullptr;
-    TSymbol *m_gl_MaxTessPatchComponents                     = nullptr;
-    TSymbol *m_gl_MaxTessPatchComponentsES3_2                = nullptr;
-    TSymbol *m_gl_MaxPatchVertices                           = nullptr;
-    TSymbol *m_gl_MaxPatchVerticesES3_2                      = nullptr;
-    TSymbol *m_gl_MaxTessGenLevel                            = nullptr;
-    TSymbol *m_gl_MaxTessGenLevelES3_2                       = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationInputComponents           = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationInputComponentsES3_2      = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationOutputComponents          = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationOutputComponentsES3_2     = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationTextureImageUnits         = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationTextureImageUnitsES3_2    = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationUniformComponents         = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationUniformComponentsES3_2    = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationImageUniforms             = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationImageUniformsES3_2        = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationAtomicCounters            = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationAtomicCountersES3_2       = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationAtomicCounterBuffers      = nullptr;
-    TSymbol *m_gl_MaxTessEvaluationAtomicCounterBuffersES3_2 = nullptr;
-    TSymbol *m_gl_MaxSamples                                 = nullptr;
-    TSymbol *m_gl_MaxSamplesES3_2                            = nullptr;
-    TSymbol *m_gl_MaxClipDistancesAPPLE                      = nullptr;
-    TSymbol *m_gl_MaxClipDistances                           = nullptr;
-    TSymbol *m_gl_MaxCullDistances                           = nullptr;
-    TSymbol *m_gl_MaxCombinedClipAndCullDistances            = nullptr;
-    TSymbol *m_gl_FragData                                   = nullptr;
-    TSymbol *m_gl_SecondaryFragDataEXT                       = nullptr;
-    TSymbol *m_gl_LastFragData                               = nullptr;
-    TSymbol *m_gl_SampleMaskIn                               = nullptr;
-    TSymbol *m_gl_SampleMaskInES3_2                          = nullptr;
-    TSymbol *m_gl_SampleMask                                 = nullptr;
-    TSymbol *m_gl_SampleMaskES3_2                            = nullptr;
-    TSymbol *m_gl_ClipDistanceAPPLE                          = nullptr;
-    TSymbol *m_gl_PerVertex                                  = nullptr;
-    TSymbol *m_gl_PerVertexES3_2                             = nullptr;
-    TSymbol *m_gl_in                                         = nullptr;
-    TSymbol *m_gl_inES3_2                                    = nullptr;
-    TSymbol *m_gl_TessLevelOuterTCS                          = nullptr;
-    TSymbol *m_gl_TessLevelOuterTCSES3_2                     = nullptr;
-    TSymbol *m_gl_TessLevelInnerTCS                          = nullptr;
-    TSymbol *m_gl_TessLevelInnerTCSES3_2                     = nullptr;
-    TSymbol *m_gl_PerVertexTCS                               = nullptr;
-    TSymbol *m_gl_PerVertexTCSES3_2                          = nullptr;
-    TSymbol *m_gl_inTCS                                      = nullptr;
-    TSymbol *m_gl_inTCSES3_2                                 = nullptr;
-    TSymbol *m_gl_outTCS                                     = nullptr;
-    TSymbol *m_gl_outTCSES3_2                                = nullptr;
-    TSymbol *m_gl_BoundingBoxTCS                             = nullptr;
-    TSymbol *m_gl_BoundingBoxTCSES3_2                        = nullptr;
-    TSymbol *m_gl_BoundingBoxEXTTCS                          = nullptr;
-    TSymbol *m_gl_BoundingBoxEXTTCSES3_2                     = nullptr;
-    TSymbol *m_gl_BoundingBoxOESTCS                          = nullptr;
-    TSymbol *m_gl_BoundingBoxOESTCSES3_2                     = nullptr;
-    TSymbol *m_gl_TessLevelOuterTES                          = nullptr;
-    TSymbol *m_gl_TessLevelOuterTESES3_2                     = nullptr;
-    TSymbol *m_gl_TessLevelInnerTES                          = nullptr;
-    TSymbol *m_gl_TessLevelInnerTESES3_2                     = nullptr;
-    TSymbol *m_gl_PerVertexTES                               = nullptr;
-    TSymbol *m_gl_PerVertexTESES3_2                          = nullptr;
-    TSymbol *m_gl_inTES                                      = nullptr;
-    TSymbol *m_gl_inTESES3_2                                 = nullptr;
-    TSymbol *m_gl_ClipDistance                               = nullptr;
-    TSymbol *m_gl_CullDistance                               = nullptr;
+    TSymbolTableBase() = default;
+
+    enum class VarIndex : uint16_t
+    {
+        gl_DepthRangeParameters,
+        gl_DepthRange,
+        gl_MaxVertexAttribs,
+        gl_MaxVertexUniformVectors,
+        gl_MaxVertexTextureImageUnits,
+        gl_MaxCombinedTextureImageUnits,
+        gl_MaxTextureImageUnits,
+        gl_MaxFragmentUniformVectors,
+        gl_MaxVaryingVectors,
+        gl_MaxDrawBuffers,
+        gl_MaxDualSourceDrawBuffersEXT,
+        gl_MaxVertexOutputVectors,
+        gl_MaxFragmentInputVectors,
+        gl_MinProgramTexelOffset,
+        gl_MaxProgramTexelOffset,
+        gl_MaxImageUnits,
+        gl_MaxVertexImageUniforms,
+        gl_MaxFragmentImageUniforms,
+        gl_MaxComputeImageUniforms,
+        gl_MaxCombinedImageUniforms,
+        gl_MaxCombinedShaderOutputResources,
+        gl_MaxComputeWorkGroupCount,
+        gl_MaxComputeWorkGroupSize,
+        gl_MaxComputeUniformComponents,
+        gl_MaxComputeTextureImageUnits,
+        gl_MaxComputeAtomicCounters,
+        gl_MaxComputeAtomicCounterBuffers,
+        gl_MaxVertexAtomicCounters,
+        gl_MaxFragmentAtomicCounters,
+        gl_MaxCombinedAtomicCounters,
+        gl_MaxAtomicCounterBindings,
+        gl_MaxVertexAtomicCounterBuffers,
+        gl_MaxFragmentAtomicCounterBuffers,
+        gl_MaxCombinedAtomicCounterBuffers,
+        gl_MaxAtomicCounterBufferSize,
+        gl_ShadingRateFlag2VerticalPixelsEXT,
+        gl_ShadingRateFlag4VerticalPixelsEXT,
+        gl_ShadingRateFlag2HorizontalPixelsEXT,
+        gl_ShadingRateFlag4HorizontalPixelsEXT,
+        gl_MaxGeometryInputComponents,
+        gl_MaxGeometryInputComponentsES3_2,
+        gl_MaxGeometryOutputComponents,
+        gl_MaxGeometryOutputComponentsES3_2,
+        gl_MaxGeometryImageUniforms,
+        gl_MaxGeometryImageUniformsES3_2,
+        gl_MaxGeometryTextureImageUnits,
+        gl_MaxGeometryTextureImageUnitsES3_2,
+        gl_MaxGeometryOutputVertices,
+        gl_MaxGeometryOutputVerticesES3_2,
+        gl_MaxGeometryTotalOutputComponents,
+        gl_MaxGeometryTotalOutputComponentsES3_2,
+        gl_MaxGeometryUniformComponents,
+        gl_MaxGeometryUniformComponentsES3_2,
+        gl_MaxGeometryAtomicCounters,
+        gl_MaxGeometryAtomicCountersES3_2,
+        gl_MaxGeometryAtomicCounterBuffers,
+        gl_MaxGeometryAtomicCounterBuffersES3_2,
+        gl_MaxTessControlInputComponents,
+        gl_MaxTessControlInputComponentsES3_2,
+        gl_MaxTessControlOutputComponents,
+        gl_MaxTessControlOutputComponentsES3_2,
+        gl_MaxTessControlTextureImageUnits,
+        gl_MaxTessControlTextureImageUnitsES3_2,
+        gl_MaxTessControlUniformComponents,
+        gl_MaxTessControlUniformComponentsES3_2,
+        gl_MaxTessControlTotalOutputComponents,
+        gl_MaxTessControlTotalOutputComponentsES3_2,
+        gl_MaxTessControlImageUniforms,
+        gl_MaxTessControlImageUniformsES3_2,
+        gl_MaxTessControlAtomicCounters,
+        gl_MaxTessControlAtomicCountersES3_2,
+        gl_MaxTessControlAtomicCounterBuffers,
+        gl_MaxTessControlAtomicCounterBuffersES3_2,
+        gl_MaxTessPatchComponents,
+        gl_MaxTessPatchComponentsES3_2,
+        gl_MaxPatchVertices,
+        gl_MaxPatchVerticesES3_2,
+        gl_MaxTessGenLevel,
+        gl_MaxTessGenLevelES3_2,
+        gl_MaxTessEvaluationInputComponents,
+        gl_MaxTessEvaluationInputComponentsES3_2,
+        gl_MaxTessEvaluationOutputComponents,
+        gl_MaxTessEvaluationOutputComponentsES3_2,
+        gl_MaxTessEvaluationTextureImageUnits,
+        gl_MaxTessEvaluationTextureImageUnitsES3_2,
+        gl_MaxTessEvaluationUniformComponents,
+        gl_MaxTessEvaluationUniformComponentsES3_2,
+        gl_MaxTessEvaluationImageUniforms,
+        gl_MaxTessEvaluationImageUniformsES3_2,
+        gl_MaxTessEvaluationAtomicCounters,
+        gl_MaxTessEvaluationAtomicCountersES3_2,
+        gl_MaxTessEvaluationAtomicCounterBuffers,
+        gl_MaxTessEvaluationAtomicCounterBuffersES3_2,
+        gl_MaxSamples,
+        gl_MaxSamplesES3_2,
+        gl_MaxClipDistancesAPPLE,
+        gl_MaxClipDistances,
+        gl_MaxCullDistances,
+        gl_MaxCombinedClipAndCullDistances,
+        gl_FragData,
+        gl_SecondaryFragDataEXT,
+        gl_LastFragData,
+        gl_SampleMaskIn,
+        gl_SampleMaskInES3_2,
+        gl_SampleMask,
+        gl_SampleMaskES3_2,
+        gl_ClipDistanceAPPLE,
+        gl_PerVertex,
+        gl_PerVertexES3_2,
+        gl_in,
+        gl_inES3_2,
+        gl_TessLevelOuterTCS,
+        gl_TessLevelOuterTCSES3_2,
+        gl_TessLevelInnerTCS,
+        gl_TessLevelInnerTCSES3_2,
+        gl_PerVertexTCS,
+        gl_PerVertexTCSES3_2,
+        gl_inTCS,
+        gl_inTCSES3_2,
+        gl_outTCS,
+        gl_outTCSES3_2,
+        gl_BoundingBoxTCS,
+        gl_BoundingBoxTCSES3_2,
+        gl_BoundingBoxEXTTCS,
+        gl_BoundingBoxEXTTCSES3_2,
+        gl_BoundingBoxOESTCS,
+        gl_BoundingBoxOESTCSES3_2,
+        gl_TessLevelOuterTES,
+        gl_TessLevelOuterTESES3_2,
+        gl_TessLevelInnerTES,
+        gl_TessLevelInnerTESES3_2,
+        gl_PerVertexTES,
+        gl_PerVertexTESES3_2,
+        gl_inTES,
+        gl_inTESES3_2,
+        gl_ClipDistance,
+        gl_CullDistance,
+        EnumCount,
+    };
+
+    std::array<TSymbol *, static_cast<size_t>(VarIndex::EnumCount)> mBuiltInVars{};
 };
 
 }  // namespace sh
