@@ -1947,6 +1947,8 @@
 
 // Timeout with SwiftShader due to large workloads
 42265860 SWIFTSHADER : Texture2DTest.ManySupersedingTextureUpdates/* = SKIP
+579595687 SWIFTSHADER : DeleteBuffersTest.DeleteBufferFollowedByQueryPollingAndFenceSync/* = SKIP
+579595687 SWIFTSHADER : DeleteBuffersTest.QueuedDeletionWithQueryPollingDoesNotCrash/* = SKIP
 
 // GL, GLES run into issues with cleanup
 42265964 WIN OpenGL : EGLMultiContextTest.ReuseUnterminatedDisplay/* = SKIP

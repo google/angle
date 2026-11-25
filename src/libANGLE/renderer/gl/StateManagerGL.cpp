@@ -2259,11 +2259,6 @@ StateManagerGL::ExecutionSerial StateManagerGL::onFenceSync()
     return mCurrentSerial++;
 }
 
-StateManagerGL::ExecutionSerial StateManagerGL::onBeginQuery()
-{
-    return mCurrentSerial++;
-}
-
 void StateManagerGL::onSerialCompleted(ExecutionSerial serial)
 {
     if (!mFeatures.deferGlDeleteBuffers.enabled)

@@ -252,7 +252,8 @@ class StateManagerGL final : angle::NonCopyable
     void onSyncedFlushOrFinish();
     void onFinish();
     ExecutionSerial onFenceSync();
-    ExecutionSerial onBeginQuery();
+    // Must only be called when all GPU commands submitted up to |serial| have
+    // completed (e.g., via a signaled GL_SYNC_GPU_COMMANDS_COMPLETE fence or glFinish).
     void onSerialCompleted(ExecutionSerial serial);
 
     void useProgram(GLuint program);
