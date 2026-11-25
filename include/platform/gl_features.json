@@ -622,7 +622,7 @@
             "name": "init_fragment_output_variables",
             "category": "Workarounds",
             "description": [
-                "No init gl_FragColor causes context lost"
+                "No init gl_FragColor causes context lost or crashes on some drivers"
             ],
             "issue": "http://crbug.com/1171371"
         },

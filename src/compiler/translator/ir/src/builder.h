@@ -105,6 +105,7 @@ class Builder
     void markVariablePrecise(VariableId id);
     void markTexelFetchUse(VariableId id, const angle::Span<const uint32_t> &fields);
     void initialize(VariableId id);
+    void prependZeroInitToMain(VariableId id, bool indexZero);
 
     FunctionId newFunction(const ImmutableString &name,
                            const angle::Span<VariableId> &params,
@@ -262,6 +263,7 @@ class Builder
     void markVariablePrecise(VariableId id) {}
     void markTexelFetchUse(VariableId id, const angle::Span<const uint32_t> &fields) {}
     void initialize(VariableId id) {}
+    void prependZeroInitToMain(VariableId id, bool indexZero) {}
 
     FunctionId newFunction(const ImmutableString &name,
                            const angle::Span<VariableId> &params,

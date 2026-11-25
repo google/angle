@@ -289,6 +289,14 @@ void Builder::initialize(VariableId id)
     }
 }
 
+void Builder::prependZeroInitToMain(VariableId id, bool indexZero)
+{
+    if (!mHasError)
+    {
+        mBuilder->prepend_zero_init_to_main(id, indexZero);
+    }
+}
+
 FunctionId Builder::newFunction(const ImmutableString &name,
                                 const angle::Span<VariableId> &params,
                                 const angle::Span<TQualifier> &paramDirections,

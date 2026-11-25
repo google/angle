@@ -2629,7 +2629,11 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     // http://crbug.com/40166134
     // If output variable gl_FragColor is written by fragment shader, it may cause context lost with
     // Adreno 42x and 3xx.
-    ANGLE_FEATURE_CONDITION(features, initFragmentOutputVariables, IsAdreno42xOr3xx(functions));
+    // https://crbug.com/585790240
+    // On PowerVR, also initialize fragment output variables so ESSL 1.00 shaders writing only
+    // dual-source secondary outputs initialize their corresponding primary output.
+    ANGLE_FEATURE_CONDITION(features, initFragmentOutputVariables,
+                            IsAdreno42xOr3xx(functions) || isPowerVR);
 
     // http://crbug.com/40155422
     // The Mac bot with Intel Iris GPU seems unaffected by this bug. Exclude the Haswell family for

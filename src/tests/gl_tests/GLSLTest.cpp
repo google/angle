@@ -536,6 +536,36 @@ class GLSLTest : public ANGLETest<>
         }
         return shader;
     }
+
+    void drawMaskedDualSourceQuad(GLuint program, const std::string &positionAttrib)
+    {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_SRC1_COLOR_EXT);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        drawQuad(program, positionAttrib, 0.5f, 1.0f, true);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDisable(GL_BLEND);
+        ASSERT_GL_NO_ERROR();
+    }
+
+    void verifyDualSourceBlendQuad(GLuint program,
+                                   float clearR,
+                                   float clearG,
+                                   float clearB,
+                                   float clearA,
+                                   const GLColor &expectedColor)
+    {
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDisable(GL_BLEND);
+        glClearColor(clearR, clearG, clearB, clearA);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_SRC1_COLOR_EXT);
+        drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+        glDisable(GL_BLEND);
+        EXPECT_PIXEL_COLOR_NEAR(0, 0, expectedColor, 2);
+        ASSERT_GL_NO_ERROR();
+    }
 };
 
 class GLSLTestNoValidation : public GLSLTest
@@ -888,6 +918,44 @@ class GLSLTest_R32fImages : public GLSLTest_ES31
 };
 
 // Tests the "init output variables" ANGLE shader translator option.
+class GLSLTest_InitFragmentOutputVariables : public GLSLTest
+{
+  protected:
+    bool isPrimaryDualSourceOutputInitActive() const
+    {
+        return getEGLWindow()->isFeatureEnabled(Feature::InitFragmentOutputVariables) ||
+               getEGLWindow()->isFeatureEnabled(Feature::ForceInitShaderVariables);
+    }
+
+    bool leavesMissingPrimaryOutputUnchanged() const
+    {
+        // Vulkan (via GL_ANGLE_robust_fragment_shader_output) and D3D11 disable writes to draw
+        // buffers whose primary fragment output is absent from shader reflection
+        // (activeOutputVariablesMask), leaving the framebuffer contents unchanged.
+        return IsGLExtensionEnabled("GL_ANGLE_robust_fragment_shader_output") || IsD3D11();
+    }
+
+    // Verifies that an unmasked dual-source draw with a secondary-only shader (writing
+    // vec4(0.0, 1.0, 0.0, 1.0) to index 1) produces deterministic results when fragment output
+    // initialization is active: src0 == vec4(0.0) on backends that write attachment 0 (and on all
+    // backends when `primaryStaticallyUsed` is true), or the unchanged clear color on backends
+    // that disable writes for missing primary outputs.
+    void verifyZeroInitializedPrimaryDualSourceQuad(GLuint program,
+                                                    bool primaryStaticallyUsed = false)
+    {
+        if (!isPrimaryDualSourceOutputInitActive())
+        {
+            return;
+        }
+        // Clear color is (0.8, 0.4, 0.6, 0.5) -> (204, 102, 153, 128).
+        // src0 * 1 + dst * src1 = (0, 0, 0, 0) + (0.8 * 0, 0.4 * 1, 0.6 * 0, 0.5 * 1)
+        //                       = (0.0, 0.4, 0.0, 0.5) -> (0, 102, 0, 128).
+        const GLColor kExpected = (!primaryStaticallyUsed && leavesMissingPrimaryOutputUnchanged())
+                                      ? GLColor(204, 102, 153, 128)
+                                      : GLColor(0, 102, 0, 128);
+        verifyDualSourceBlendQuad(program, 0.8f, 0.4f, 0.6f, 0.5f, kExpected);
+    }
+};
 class GLSLTest_ES3_InitShaderVariables : public GLSLTest
 {};
 class GLSLTest_ES31_InitShaderVariables : public GLSLTest
@@ -32748,6 +32816,462 @@ void main() {
     EXPECT_EQ(0u, linkFailProgram);
     ASSERT_GL_NO_ERROR();
 }
+
+constexpr int kDefaultTestAttribCount = 8;
+
+void SwapFragmentShaderAndRelink(GLuint program, GLuint *currentFS, const char *newFSSource)
+{
+    GLuint newFS = CompileShader(GL_FRAGMENT_SHADER, newFSSource);
+    ASSERT_NE(0u, newFS);
+    glDetachShader(program, *currentFS);
+    glAttachShader(program, newFS);
+    glDeleteShader(newFS);
+    *currentFS = newFS;
+    ASSERT_TRUE(LinkAttachedProgram(program));
+}
+
+GLint GetMaxVertexAttribs()
+{
+    GLint maxAttribs = kDefaultTestAttribCount;
+    glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &maxAttribs);
+    return maxAttribs;
+}
+
+// Builds a vertex shader with `count` long-named float attributes and exercises driver program-link
+// state reuse before linking a fresh secondary-only fragment shader (https://crbug.com/585790240).
+std::string MakeLongAttribVertexShader(const char *prefix, int count)
+{
+    constexpr size_t kLongAttribPaddingLength = 91;
+
+    std::string decl;
+    std::string sum;
+    for (int i = 0; i < count; ++i)
+    {
+        std::string name = std::string(prefix) + static_cast<char>('a' + i) +
+                           std::string(kLongAttribPaddingLength, 'A');
+        decl += "attribute float " + name + ";\n";
+        sum += "+" + name;
+    }
+    return decl + "void main() { gl_Position = vec4(0.0" + sum + "); }\n";
+}
+
+void LinkAndDeleteProgramsWithLongAttribs(int maxAttribs)
+{
+    constexpr int kMaxLinkAttribCount = 16;
+    constexpr size_t kProgramCount    = 20;
+
+    const int attribCount = std::min(kMaxLinkAttribCount, maxAttribs);
+    std::string fillVsSrc = MakeLongAttribVertexShader("s", attribCount);
+    const char *fillFsSrc = "void main() { gl_FragColor = vec4(1.0); }";
+
+    GLuint fillVs = CompileShader(GL_VERTEX_SHADER, fillVsSrc.c_str());
+    ASSERT_NE(0u, fillVs);
+    GLuint fillFs = CompileShader(GL_FRAGMENT_SHADER, fillFsSrc);
+    ASSERT_NE(0u, fillFs);
+
+    // Keep all programs alive simultaneously before deleting them together.
+    std::array<GLuint, kProgramCount> programs = {};
+    for (GLuint &prog : programs)
+    {
+        prog = glCreateProgram();
+        glAttachShader(prog, fillVs);
+        glAttachShader(prog, fillFs);
+        ASSERT_TRUE(LinkAttachedProgram(prog));
+    }
+    for (GLuint prog : programs)
+    {
+        glDeleteProgram(prog);
+    }
+    glDeleteShader(fillVs);
+    glDeleteShader(fillFs);
+}
+
+void DrawMaskedDualSourceTriangles(GLuint program)
+{
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_SRC1_COLOR_EXT);
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    glUseProgram(program);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glUseProgram(0);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDisable(GL_BLEND);
+    ASSERT_GL_NO_ERROR();
+}
+
+void RunInitialLinkMaskedDualSourceDraw(const char *prefix, const char *fsSrc)
+{
+    const GLint maxAttribs = GetMaxVertexAttribs();
+    ASSERT_NO_FATAL_FAILURE(LinkAndDeleteProgramsWithLongAttribs(maxAttribs));
+    std::string vsSrc =
+        MakeLongAttribVertexShader(prefix, std::min(kDefaultTestAttribCount, maxAttribs));
+    ANGLE_GL_PROGRAM(program, vsSrc.c_str(), fsSrc);
+    ASSERT_NO_FATAL_FAILURE(DrawMaskedDualSourceTriangles(program));
+}
+
+// Test ESSL 1.00 shaders that write gl_SecondaryFragColorEXT without gl_FragColor, on both initial
+// link and relink from primary+secondary to secondary-only, empty, and back to primary+secondary.
+// https://crbug.com/585790240
+TEST_P(GLSLTest_InitFragmentOutputVariables, SecondaryFragColorOnlyFirstLinkAndRelink)
+{
+    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_EXT_blend_func_extended"));
+
+    constexpr char kBothFS[] = R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+void main()
+{
+    gl_FragColor = vec4(0.25, 0.5, 0.25, 1.0);
+    gl_SecondaryFragColorEXT = vec4(0.5, 0.5, 0.5, 1.0);
+})";
+
+    constexpr char kSecondaryOnlyFS[] = R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+void main()
+{
+    gl_SecondaryFragColorEXT = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+
+    constexpr char kEmptyFS[] = R"(precision mediump float;
+void main()
+{
+})";
+
+    constexpr char kSecondaryHelperFS[] = R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+void writeSecondary()
+{
+    gl_SecondaryFragColorEXT = vec4(0.0, 1.0, 0.0, 1.0);
+}
+void main()
+{
+    writeSecondary();
+})";
+
+    constexpr char kDeadPrimaryFS[] = R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+void main()
+{
+    if (false)
+    {
+        gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);
+    }
+    gl_SecondaryFragColorEXT = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+
+    constexpr char kUnusedFuncPrimaryFS[] = R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+void unusedWritePrimary()
+{
+    gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);
+}
+void main()
+{
+    gl_SecondaryFragColorEXT = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+
+    constexpr char kUnreachablePrimaryAfterReturnFS[] =
+        R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+void main()
+{
+    gl_SecondaryFragColorEXT = vec4(0.0, 1.0, 0.0, 1.0);
+    return;
+    gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);
+})";
+
+    // 1. Initial link of secondary-only variants (masked draw plus unmasked src0 == 0 check).
+    struct FirstLinkShaderCase
+    {
+        const char *source;
+        bool primaryStaticallyUsed;
+    };
+    const std::array<FirstLinkShaderCase, 5> kFirstLinkShaders = {{
+        {kSecondaryOnlyFS, false},
+        {kSecondaryHelperFS, false},
+        {kDeadPrimaryFS, true},
+        {kUnusedFuncPrimaryFS, true},
+        {kUnreachablePrimaryAfterReturnFS, true},
+    }};
+    for (size_t i = 0; i < std::size(kFirstLinkShaders); ++i)
+    {
+        char prefix[2] = {static_cast<char>('p' + i), '\0'};
+        ASSERT_NO_FATAL_FAILURE(
+            RunInitialLinkMaskedDualSourceDraw(prefix, kFirstLinkShaders[i].source));
+
+        ANGLE_GL_PROGRAM(quadProgram, essl1_shaders::vs::Simple(), kFirstLinkShaders[i].source);
+        ASSERT_NO_FATAL_FAILURE(verifyZeroInitializedPrimaryDualSourceQuad(
+            quadProgram, kFirstLinkShaders[i].primaryStaticallyUsed));
+    }
+
+    // 2. Relink from primary+secondary -> secondary-only -> empty -> back to primary+secondary
+    //    and verify rendered dual-source blending color.
+    {
+        GLuint program = CompileProgram(essl1_shaders::vs::Simple(), kBothFS, [](GLuint p) {
+            glBindAttribLocation(p, 0, essl1_shaders::PositionAttrib());
+        });
+        ASSERT_NE(0u, program);
+        GLuint currentFS = GetProgramShader(program, GL_FRAGMENT_SHADER);
+        ASSERT_NE(0u, currentFS);
+
+        ASSERT_NO_FATAL_FAILURE(SwapFragmentShaderAndRelink(program, &currentFS, kSecondaryOnlyFS));
+        ASSERT_NO_FATAL_FAILURE(drawMaskedDualSourceQuad(program, essl1_shaders::PositionAttrib()));
+        ASSERT_NO_FATAL_FAILURE(verifyZeroInitializedPrimaryDualSourceQuad(program));
+
+        // Relink to empty fragment shader.
+        ASSERT_NO_FATAL_FAILURE(SwapFragmentShaderAndRelink(program, &currentFS, kEmptyFS));
+        ASSERT_NO_FATAL_FAILURE(drawMaskedDualSourceQuad(program, essl1_shaders::PositionAttrib()));
+
+        // Relink back to dual outputs and verify dual-source blending output.
+        // src0 * 1 + dst * src1 = (0.25 + 0.1, 0.5 + 0.2, 0.25 + 0.3, 1.0) = (0.35, 0.70, 0.55, 1)
+        ASSERT_NO_FATAL_FAILURE(SwapFragmentShaderAndRelink(program, &currentFS, kBothFS));
+        ASSERT_NO_FATAL_FAILURE(
+            verifyDualSourceBlendQuad(program, 0.2f, 0.4f, 0.6f, 1.0f, GLColor(89, 179, 140, 255)));
+
+        glDeleteProgram(program);
+    }
+}
+
+// Test ESSL 1.00 secondary-only fragment shaders combined with conditional and unconditional
+// discard and early return statements. https://crbug.com/585790240
+TEST_P(GLSLTest_InitFragmentOutputVariables, SecondaryFragColorOnlyWithDiscard)
+{
+    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_EXT_blend_func_extended"));
+
+    constexpr char kConditionalDiscardFS[] = R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+uniform int u_flag;
+void main()
+{
+    if (u_flag > 0)
+    {
+        discard;
+    }
+    gl_SecondaryFragColorEXT = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+
+    constexpr char kEarlyReturnFS[] = R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+uniform int u_flag;
+void main()
+{
+    if (u_flag == 0)
+    {
+        return;
+    }
+    gl_SecondaryFragColorEXT = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+
+    constexpr char kUnconditionalDiscardAfterFS[] =
+        R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+void main()
+{
+    gl_SecondaryFragColorEXT = vec4(0.0, 1.0, 0.0, 1.0);
+    discard;
+})";
+
+    constexpr char kUnconditionalDiscardBeforeFS[] =
+        R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+void main()
+{
+    discard;
+    gl_SecondaryFragColorEXT = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+
+    const std::array<const char *, 4> kShaders = {kConditionalDiscardFS, kEarlyReturnFS,
+                                                  kUnconditionalDiscardAfterFS,
+                                                  kUnconditionalDiscardBeforeFS};
+    for (size_t i = 0; i < std::size(kShaders); ++i)
+    {
+        char prefix[2] = {static_cast<char>('d' + i), '\0'};
+        ASSERT_NO_FATAL_FAILURE(RunInitialLinkMaskedDualSourceDraw(prefix, kShaders[i]));
+    }
+
+    // With default u_flag == 0, kConditionalDiscardFS does not discard and must still see src0 ==
+    // 0.
+    {
+        ANGLE_GL_PROGRAM(quadProgram, essl1_shaders::vs::Simple(), kConditionalDiscardFS);
+        ASSERT_NO_FATAL_FAILURE(verifyZeroInitializedPrimaryDualSourceQuad(quadProgram));
+    }
+
+    // Exercise kEarlyReturnFS on both the early-return path (u_flag == 0, both outputs zero-init)
+    // and the non-returning path (u_flag == 1, src0 == 0 and src1 == vec4(0, 1, 0, 1)).
+    {
+        ANGLE_GL_PROGRAM(quadProgram, essl1_shaders::vs::Simple(), kEarlyReturnFS);
+        const GLint flagLoc = glGetUniformLocation(quadProgram, "u_flag");
+
+        if (isPrimaryDualSourceOutputInitActive())
+        {
+            ASSERT_NE(-1, flagLoc);
+            glUseProgram(quadProgram);
+            glUniform1i(flagLoc, 0);
+            glUseProgram(0);
+            const GLColor kExpected = leavesMissingPrimaryOutputUnchanged()
+                                          ? GLColor(204, 102, 153, 128)
+                                          : GLColor(0, 0, 0, 0);
+            ASSERT_NO_FATAL_FAILURE(
+                verifyDualSourceBlendQuad(quadProgram, 0.8f, 0.4f, 0.6f, 0.5f, kExpected));
+        }
+
+        if (flagLoc != -1)
+        {
+            glUseProgram(quadProgram);
+            glUniform1i(flagLoc, 1);
+            glUseProgram(0);
+        }
+        ASSERT_NO_FATAL_FAILURE(
+            drawMaskedDualSourceQuad(quadProgram, essl1_shaders::PositionAttrib()));
+        ASSERT_NO_FATAL_FAILURE(verifyZeroInitializedPrimaryDualSourceQuad(quadProgram));
+    }
+}
+
+// Test ESSL 1.00 shaders that write gl_SecondaryFragDataEXT[0] without gl_FragData[0].
+// https://crbug.com/585790240
+TEST_P(GLSLTest_InitFragmentOutputVariables, SecondaryFragDataOnlyFirstLinkAndRelink)
+{
+    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_EXT_blend_func_extended"));
+
+    constexpr char kBothFS[] = R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+void main()
+{
+    gl_FragData[0] = vec4(0.25, 0.5, 0.25, 1.0);
+    gl_SecondaryFragDataEXT[0] = vec4(0.5, 0.5, 0.5, 1.0);
+})";
+
+    constexpr char kSecondaryOnlyFS[] = R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+void main()
+{
+    gl_SecondaryFragDataEXT[0] = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+
+    // 1. Initial link.
+    ASSERT_NO_FATAL_FAILURE(RunInitialLinkMaskedDualSourceDraw("f", kSecondaryOnlyFS));
+    {
+        ANGLE_GL_PROGRAM(quadProgram, essl1_shaders::vs::Simple(), kSecondaryOnlyFS);
+        ASSERT_NO_FATAL_FAILURE(verifyZeroInitializedPrimaryDualSourceQuad(quadProgram));
+    }
+
+    // 2. Relink from primary+secondary -> secondary-only -> back to primary+secondary.
+    {
+        GLuint program = CompileProgram(essl1_shaders::vs::Simple(), kBothFS, [](GLuint p) {
+            glBindAttribLocation(p, 0, essl1_shaders::PositionAttrib());
+        });
+        ASSERT_NE(0u, program);
+        GLuint currentFS = GetProgramShader(program, GL_FRAGMENT_SHADER);
+        ASSERT_NE(0u, currentFS);
+
+        ASSERT_NO_FATAL_FAILURE(SwapFragmentShaderAndRelink(program, &currentFS, kSecondaryOnlyFS));
+        ASSERT_NO_FATAL_FAILURE(drawMaskedDualSourceQuad(program, essl1_shaders::PositionAttrib()));
+        ASSERT_NO_FATAL_FAILURE(verifyZeroInitializedPrimaryDualSourceQuad(program));
+
+        ASSERT_NO_FATAL_FAILURE(SwapFragmentShaderAndRelink(program, &currentFS, kBothFS));
+        ASSERT_NO_FATAL_FAILURE(
+            verifyDualSourceBlendQuad(program, 0.2f, 0.4f, 0.6f, 1.0f, GLColor(89, 179, 140, 255)));
+
+        glDeleteProgram(program);
+    }
+}
+
+// Test ESSL 1.00 secondary-only fragment shader when GL_EXT_draw_buffers is also enabled
+// (exercising EmulateGLFragColorBroadcast rewriting to gl_SecondaryFragDataEXT).
+// https://crbug.com/585790240
+TEST_P(GLSLTest_InitFragmentOutputVariables, SecondaryFragColorOnlyWithDrawBuffersExtension)
+{
+    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_EXT_blend_func_extended"));
+    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_EXT_draw_buffers"));
+
+    constexpr char kSecondaryOnlyDrawBuffersFS[] =
+        R"(#extension GL_EXT_blend_func_extended : require
+#extension GL_EXT_draw_buffers : require
+precision mediump float;
+void main()
+{
+    gl_SecondaryFragColorEXT = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+
+    ASSERT_NO_FATAL_FAILURE(RunInitialLinkMaskedDualSourceDraw("b", kSecondaryOnlyDrawBuffersFS));
+    {
+        ANGLE_GL_PROGRAM(quadProgram, essl1_shaders::vs::Simple(), kSecondaryOnlyDrawBuffersFS);
+        ASSERT_NO_FATAL_FAILURE(verifyZeroInitializedPrimaryDualSourceQuad(quadProgram));
+    }
+}
+
+// Test WebGL 1 compatibility: secondary-only fragment shader must still fail WebGL validation when
+// color channels are unmasked, and succeed safely without crashing when all color channels are
+// masked, on both initial link and relink. https://crbug.com/585790240
+TEST_P(WebGLGLSLTest, SecondaryFragColorOnlyFirstLinkAndRelink)
+{
+    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_EXT_blend_func_extended"));
+
+    constexpr char kBothFS[] = R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+void main()
+{
+    gl_FragColor = vec4(0.25, 0.5, 0.25, 1.0);
+    gl_SecondaryFragColorEXT = vec4(0.5, 0.5, 0.5, 1.0);
+})";
+
+    constexpr char kSecondaryOnlyFS[] = R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+void main()
+{
+    gl_SecondaryFragColorEXT = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+
+    // 1. Initial link with secondary-only output.
+    {
+        const GLint maxAttribs = GetMaxVertexAttribs();
+        ASSERT_NO_FATAL_FAILURE(LinkAndDeleteProgramsWithLongAttribs(maxAttribs));
+        std::string vsSrc =
+            MakeLongAttribVertexShader("w", std::min(kDefaultTestAttribCount, maxAttribs));
+        ANGLE_GL_PROGRAM(program, vsSrc.c_str(), kSecondaryOnlyFS);
+
+        // Unmasked draw must still be rejected by WebGL validation (ANGLE reflection must not
+        // report gl_FragColor as statically written by the user shader).
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_SRC1_COLOR_EXT);
+        glUseProgram(program);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        EXPECT_GL_ERROR(GL_INVALID_OPERATION);
+        glUseProgram(0);
+        glDisable(GL_BLEND);
+
+        // Masked draw reaches the native driver and must not crash.
+        ASSERT_NO_FATAL_FAILURE(DrawMaskedDualSourceTriangles(program));
+    }
+
+    // 2. Relink from primary+secondary -> secondary-only -> back to primary+secondary.
+    {
+        GLuint program = CompileProgram(essl1_shaders::vs::Simple(), kBothFS, [](GLuint p) {
+            glBindAttribLocation(p, 0, essl1_shaders::PositionAttrib());
+        });
+        ASSERT_NE(0u, program);
+        GLuint currentFS = GetProgramShader(program, GL_FRAGMENT_SHADER);
+        ASSERT_NE(0u, currentFS);
+
+        ASSERT_NO_FATAL_FAILURE(SwapFragmentShaderAndRelink(program, &currentFS, kSecondaryOnlyFS));
+
+        // Unmasked draw after relinking to secondary-only must still fail WebGL validation.
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_SRC1_COLOR_EXT);
+        drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+        EXPECT_GL_ERROR(GL_INVALID_OPERATION);
+        glDisable(GL_BLEND);
+
+        // All-masked draw after relinking reaches the native driver and must not crash.
+        ASSERT_NO_FATAL_FAILURE(drawMaskedDualSourceQuad(program, essl1_shaders::PositionAttrib()));
+
+        // Relink back to dual outputs and verify normal dual-source blending.
+        ASSERT_NO_FATAL_FAILURE(SwapFragmentShaderAndRelink(program, &currentFS, kBothFS));
+        ASSERT_NO_FATAL_FAILURE(
+            verifyDualSourceBlendQuad(program, 0.2f, 0.4f, 0.6f, 1.0f, GLColor(89, 179, 140, 255)));
+
+        glDeleteProgram(program);
+    }
+}
 }  // anonymous namespace
 
 ANGLE_INSTANTIATE_TEST_ES2_AND_ES3_AND_ES31_AND_ES32(
@@ -32924,6 +33448,22 @@ ANGLE_INSTANTIATE_TEST_ES31_AND(
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTest_R32fImages);
 ANGLE_INSTANTIATE_TEST_ES31_AND(GLSLTest_R32fImages,
                                 ES31_VULKAN().enable(Feature::EmulateR32fImageAtomicExchange));
+
+ANGLE_INSTANTIATE_TEST_ES2_AND_ES3_AND(GLSLTest_InitFragmentOutputVariables,
+                                       ES2_OPENGL().enable(Feature::InitFragmentOutputVariables),
+                                       ES2_OPENGLES().enable(Feature::InitFragmentOutputVariables),
+                                       ES2_D3D11().enable(Feature::ForceInitShaderVariables),
+                                       ES2_OPENGL().enable(Feature::ForceInitShaderVariables),
+                                       ES2_OPENGLES().enable(Feature::ForceInitShaderVariables),
+                                       ES2_METAL().enable(Feature::ForceInitShaderVariables),
+                                       ES2_VULKAN().enable(Feature::ForceInitShaderVariables),
+                                       ES3_OPENGL().enable(Feature::InitFragmentOutputVariables),
+                                       ES3_OPENGLES().enable(Feature::InitFragmentOutputVariables),
+                                       ES3_D3D11().enable(Feature::ForceInitShaderVariables),
+                                       ES3_OPENGL().enable(Feature::ForceInitShaderVariables),
+                                       ES3_OPENGLES().enable(Feature::ForceInitShaderVariables),
+                                       ES3_METAL().enable(Feature::ForceInitShaderVariables),
+                                       ES3_VULKAN().enable(Feature::ForceInitShaderVariables));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTest_ES3_InitShaderVariables);
 ANGLE_INSTANTIATE_TEST(

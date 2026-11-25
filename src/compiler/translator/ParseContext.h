@@ -864,6 +864,7 @@ class TParseContext : angle::NonCopyable
     void checkFragmentOutputLocations(const TSourceLoc &line, const TVariable *variable);
     void checkVariableLocations(const TSourceLoc &line, const TVariable *variable);
     void postParseValidateFragmentOutputLocations();
+    void postParseSynthesizePrimaryDualSourceFragmentOutput();
 
     void prependPendingStructDeclarations();
 

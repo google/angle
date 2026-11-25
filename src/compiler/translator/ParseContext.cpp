@@ -31,6 +31,7 @@
 #include "compiler/translator/ValidateGlobalInitializer.h"
 #include "compiler/translator/glslang.h"
 #include "compiler/translator/tree_util/BuiltIn.h"
+#include "compiler/translator/tree_util/FindMain.h"
 #include "compiler/translator/tree_util/IntermNode_util.h"
 #include "compiler/translator/util.h"
 
@@ -11633,6 +11634,52 @@ void TParseContext::postParseValidateFragmentOutputLocations()
     }
 }
 
+void TParseContext::postParseSynthesizePrimaryDualSourceFragmentOutput()
+{
+    if (!mCompileOptions.initOutputVariables || mShaderType != GL_FRAGMENT_SHADER ||
+        mShaderVersion != 100)
+    {
+        return;
+    }
+
+    const bool usesSecondaryFragColor =
+        symbolTable.isStaticallyUsed(*BuiltInVariable::gl_SecondaryFragColorEXT());
+    const bool usesSecondaryFragData = symbolTable.isSecondaryFragDataUsed();
+
+    if (!usesSecondaryFragColor && !usesSecondaryFragData)
+    {
+        return;
+    }
+
+    ASSERT(!(usesSecondaryFragColor && usesSecondaryFragData));
+
+    const TVariable *primaryVar =
+        usesSecondaryFragColor ? BuiltInVariable::gl_FragColor() : symbolTable.gl_FragData();
+    ASSERT(primaryVar != nullptr);
+
+    // Prepend `gl_FragColor = vec4(0.0);` or `gl_FragData[0] = vec4(0.0);` to main() without
+    // marking `primaryVar` statically used.  Doing this unconditionally when a secondary output is
+    // statically used covers shaders that omit the primary output as well as shaders whose only
+    // primary writes are dead or unreachable and later pruned (https://crbug.com/585790240).
+    // Leaving `staticUse` untouched preserves WebGL missing-output draw validation and
+    // GL_ANGLE_robust_fragment_shader_output.
+    if (mTreeRoot != nullptr)
+    {
+        TIntermTyped *lhs = new TIntermSymbol(primaryVar);
+        if (usesSecondaryFragData)
+        {
+            lhs = new TIntermBinary(EOpIndexDirect, lhs, CreateIndexNode(0));
+        }
+        TIntermTyped *zero        = CreateZeroNode(lhs->getType());
+        TIntermBinary *assign     = new TIntermBinary(EOpAssign, lhs, zero);
+        TIntermSequence *mainBody = FindMainBody(mTreeRoot)->getSequence();
+        mainBody->insert(mainBody->begin(), assign);
+    }
+
+    const ir::VariableId primaryId = declareBuiltInOnFirstUse(primaryVar);
+    mIRBuilder.prependZeroInitToMain(primaryId, usesSecondaryFragData);
+}
+
 bool TParseContext::postParseChecks()
 {
 #ifndef ANGLE_IR
@@ -11804,6 +11851,7 @@ bool TParseContext::postParseChecks()
         // texelFetch static use is determined at the end of parse, so that samplers passed via
         // functions can be followed.
         postParseTrackSamplersPassedToFunction();
+        postParseSynthesizePrimaryDualSourceFragmentOutput();
     }
 
     return numErrors() == 0;
