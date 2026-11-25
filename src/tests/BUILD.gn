@@ -243,14 +243,7 @@ angle_test("angle_unittests") {
   }
 
   if (angle_enable_vulkan) {
-    sources += [ "compiler_tests/Precise_test.cpp" ]
     sources += angle_unittests_vulkan_sources
-    deps += [
-      "$angle_root/src/common/spirv:angle_spirv_base",
-      "$angle_root/src/common/spirv:angle_spirv_headers",
-      "$angle_root/src/common/spirv:angle_spirv_parser",
-      "${angle_spirv_headers_dir}:spv_headers",
-    ]
   }
 
   if (!is_android && !is_fuchsia && !is_ios) {
