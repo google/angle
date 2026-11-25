@@ -4819,11 +4819,9 @@ angle::Result ContextVk::optimizeRenderPassForPresent(
     if (depthStencilRenderTarget != nullptr)
     {
         // Change depth/stencil attachment storeOp to DONT_CARE
-        const gl::DepthStencilState &dsState = mState.getDepthStencilState();
         mRenderPassCommands->invalidateRenderPassDepthAttachment(
-            dsState, mRenderPassCommands->getRenderArea());
+            mRenderPassCommands->getRenderArea());
         mRenderPassCommands->invalidateRenderPassStencilAttachment(
-            dsState, mState.getDrawFramebuffer()->getStencilBitCount(),
             mRenderPassCommands->getRenderArea());
     }
 
@@ -4868,8 +4866,8 @@ angle::Result ContextVk::optimizeRenderPassForPresent(
 
         if (ancillaryBehavior == SurfaceAncillaryColorBehavior::InvalidateOnPresent)
         {
-            commandBufferHelper.invalidateRenderPassColorAttachment(
-                mState, 0, vk::PackedAttachmentIndex(0), fullExtent);
+            commandBufferHelper.invalidateRenderPassColorAttachment(vk::PackedAttachmentIndex(0),
+                                                                    fullExtent);
         }
 
         *imageResolved = true;

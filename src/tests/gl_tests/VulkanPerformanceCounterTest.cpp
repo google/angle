@@ -9731,6 +9731,158 @@ TEST_P(VulkanPerformanceCounterTest, RedundantColorClearWithCommand)
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::magenta);
 }
 
+// Tests that second clear call on color attachment with the same value as in the first clear that
+// was optimized with loadOp is also optimized (skipped).
+TEST_P(VulkanPerformanceCounterTest, RedundantColorClearAfterOptimizedLoadOpClear)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled(kPerfMonitorExtensionName));
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_shader_framebuffer_fetch"));
+    ANGLE_SKIP_TEST_IF(!isFeatureEnabled(Feature::PreferDynamicRendering) &&
+                       !isFeatureEnabled(Feature::PermanentlySwitchToFramebufferFetchMode));
+
+    GLFramebuffer framebuffer;
+    GLTexture texture;
+    setupForColorOpsTest(&framebuffer, &texture);
+
+    // Link framebuffer fetch program before starting the renderpass to potentially permanently
+    // switch context to the framebuffer fetch mode and avoid render pass break on the second draw.
+    static constexpr char kFS[] = R"(
+        #extension GL_EXT_shader_framebuffer_fetch : require
+        mediump vec4 gl_LastFragData[gl_MaxDrawBuffers];
+        void main (void)
+        {
+            gl_FragColor = gl_LastFragData[0];
+        })";
+    ANGLE_GL_PROGRAM(fbFetchProgram, essl1_shaders::vs::Simple(), kFS);
+
+    // Initial clear
+    glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // Masked draw to start a RP
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), essl1_shaders::fs::Blue());
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear color (first clear, mid-RP). Should be optimized with loadOp
+    uint32_t colorClearsBefore = getPerfCounters().colorClearAttachments;
+    glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // Masked draw with read-only framebuffer fetch
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    drawQuad(fbFetchProgram, essl1_shaders::PositionAttrib(), 0.5f);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear color again with the same value, should be skipped!
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // The counter colorClearAttachments should not increase.
+    EXPECT_EQ(getPerfCounters().colorClearAttachments, colorClearsBefore);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
+}
+
+// Same as RedundantColorClearAfterOptimizedLoadOpClear but with different clear value
+TEST_P(VulkanPerformanceCounterTest, NonRedundantColorClearAfterOptimizedLoadOpClear)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled(kPerfMonitorExtensionName));
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_shader_framebuffer_fetch"));
+    ANGLE_SKIP_TEST_IF(!isFeatureEnabled(Feature::PreferDynamicRendering) &&
+                       !isFeatureEnabled(Feature::PermanentlySwitchToFramebufferFetchMode));
+
+    GLFramebuffer framebuffer;
+    GLTexture texture;
+    setupForColorOpsTest(&framebuffer, &texture);
+
+    // Link framebuffer fetch program before starting the renderpass to potentially permanently
+    // switch context to the framebuffer fetch mode and avoid render pass break on the second draw.
+    static constexpr char kFS[] = R"(
+        #extension GL_EXT_shader_framebuffer_fetch : require
+        mediump vec4 gl_LastFragData[gl_MaxDrawBuffers];
+        void main (void)
+        {
+            gl_FragColor = gl_LastFragData[0];
+        })";
+    ANGLE_GL_PROGRAM(fbFetchProgram, essl1_shaders::vs::Simple(), kFS);
+
+    // Initial clear (same as the third clear)
+    glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // Masked draw to start a RP
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), essl1_shaders::fs::Blue());
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear color (first clear, mid-RP). Should be optimized with loadOp
+    uint32_t colorClearsBefore = getPerfCounters().colorClearAttachments;
+    glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // Masked draw with read-only framebuffer fetch
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    drawQuad(fbFetchProgram, essl1_shaders::PositionAttrib(), 0.5f);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear color with different value. Should NOT be skipped!
+    glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // The counter colorClearAttachments should increase by 1.
+    EXPECT_EQ(getPerfCounters().colorClearAttachments, colorClearsBefore + 1);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+}
+
+// Same as RedundantColorClearWithCommand but with masked draw in between the clears
+TEST_P(VulkanPerformanceCounterTest, RedundantColorClearWithMaskedDraw)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled(kPerfMonitorExtensionName));
+
+    GLFramebuffer framebuffer;
+    GLTexture texture;
+    setupForColorOpsTest(&framebuffer, &texture);
+
+    // Initial clear
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // Draw something
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), essl1_shaders::fs::Blue());
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear color (first clear, mid-RP)
+    uint32_t colorClearsBefore = getPerfCounters().colorClearAttachments;
+    glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // Masked draw
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear color again with the same value, should be skipped!
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // Draw
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    ASSERT_GL_NO_ERROR();
+
+    // The counter colorClearAttachments should only increase by 1.
+    EXPECT_EQ(getPerfCounters().colorClearAttachments, colorClearsBefore + 1);
+    // red + blue
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::magenta);
+}
+
 // Test that invalidating a color attachment between identical clears prevents the second clear
 // from being skipped.
 TEST_P(VulkanPerformanceCounterTest, ColorClearAfterInvalidateWithSameValue)
@@ -10088,6 +10240,108 @@ TEST_P(VulkanPerformanceCounterTest, RedundantDepthClearWithCommand)
     EXPECT_PIXEL_RECT_EQ(0, 0, kOpsTestSize, kOpsTestSize, GLColor::green);
 }
 
+// Tests that second clear call on depth attachment with the same value as in the first clear that
+// was optimized with loadOp is also optimized (skipped).
+TEST_P(VulkanPerformanceCounterTest, RedundantDepthClearAfterOptimizedLoadOpClear)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled(kPerfMonitorExtensionName));
+
+    GLProgram drawRed, drawGreen;
+    drawRed.makeRaster(essl1_shaders::vs::Simple(), essl1_shaders::fs::Red());
+    drawGreen.makeRaster(essl1_shaders::vs::Simple(), essl1_shaders::fs::Green());
+
+    GLFramebuffer framebuffer;
+    GLTexture texture;
+    GLRenderbuffer renderbuffer;
+    setupForDepthStencilOpsTest(&framebuffer, &texture, &renderbuffer);
+
+    GLfloat zValue = 0.0f;
+    glDepthFunc(GL_LESS);
+    glEnable(GL_DEPTH_TEST);
+
+    // Initial clear
+    glClearDepthf(1.0f);
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    // Draw something without depth access.
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), essl1_shaders::fs::Green());
+    glDisable(GL_DEPTH_TEST);
+    drawQuad(program, essl1_shaders::PositionAttrib(), zValue + 0.2f);
+    glEnable(GL_DEPTH_TEST);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear depth (first clear, mid-RP). Should be optimized with loadOp.
+    uint32_t depthClearsBefore = getPerfCounters().depthClearAttachments;
+    glClearDepthf(zValue * 0.5f + 0.5f);
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    // Draw something with read-only depth access.
+    glDepthMask(GL_FALSE);
+    drawQuad(program, essl1_shaders::PositionAttrib(), zValue + 0.2f);
+    glDepthMask(GL_TRUE);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear depth again. Should be skipped!
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    // The counter depthClearAttachments should not increase.
+    EXPECT_EQ(getPerfCounters().depthClearAttachments, depthClearsBefore);
+    // Verify depth buffer value contains cleared depth value
+    drawQuadToVerifyDepthValue(drawGreen, drawRed, zValue);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kOpsTestSize, kOpsTestSize, GLColor::green);
+}
+
+// Same as RedundantDepthClearAfterOptimizedLoadOpClear but with different clear value
+TEST_P(VulkanPerformanceCounterTest, NonRedundantDepthClearAfterOptimizedLoadOpClear)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled(kPerfMonitorExtensionName));
+
+    GLProgram drawRed, drawGreen;
+    drawRed.makeRaster(essl1_shaders::vs::Simple(), essl1_shaders::fs::Red());
+    drawGreen.makeRaster(essl1_shaders::vs::Simple(), essl1_shaders::fs::Green());
+
+    GLFramebuffer framebuffer;
+    GLTexture texture;
+    GLRenderbuffer renderbuffer;
+    setupForDepthStencilOpsTest(&framebuffer, &texture, &renderbuffer);
+
+    GLfloat zValue = 0.0f;
+    glDepthFunc(GL_LESS);
+    glEnable(GL_DEPTH_TEST);
+
+    // Initial clear
+    glClearDepthf(zValue * 0.5f + 0.5f);
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    // Draw something without depth access.
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), essl1_shaders::fs::Green());
+    glDisable(GL_DEPTH_TEST);
+    drawQuad(program, essl1_shaders::PositionAttrib(), zValue + 0.2f);
+    glEnable(GL_DEPTH_TEST);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear depth (first clear, mid-RP). Should be optimized with loadOp.
+    uint32_t depthClearsBefore = getPerfCounters().depthClearAttachments;
+    glClearDepthf(1.0f);
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    // Draw something with read-only depth access.
+    glDepthMask(GL_FALSE);
+    drawQuad(program, essl1_shaders::PositionAttrib(), zValue + 0.2f);
+    glDepthMask(GL_TRUE);
+    ASSERT_GL_NO_ERROR();
+
+    // Clear depth with different value. Should NOT be skipped!
+    glClearDepthf(zValue * 0.5f + 0.5f);
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    // The counter depthClearAttachments should only increase by 1.
+    EXPECT_EQ(getPerfCounters().depthClearAttachments, depthClearsBefore + 1);
+    // Verify depth buffer value contains cleared depth value
+    drawQuadToVerifyDepthValue(drawGreen, drawRed, zValue);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kOpsTestSize, kOpsTestSize, GLColor::green);
+}
+
 // Same as RedundantDepthClearWithCommand but with depth test disabled
 TEST_P(VulkanPerformanceCounterTest, RedundantDepthClearWithDepthDisabled)
 {
@@ -10115,7 +10369,7 @@ TEST_P(VulkanPerformanceCounterTest, RedundantDepthClearWithDepthDisabled)
     drawQuad(program, essl1_shaders::PositionAttrib(), zValue + 0.2f);
     ASSERT_GL_NO_ERROR();
 
-    // Clear depth (first clear, mid-RP).
+    // Clear depth (first clear, mid-RP, with depth enabled).
     uint32_t depthClearsBefore = getPerfCounters().depthClearAttachments;
     glClearDepthf(zValue * 0.5f + 0.5f);
     glClear(GL_DEPTH_BUFFER_BIT);
@@ -10132,9 +10386,62 @@ TEST_P(VulkanPerformanceCounterTest, RedundantDepthClearWithDepthDisabled)
     drawQuad(program, essl1_shaders::PositionAttrib(), zValue + 0.2f);
     ASSERT_GL_NO_ERROR();
 
-    // In theory we could optimize out second clear as well, but we dont track draws with depth
-    // disabled, so there is no optimization for this usage case yet.
-    EXPECT_EQ(getPerfCounters().depthClearAttachments, depthClearsBefore + 2);
+    // The counter depthClearAttachments should only increase by 1.
+    EXPECT_EQ(getPerfCounters().depthClearAttachments, depthClearsBefore + 1);
+    // Verify depth buffer value contains cleared depth value
+    drawQuadToVerifyDepthValue(drawGreen, drawRed, zValue);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kOpsTestSize, kOpsTestSize, GLColor::green);
+}
+
+// Same as RedundantDepthClearWithDepthDisabled but with depth test disabled before the mid-RP clear
+TEST_P(VulkanPerformanceCounterTest, RedundantDepthClearWithDepthDisabled2)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled(kPerfMonitorExtensionName));
+
+    GLProgram drawRed, drawGreen;
+    drawRed.makeRaster(essl1_shaders::vs::Simple(), essl1_shaders::fs::Red());
+    drawGreen.makeRaster(essl1_shaders::vs::Simple(), essl1_shaders::fs::Green());
+
+    GLFramebuffer framebuffer;
+    GLTexture texture;
+    GLRenderbuffer renderbuffer;
+    setupForDepthStencilOpsTest(&framebuffer, &texture, &renderbuffer);
+
+    GLfloat zValue = 0.0f;
+    glDepthFunc(GL_LESS);
+    glEnable(GL_DEPTH_TEST);
+
+    // Initial clear
+    glClearDepthf(1.0f);
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    // Draw something. Depth test should pass.
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), essl1_shaders::fs::Blue());
+    drawQuad(program, essl1_shaders::PositionAttrib(), zValue + 0.2f);
+    ASSERT_GL_NO_ERROR();
+
+    // Draw with depth disabled
+    glDisable(GL_DEPTH_TEST);
+    drawQuad(program, essl1_shaders::PositionAttrib(), zValue - 0.1f);
+
+    // Clear depth (first clear, mid-RP, with depth disabled).
+    uint32_t depthClearsBefore = getPerfCounters().depthClearAttachments;
+    glClearDepthf(zValue * 0.5f + 0.5f);
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    // Draw with depth disabled again, should be no-op
+    drawQuad(program, essl1_shaders::PositionAttrib(), zValue - 0.1f);
+
+    // Clear depth again with the same value, should be skipped!
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    // Draw. Depth test should fail.
+    glEnable(GL_DEPTH_TEST);
+    drawQuad(program, essl1_shaders::PositionAttrib(), zValue + 0.2f);
+    ASSERT_GL_NO_ERROR();
+
+    // The counter depthClearAttachments should only increase by 1.
+    EXPECT_EQ(getPerfCounters().depthClearAttachments, depthClearsBefore + 1);
     // Verify depth buffer value contains cleared depth value
     drawQuadToVerifyDepthValue(drawGreen, drawRed, zValue);
     EXPECT_PIXEL_RECT_EQ(0, 0, kOpsTestSize, kOpsTestSize, GLColor::green);

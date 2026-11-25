@@ -640,10 +640,10 @@ angle::Result FramebufferVk::clearImpl(const gl::Context *context,
     // When this function is called, there should always be something to clear.
     ASSERT(clearColor || clearDepth || clearStencil);
 
+    // Only calculate adjusted color values for enabled attachments.
     gl::DrawBuffersArray<VkClearColorValue> adjustedClearColorValues;
-    const gl::DrawBufferMask colorAttachmentMask = mState.getColorAttachmentsMask();
-    const auto &colorRenderTargets               = mRenderTargetCache.getColors();
-    for (size_t colorIndexGL : colorAttachmentMask)
+    const auto &colorRenderTargets = mRenderTargetCache.getColors();
+    for (size_t colorIndexGL : clearColorBuffers)
     {
         adjustedClearColorValues[colorIndexGL] = clearColorValue;
 
@@ -753,7 +753,7 @@ angle::Result FramebufferVk::clearImpl(const gl::Context *context,
     {
         // On buggy hardware, prefer to clear with a draw call instead of vkCmdClearAttachments.
         // Note that it's impossible to have deferred clears in the middle of the render pass.
-        ASSERT(!mDeferredClears.any());
+        ASSERT(!isMidRenderPassClear || !mDeferredClears.any());
 
         clearColorWithDraw   = clearColor;
         clearDepthWithDraw   = clearDepth;
@@ -2400,7 +2400,7 @@ angle::Result FramebufferVk::invalidateImpl(ContextVk *contextVk,
             if (invalidateColorBuffers.test(colorIndexGL))
             {
                 contextVk->getStartedRenderPassCommands().invalidateRenderPassColorAttachment(
-                    contextVk->getState(), colorIndexGL, colorIndexVk, invalidateArea);
+                    colorIndexVk, invalidateArea);
 
                 // If invalidating a color image with emulated channels, a clear is automatically
                 // staged so the emulated channels don't contain invalid data later.  This is
@@ -2430,17 +2430,16 @@ angle::Result FramebufferVk::invalidateImpl(ContextVk *contextVk,
 
         if (depthStencilRenderTarget)
         {
-            const gl::DepthStencilState &dsState = contextVk->getState().getDepthStencilState();
             if (invalidateDepthBuffer)
             {
                 contextVk->getStartedRenderPassCommands().invalidateRenderPassDepthAttachment(
-                    dsState, invalidateArea);
+                    invalidateArea);
             }
 
             if (invalidateStencilBuffer)
             {
                 contextVk->getStartedRenderPassCommands().invalidateRenderPassStencilAttachment(
-                    dsState, mState.getStencilBitCount(), invalidateArea);
+                    invalidateArea);
             }
         }
 
@@ -3656,7 +3655,8 @@ void FramebufferVk::clearWithCommand(ContextVk *contextVk,
             renderPassCommands->onDepthAccess(vk::ResourceAccess::ReadWrite);
             if (!scissoredClear)
             {
-                renderPassCommands->setDepthAttachmentCleared(cmdCountAfterClear, dsClearValue);
+                renderPassCommands->setDepthAttachmentCleared(contextVk->getState(),
+                                                              cmdCountAfterClear, dsClearValue);
             }
             clears->reset(vk::kUnpackedDepthIndex);
             ++contextVk->getPerfCounters().depthClearAttachments;
@@ -3681,7 +3681,9 @@ void FramebufferVk::clearWithCommand(ContextVk *contextVk,
             renderPassCommands->onStencilAccess(vk::ResourceAccess::ReadWrite);
             if (!scissoredClear)
             {
-                renderPassCommands->setStencilAttachmentCleared(cmdCountAfterClear, dsClearValue);
+                renderPassCommands->setStencilAttachmentCleared(contextVk->getState(),
+                                                                mState.getStencilBitCount(),
+                                                                cmdCountAfterClear, dsClearValue);
             }
             clears->reset(vk::kUnpackedStencilIndex);
             ++contextVk->getPerfCounters().stencilClearAttachments;

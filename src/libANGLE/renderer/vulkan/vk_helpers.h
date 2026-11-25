@@ -1207,6 +1207,16 @@ class PackedClearValuesArray final
     gl::AttachmentArray<VkClearValue> mValues;
 };
 
+enum class AttachmentClearFlag
+{
+    Enabled,
+
+    InvalidEnum,
+    EnumCount = InvalidEnum,
+};
+
+using AttachmentClearFlags = angle::PackedEnumBitSet<AttachmentClearFlag>;
+
 // Reference to a render pass attachment (color or depth/stencil) alongside render-pass-related
 // tracking such as when the attachment is last written to or invalidated.  This is used to
 // determine loadOp and storeOp of the attachment, and enables optimizations that need to know
@@ -1226,7 +1236,6 @@ class RenderPassAttachment final
 
     void onAccess(ResourceAccess access, uint32_t currentCmdCount);
     void invalidate(const gl::Rectangle &invalidateArea,
-                    bool isAttachmentEnabled,
                     uint32_t currentCmdCount);
     void onRenderAreaGrowth(ContextVk *contextVk, const gl::Rectangle &newRenderArea);
     void finalizeLoadStore(ErrorContext *context,
@@ -1240,11 +1249,10 @@ class RenderPassAttachment final
     bool hasAnyAccess() const { return mAccess != ResourceAccess::Unused; }
     bool hasWriteAccess() const { return HasResourceWriteAccess(mAccess); }
 
-    void setCleared(uint32_t currentCmdCount, const VkClearValue &clearValue)
-    {
-        mClearedCmdCount = currentCmdCount;
-        mClearValue      = clearValue;
-    }
+    void setClearLoadOp(const VkClearValue &clearValue);
+    void setCleared(AttachmentClearFlags flags,
+                    uint32_t clearedCmdCount,
+                    const VkClearValue &clearValue);
     bool isAttachmentCleared(uint32_t currentCmdCount) const;
     bool isClearRedundant(uint32_t currentCmdCount, const VkClearValue &clearValue) const;
 
@@ -1253,9 +1261,12 @@ class RenderPassAttachment final
     bool hasImage(const ImageHelper *image) const { return mImage == image; }
 
   private:
+    uint32_t getWrittenCmdCount(uint32_t currentCmdCount) const;
     bool hasWriteAfterInvalidate(uint32_t currentCmdCount) const;
     bool isInvalidated(uint32_t currentCmdCount) const;
-    bool onAccessImpl(ResourceAccess access, uint32_t currentCmdCount);
+    void setClearedImpl(AttachmentClearFlags flags,
+                        uint32_t clearedCmdCount,
+                        const VkClearValue &clearValue);
 
     // The attachment image itself
     ImageHelper *mImage;
@@ -1977,15 +1988,10 @@ class RenderPassCommandBufferHelper final : public CommandBufferHelperCommon
 
     void endTransformFeedback();
 
-    void invalidateRenderPassColorAttachment(const gl::State &state,
-                                             size_t colorIndexGL,
-                                             PackedAttachmentIndex attachmentIndex,
+    void invalidateRenderPassColorAttachment(PackedAttachmentIndex attachmentIndex,
                                              const gl::Rectangle &invalidateArea);
-    void invalidateRenderPassDepthAttachment(const gl::DepthStencilState &dsState,
-                                             const gl::Rectangle &invalidateArea);
-    void invalidateRenderPassStencilAttachment(const gl::DepthStencilState &dsState,
-                                               GLuint framebufferStencilSize,
-                                               const gl::Rectangle &invalidateArea);
+    void invalidateRenderPassDepthAttachment(const gl::Rectangle &invalidateArea);
+    void invalidateRenderPassStencilAttachment(const gl::Rectangle &invalidateArea);
 
     void updateRenderPassColorClear(PackedAttachmentIndex colorIndexVk,
                                     const VkClearValue &colorClearValue);
@@ -2027,20 +2033,15 @@ class RenderPassCommandBufferHelper final : public CommandBufferHelperCommon
     }
 
     void setColorAttachmentCleared(PackedAttachmentIndex index,
-                                   uint32_t currentCmdCount,
-                                   const VkClearValue &clearValue)
-    {
-        ASSERT(index < mColorAttachmentsCount);
-        mColorAttachments[index].setCleared(currentCmdCount, clearValue);
-    }
-    void setDepthAttachmentCleared(uint32_t currentCmdCount, const VkClearValue &clearValue)
-    {
-        mDepthAttachment.setCleared(currentCmdCount, clearValue);
-    }
-    void setStencilAttachmentCleared(uint32_t currentCmdCount, const VkClearValue &clearValue)
-    {
-        mStencilAttachment.setCleared(currentCmdCount, clearValue);
-    }
+                                   uint32_t cmdCountAfterClear,
+                                   const VkClearValue &clearValue);
+    void setDepthAttachmentCleared(const gl::State &state,
+                                   uint32_t cmdCountAfterClear,
+                                   const VkClearValue &clearValue);
+    void setStencilAttachmentCleared(const gl::State &state,
+                                     GLuint framebufferStencilSize,
+                                     uint32_t cmdCountAfterClear,
+                                     const VkClearValue &clearValue);
 
     bool hasAnyColorAccess(PackedAttachmentIndex packedAttachmentIndex)
     {
@@ -2140,9 +2141,7 @@ class RenderPassCommandBufferHelper final : public CommandBufferHelperCommon
     angle::Result beginRenderPassCommandBuffer(ContextVk *contextVk);
     angle::Result endRenderPassCommandBuffer(ContextVk *contextVk);
 
-
-    void updateStartedRenderPassWithDepthStencilMode(RenderPassAttachment *resolveAttachment,
-                                                     bool renderPassHasWriteOrClear,
+    void updateStartedRenderPassWithDepthStencilMode(bool renderPassHasWriteOrClear,
                                                      RenderPassUsageFlags dsUsageFlags,
                                                      RenderPassUsage readOnlyAttachmentUsage);
 

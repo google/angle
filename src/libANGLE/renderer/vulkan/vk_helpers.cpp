@@ -768,7 +768,7 @@ void RenderPassAttachment::reset()
     mAccess = ResourceAccess::Unused;
 
     mInvalidatedCmdCount = kInfiniteCmdCount;
-    mDisabledCmdCount    = kInfiniteCmdCount;
+    mDisabledCmdCount    = 0;
     mClearedCmdCount     = kInfiniteCmdCount;
     mClearValue          = {};
     mInvalidateArea      = gl::Rectangle();
@@ -776,35 +776,35 @@ void RenderPassAttachment::reset()
 
 void RenderPassAttachment::onAccess(ResourceAccess access, uint32_t currentCmdCount)
 {
+    ASSERT(currentCmdCount >= mDisabledCmdCount || mDisabledCmdCount == kInfiniteCmdCount);
+
     // Update the access for optimizing this render pass's loadOp
     UpdateAccess(&mAccess, access);
 
     if (HasResourceWriteAccess(access))
     {
-        mClearedCmdCount = kInfiniteCmdCount;
+        // This will reset any invalidate or clear status after the next write command.
+        mDisabledCmdCount = kInfiniteCmdCount;
     }
-
-    // Update the invalidate state for optimizing this render pass's storeOp
-    if (onAccessImpl(access, currentCmdCount))
+    else if (mDisabledCmdCount == kInfiniteCmdCount)
     {
-        // The attachment is no longer invalid, so restore its content.
-        restoreContent();
+        // Disable only if was not already disabled.
+        // Required to freeze any current invalidate or clear status.
+        mDisabledCmdCount = currentCmdCount;
     }
 }
 
 void RenderPassAttachment::invalidate(const gl::Rectangle &invalidateArea,
-                                      bool isAttachmentEnabled,
                                       uint32_t currentCmdCount)
 {
     // Keep track of the command count in the render pass at the time of invalidation.  If there are
     // more commands in the future, invalidate must be undone.
-    mInvalidatedCmdCount = currentCmdCount;
+    mInvalidatedCmdCount = getWrittenCmdCount(currentCmdCount);
 
     // A matching clear must write the attachment again after invalidation.
     mClearedCmdCount = kInfiniteCmdCount;
 
-    // Also track the command count if the attachment is currently disabled.
-    mDisabledCmdCount = isAttachmentEnabled ? kInfiniteCmdCount : currentCmdCount;
+    // The disabled command count is tracked by onAccess() and setClearedImpl() methods.
 
     // Set/extend the invalidate area.
     ExtendRenderPassInvalidateArea(invalidateArea, &mInvalidateArea);
@@ -950,22 +950,69 @@ void RenderPassAttachment::restoreContent()
     }
 }
 
+uint32_t RenderPassAttachment::getWrittenCmdCount(uint32_t currentCmdCount) const
+{
+    ASSERT(currentCmdCount != kInfiniteCmdCount);
+    ASSERT(currentCmdCount >= mDisabledCmdCount || mDisabledCmdCount == kInfiniteCmdCount);
+    return std::min(mDisabledCmdCount, currentCmdCount);
+}
+
 bool RenderPassAttachment::hasWriteAfterInvalidate(uint32_t currentCmdCount) const
 {
-    return (mInvalidatedCmdCount != kInfiniteCmdCount &&
-            std::min(mDisabledCmdCount, currentCmdCount) != mInvalidatedCmdCount);
+    ASSERT(mInvalidatedCmdCount == kInfiniteCmdCount ||
+           getWrittenCmdCount(currentCmdCount) >= mInvalidatedCmdCount);
+    return getWrittenCmdCount(currentCmdCount) > mInvalidatedCmdCount;
 }
 
 bool RenderPassAttachment::isInvalidated(uint32_t currentCmdCount) const
 {
-    return mInvalidatedCmdCount != kInfiniteCmdCount &&
-           std::min(mDisabledCmdCount, currentCmdCount) == mInvalidatedCmdCount;
+    ASSERT(mInvalidatedCmdCount == kInfiniteCmdCount ||
+           getWrittenCmdCount(currentCmdCount) >= mInvalidatedCmdCount);
+    return getWrittenCmdCount(currentCmdCount) == mInvalidatedCmdCount;
+}
+
+void RenderPassAttachment::setClearLoadOp(const VkClearValue &clearValue)
+{
+    // We must not attempt to set clear load op if there was any write access.
+    ASSERT(!HasResourceWriteAccess(mAccess));
+    ASSERT(mDisabledCmdCount == 0);
+    ASSERT(mClearedCmdCount == 0 || mClearedCmdCount == kInfiniteCmdCount);
+    // Attachment is disabled at the renderpass start until it is explicitly enabled.
+    constexpr AttachmentClearFlags kAttachmentDisabled;
+    setClearedImpl(kAttachmentDisabled, 0, clearValue);
+}
+
+void RenderPassAttachment::setCleared(AttachmentClearFlags flags,
+                                      uint32_t clearedCmdCount,
+                                      const VkClearValue &clearValue)
+{
+    ASSERT(clearedCmdCount > mClearedCmdCount || mClearedCmdCount == kInfiniteCmdCount);
+    // The onAccess() call is expected to reset the disabled command count.
+    ASSERT(mDisabledCmdCount == kInfiniteCmdCount);
+    // Clear is a write operation which still may happen (for depth and stencil) when attachment is
+    // disabled for draw (the test is disabled but not masked out).
+    ASSERT(flags[AttachmentClearFlag::Enabled] || (mAspect & IMAGE_ASPECT_DEPTH_STENCIL) != 0);
+    setClearedImpl(flags, clearedCmdCount, clearValue);
+}
+
+void RenderPassAttachment::setClearedImpl(AttachmentClearFlags flags,
+                                          uint32_t clearedCmdCount,
+                                          const VkClearValue &clearValue)
+{
+    if (!flags[AttachmentClearFlag::Enabled])
+    {
+        // Always update the disabled command count since clear is a write operation.
+        mDisabledCmdCount = clearedCmdCount;
+    }
+    mClearedCmdCount = clearedCmdCount;
+    mClearValue      = clearValue;
 }
 
 bool RenderPassAttachment::isAttachmentCleared(uint32_t currentCmdCount) const
 {
-    return mClearedCmdCount != kInfiniteCmdCount &&
-           std::min(mDisabledCmdCount, currentCmdCount) == mClearedCmdCount;
+    ASSERT(mClearedCmdCount == kInfiniteCmdCount ||
+           getWrittenCmdCount(currentCmdCount) >= mClearedCmdCount);
+    return getWrittenCmdCount(currentCmdCount) == mClearedCmdCount;
 }
 
 bool RenderPassAttachment::isClearRedundant(uint32_t currentCmdCount,
@@ -973,46 +1020,6 @@ bool RenderPassAttachment::isClearRedundant(uint32_t currentCmdCount,
 {
     return isAttachmentCleared(currentCmdCount) &&
            IsClearValueEqual(mAspect, mClearValue, clearValue);
-}
-
-bool RenderPassAttachment::onAccessImpl(ResourceAccess access, uint32_t currentCmdCount)
-{
-    if (mInvalidatedCmdCount == kInfiniteCmdCount)
-    {
-        // If never invalidated or no longer invalidated, return early.
-        return false;
-    }
-    if (HasResourceWriteAccess(access))
-    {
-        // Drawing to this attachment is being enabled.  Assume that drawing will immediately occur
-        // after this attachment is enabled, and that means that the attachment will no longer be
-        // invalidated.
-        mInvalidatedCmdCount = kInfiniteCmdCount;
-        mDisabledCmdCount    = kInfiniteCmdCount;
-        // Return true to indicate that the store op should remain STORE and that
-        // mVkImageContentDefined should be set to true;
-        return true;
-    }
-    // Drawing to this attachment is being disabled.
-    if (hasWriteAfterInvalidate(currentCmdCount))
-    {
-        // The attachment was previously drawn while enabled, and so is no longer invalidated.
-        mInvalidatedCmdCount = kInfiniteCmdCount;
-        mDisabledCmdCount    = kInfiniteCmdCount;
-        // Return true to indicate that the store op should remain STORE and that
-        // mVkImageContentDefined should be set to true;
-        return true;
-    }
-
-    // Use the latest CmdCount at the start of being disabled.  At the end of the render pass,
-    // cmdCountDisabled is <= the actual command count, and so it's compared with
-    // cmdCountInvalidated.  If the same, the attachment is still invalidated.
-    if (mDisabledCmdCount == kInfiniteCmdCount)
-    {
-        // Disable only if was not already disabled.
-        mDisabledCmdCount = currentCmdCount;
-    }
-    return false;
 }
 
 // CommandBufferHelperCommon implementation.
@@ -1804,16 +1811,14 @@ void RenderPassCommandBufferHelper::onStencilAccess(ResourceAccess access)
 void RenderPassCommandBufferHelper::updateDepthReadOnlyMode(RenderPassUsageFlags dsUsageFlags)
 {
     ASSERT(mRenderPassStarted);
-    updateStartedRenderPassWithDepthStencilMode(&mDepthResolveAttachment, hasDepthWriteOrClear(),
-                                                dsUsageFlags,
+    updateStartedRenderPassWithDepthStencilMode(hasDepthWriteOrClear(), dsUsageFlags,
                                                 RenderPassUsage::DepthReadOnlyAttachment);
 }
 
 void RenderPassCommandBufferHelper::updateStencilReadOnlyMode(RenderPassUsageFlags dsUsageFlags)
 {
     ASSERT(mRenderPassStarted);
-    updateStartedRenderPassWithDepthStencilMode(&mStencilResolveAttachment,
-                                                hasStencilWriteOrClear(), dsUsageFlags,
+    updateStartedRenderPassWithDepthStencilMode(hasStencilWriteOrClear(), dsUsageFlags,
                                                 RenderPassUsage::StencilReadOnlyAttachment);
 }
 
@@ -1833,7 +1838,6 @@ void RenderPassCommandBufferHelper::updateDepthStencilReadOnlyMode(
 }
 
 void RenderPassCommandBufferHelper::updateStartedRenderPassWithDepthStencilMode(
-    RenderPassAttachment *resolveAttachment,
     bool renderPassHasWriteOrClear,
     RenderPassUsageFlags dsUsageFlags,
     RenderPassUsage readOnlyAttachmentUsage)
@@ -1845,7 +1849,7 @@ void RenderPassCommandBufferHelper::updateStartedRenderPassWithDepthStencilMode(
     // Determine read-only mode for depth or stencil
     const bool readOnlyMode =
         mDepthStencilAttachmentIndex != kAttachmentIndexInvalid &&
-        resolveAttachment->getImage() == nullptr &&
+        mDepthResolveAttachment.getImage() == nullptr &&
         (dsUsageFlags.test(readOnlyAttachmentUsage) || !renderPassHasWriteOrClear);
 
     // If readOnlyMode is false, we are switching out of read only mode due to depth/stencil write.
@@ -2381,7 +2385,7 @@ angle::Result RenderPassCommandBufferHelper::beginRenderPass(
             static_cast<RenderPassLoadOp>(renderPassAttachmentOps[index].loadOp);
         if (loadOp == RenderPassLoadOp::Clear)
         {
-            mColorAttachments[index].setCleared(0, clearValues[index]);
+            mColorAttachments[index].setClearLoadOp(clearValues[index]);
         }
     }
 
@@ -2391,14 +2395,14 @@ angle::Result RenderPassCommandBufferHelper::beginRenderPass(
             renderPassAttachmentOps[depthStencilAttachmentIndex].loadOp);
         if (depthLoadOp == RenderPassLoadOp::Clear)
         {
-            mDepthAttachment.setCleared(0, clearValues[depthStencilAttachmentIndex]);
+            mDepthAttachment.setClearLoadOp(clearValues[depthStencilAttachmentIndex]);
         }
 
         RenderPassLoadOp stencilLoadOp = static_cast<RenderPassLoadOp>(
             renderPassAttachmentOps[depthStencilAttachmentIndex].stencilLoadOp);
         if (stencilLoadOp == RenderPassLoadOp::Clear)
         {
-            mStencilAttachment.setCleared(0, clearValues[depthStencilAttachmentIndex]);
+            mStencilAttachment.setClearLoadOp(clearValues[depthStencilAttachmentIndex]);
         }
     }
 
@@ -2530,42 +2534,53 @@ void RenderPassCommandBufferHelper::endTransformFeedback()
 }
 
 void RenderPassCommandBufferHelper::invalidateRenderPassColorAttachment(
-    const gl::State &state,
-    size_t colorIndexGL,
     PackedAttachmentIndex attachmentIndex,
     const gl::Rectangle &invalidateArea)
 {
-    // Color write is enabled if:
-    //
-    // - Draw buffer is enabled (this is implicit, as invalidate only affects enabled draw buffers)
-    // - Color output is not entirely masked
-    // - Rasterizer-discard is not enabled
-    const gl::BlendStateExt &blendStateExt = state.getBlendStateExt();
-    const bool isColorWriteEnabled =
-        blendStateExt.getColorMaskIndexed(colorIndexGL) != 0 && !state.isRasterizerDiscardEnabled();
-    mColorAttachments[attachmentIndex].invalidate(invalidateArea, isColorWriteEnabled,
-                                                  getRenderPassWriteCommandCount());
+    mColorAttachments[attachmentIndex].invalidate(invalidateArea, getRenderPassWriteCommandCount());
 }
 
 void RenderPassCommandBufferHelper::invalidateRenderPassDepthAttachment(
-    const gl::DepthStencilState &dsState,
     const gl::Rectangle &invalidateArea)
 {
-    const bool isDepthWriteEnabled = dsState.depthTest && dsState.depthMask;
-    mDepthAttachment.invalidate(invalidateArea, isDepthWriteEnabled,
-                                getRenderPassWriteCommandCount());
+    mDepthAttachment.invalidate(invalidateArea, getRenderPassWriteCommandCount());
 }
 
 void RenderPassCommandBufferHelper::invalidateRenderPassStencilAttachment(
-    const gl::DepthStencilState &dsState,
-    GLuint framebufferStencilSize,
     const gl::Rectangle &invalidateArea)
 {
-    const bool isStencilWriteEnabled =
-        dsState.stencilTest && (!dsState.isStencilNoOp(framebufferStencilSize) ||
-                                !dsState.isStencilBackNoOp(framebufferStencilSize));
-    mStencilAttachment.invalidate(invalidateArea, isStencilWriteEnabled,
-                                  getRenderPassWriteCommandCount());
+    mStencilAttachment.invalidate(invalidateArea, getRenderPassWriteCommandCount());
+}
+
+void RenderPassCommandBufferHelper::setColorAttachmentCleared(PackedAttachmentIndex index,
+                                                              uint32_t cmdCountAfterClear,
+                                                              const VkClearValue &clearValue)
+{
+    ASSERT(index < mColorAttachmentsCount);
+    // Color clear is only possible when color write is enabled
+    const auto colorClearFlags = AttachmentClearFlags().set(AttachmentClearFlag::Enabled);
+    mColorAttachments[index].setCleared(colorClearFlags, cmdCountAfterClear, clearValue);
+}
+
+void RenderPassCommandBufferHelper::setDepthAttachmentCleared(const gl::State &state,
+                                                              uint32_t cmdCountAfterClear,
+                                                              const VkClearValue &clearValue)
+{
+    ASSERT(!state.getDepthStencilState().isDepthMaskedOut());
+    const auto depthClearFlags =
+        AttachmentClearFlags().set(AttachmentClearFlag::Enabled, state.isDepthTestEnabled());
+    mDepthAttachment.setCleared(depthClearFlags, cmdCountAfterClear, clearValue);
+}
+
+void RenderPassCommandBufferHelper::setStencilAttachmentCleared(const gl::State &state,
+                                                                GLuint framebufferStencilSize,
+                                                                uint32_t cmdCountAfterClear,
+                                                                const VkClearValue &clearValue)
+{
+    ASSERT(!state.getDepthStencilState().isStencilMaskedOut(framebufferStencilSize));
+    const auto stencilClearFlags = AttachmentClearFlags().set(
+        AttachmentClearFlag::Enabled, state.isStencilWriteEnabled(framebufferStencilSize));
+    mStencilAttachment.setCleared(stencilClearFlags, cmdCountAfterClear, clearValue);
 }
 
 angle::Result RenderPassCommandBufferHelper::flushToPrimary(Context *context,
@@ -2744,6 +2759,7 @@ void RenderPassCommandBufferHelper::updateRenderPassColorClear(PackedAttachmentI
 {
     mAttachmentOps.setClearOp(colorIndexVk);
     mClearValues.storeColor(colorIndexVk, clearValue);
+    mColorAttachments[colorIndexVk].setClearLoadOp(clearValue);
 }
 
 void RenderPassCommandBufferHelper::updateRenderPassDepthStencilClear(
@@ -2757,12 +2773,14 @@ void RenderPassCommandBufferHelper::updateRenderPassDepthStencilClear(
     {
         mAttachmentOps.setClearOp(mDepthStencilAttachmentIndex);
         combinedClearValue.depthStencil.depth = clearValue.depthStencil.depth;
+        mDepthAttachment.setClearLoadOp(clearValue);
     }
 
     if ((aspectFlags & VK_IMAGE_ASPECT_STENCIL_BIT) != 0)
     {
         mAttachmentOps.setClearStencilOp(mDepthStencilAttachmentIndex);
         combinedClearValue.depthStencil.stencil = clearValue.depthStencil.stencil;
+        mStencilAttachment.setClearLoadOp(clearValue);
     }
 
     // Bypass special D/S handling. This clear values array stores values packed.
