@@ -389,8 +389,8 @@ angle::Result VertexDataManager::StoreStaticAttrib(const gl::Context *context,
             angle::CheckedNumeric<size_t> startIndex = offset / attribStride;
             ANGLE_CHECK_GL_MATH(GetImplAs<ContextD3D>(context), startIndex.IsValid());
             size_t si = startIndex.ValueOrDie();
-            ANGLE_TRY(staticBuffer->storeStaticAttribute(context, attrib, binding, -si, totalCount,
-                                                         0, sourceData));
+            ANGLE_TRY(staticBuffer->storeStaticAttribute(context, attrib, binding, 0 - si,
+                                                         totalCount, 0, sourceData));
         }
     }
 

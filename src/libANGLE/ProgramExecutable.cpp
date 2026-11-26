@@ -392,18 +392,19 @@ GLuint GetResourceLocation(const GLchar *name, const T &variable, GLint location
         return GL_INVALID_INDEX;
     }
 
+    GLuint result = static_cast<GLuint>(location);
     if (variable.isArray())
     {
         size_t nameLengthWithoutArrayIndexOut;
-        size_t arrayIndex = ParseArrayIndex(name, &nameLengthWithoutArrayIndexOut);
+        unsigned int arrayIndex = ParseArrayIndex(name, &nameLengthWithoutArrayIndexOut);
         // The 'name' string may not contain the array notation "[0]"
         if (arrayIndex != GL_INVALID_INDEX)
         {
-            location += arrayIndex;
+            result += arrayIndex;
         }
     }
 
-    return location;
+    return result;
 }
 
 template <typename T>
@@ -2088,7 +2089,7 @@ void ProgramExecutable::copySamplerBindingsFromProgram(const ProgramExecutable &
 {
     const std::vector<SamplerBinding> &bindings = executable.getSamplerBindings();
     const std::vector<GLuint> &textureUnits     = executable.getSamplerBoundTextureUnits();
-    uint16_t adjustedStartIndex                 = mSamplerBoundTextureUnits.size();
+    uint16_t adjustedStartIndex = static_cast<uint16_t>(mSamplerBoundTextureUnits.size());
     mSamplerBoundTextureUnits.insert(mSamplerBoundTextureUnits.end(), textureUnits.begin(),
                                      textureUnits.end());
     for (const SamplerBinding &binding : bindings)

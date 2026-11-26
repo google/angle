@@ -774,7 +774,7 @@ void BlockEncoderVisitor::enterStructAccess(const ShaderVariable &structVar, boo
     if (!mIsTopLevelArrayStrideReady)
     {
         size_t structSize = mEncoder->getShaderVariableSize(structVar, isRowMajor);
-        mTopLevelArrayStride *= structSize;
+        mTopLevelArrayStride *= static_cast<int>(structSize);
         mIsTopLevelArrayStrideReady = true;
     }
 

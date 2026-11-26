@@ -789,10 +789,10 @@ class BlendStateExt final
 
     constexpr static uint8_t kColorMaskRGBA = 0xf;
 
-    static constexpr size_t PackColorMask(const bool red,
-                                          const bool green,
-                                          const bool blue,
-                                          const bool alpha)
+    static constexpr uint8_t PackColorMask(const bool red,
+                                           const bool green,
+                                           const bool blue,
+                                           const bool alpha)
     {
         return (red ? 1 : 0) | (green ? 2 : 0) | (blue ? 4 : 0) | (alpha ? 8 : 0);
     }

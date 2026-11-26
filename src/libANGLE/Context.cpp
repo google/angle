@@ -6568,7 +6568,7 @@ void Context::getFragmentShadingRates(GLsizei samples,
     uint32_t shadingRatesCounts = 0;
     angle::ShadingRateMap SupportedFragmentShadingRateSampleCounts =
         mImplementation->getSupportedFragmentShadingRateEXTSampleCounts();
-    uint32_t supportedShadingRateCounts = SupportedFragmentShadingRateSampleCounts.size();
+    size_t supportedShadingRateCounts = SupportedFragmentShadingRateSampleCounts.size();
 
     for (uint32_t i = 1; i < supportedShadingRateCounts; i++)
     {
@@ -9948,12 +9948,12 @@ void Context::getPerfMonitorCounterData(GLuint monitor,
         {
             const PerfMonitorCounterGroupsInfo &perfMonitorGroups =
                 mImplementation->getPerfMonitorCountersInfo();
-            GLuint resultSize = 0;
+            size_t resultSize = 0;
             for (const PerfMonitorCounterGroupInfo &group : perfMonitorGroups)
             {
                 resultSize += sizeof(PerfMonitorTriplet) * group.counters.size();
             }
-            *data = resultSize;
+            *data = static_cast<GLuint>(resultSize);
             byteCount += sizeof(GLuint);
             break;
         }

@@ -246,7 +246,7 @@ std::string GetLibraryPath(void *libraryHandle)
 
     std::array<wchar_t, MAX_PATH> buffer;
     if (GetModuleFileNameW(reinterpret_cast<HMODULE>(libraryHandle), buffer.data(),
-                           buffer.size()) == 0)
+                           static_cast<DWORD>(buffer.size())) == 0)
     {
         return "";
     }

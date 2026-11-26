@@ -233,7 +233,7 @@ unsigned int ShaderVariable::getExternalSize() const
     }
     else
     {
-        memorySize += gl::VariableExternalSize(type);
+        memorySize += static_cast<unsigned int>(gl::VariableExternalSize(type));
     }
 
     // multiply by array size to get total memory size of this variable / struct.

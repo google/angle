@@ -501,7 +501,7 @@ BlendStateExt::BlendStateExt(const size_t drawBufferCount)
                                                ColorMaskStorage::GetMask(drawBufferCount))),
       mColorMask(mAllColorMask),
       mAllEnabledMask(0xFF >> (8 - drawBufferCount)),
-      mDrawBufferCount(drawBufferCount)
+      mDrawBufferCount(static_cast<uint8_t>(drawBufferCount))
 {}
 
 BlendStateExt::BlendStateExt(const BlendStateExt &other) = default;

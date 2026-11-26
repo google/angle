@@ -3011,7 +3011,7 @@ void StateManagerGL::setBlendFuncs(const gl::BlendStateExt &blendState)
             gl::BlendStateExt::FactorStorage::Type commonDstColor = 0;
             gl::BlendStateExt::FactorStorage::Type commonSrcAlpha = 0;
             gl::BlendStateExt::FactorStorage::Type commonDstAlpha = 0;
-            for (size_t i = 0; i < mState.blendState.getDrawBufferCount() - 1; i++)
+            for (size_t i = 0; i < mState.blendState.getDrawBufferCount() - 1u; i++)
             {
                 const gl::BlendStateExt::FactorStorage::Type tempCommonSrcColor =
                     blendState.expandSrcColorIndexed(i);
@@ -3094,7 +3094,7 @@ void StateManagerGL::setBlendEquations(const gl::BlendStateExt &blendState)
             bool found                                                   = false;
             gl::BlendStateExt::EquationStorage::Type commonEquationColor = 0;
             gl::BlendStateExt::EquationStorage::Type commonEquationAlpha = 0;
-            for (size_t i = 0; i < mState.blendState.getDrawBufferCount() - 1; i++)
+            for (size_t i = 0; i < mState.blendState.getDrawBufferCount() - 1u; i++)
             {
                 const gl::BlendStateExt::EquationStorage::Type tempCommonEquationColor =
                     blendState.expandEquationColorIndexed(i);
@@ -4192,7 +4192,7 @@ void StateManagerGL::setColorMaskForFramebuffer(const gl::BlendStateExt &blendSt
     {
         bool found                                                = false;
         gl::BlendStateExt::ColorMaskStorage::Type commonColorMask = 0;
-        for (size_t i = 0; i < mState.blendState.getDrawBufferCount() - 1; i++)
+        for (size_t i = 0; i < mState.blendState.getDrawBufferCount() - 1u; i++)
         {
             const gl::BlendStateExt::ColorMaskStorage::Type tempCommonColorMask =
                 blendState.expandColorMaskIndexed(i);
