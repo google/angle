@@ -92,6 +92,12 @@ struct SubresourceUpdate
 
 WGPUTextureDimension ToWgpuTextureDimension(gl::TextureType glTextureType);
 
+enum class AllowOutsideRenderPass
+{
+    No,
+    Yes,
+};
+
 class ImageHelper : public angle::Subject
 {
   public:
@@ -109,11 +115,15 @@ class ImageHelper : public angle::Subject
                                angle::FormatID actualFormatID,
                                webgpu::TextureHandle externalTexture);
 
-    angle::Result flushStagedUpdates(ContextWgpu *contextWgpu);
-    angle::Result flushSingleLevelUpdates(ContextWgpu *contextWgpu,
-                                          gl::LevelIndex levelGL,
-                                          ClearValuesArray *deferredClears,
-                                          uint32_t deferredClearIndex);
+    angle::Result flushStagedUpdates(
+        ContextWgpu *contextWgpu,
+        AllowOutsideRenderPass allowOutsideRenderPass = AllowOutsideRenderPass::No);
+    angle::Result flushSingleLevelUpdates(
+        ContextWgpu *contextWgpu,
+        gl::LevelIndex levelGL,
+        ClearValuesArray *deferredClears,
+        uint32_t deferredClearIndex,
+        AllowOutsideRenderPass allowOutsideRenderPass = AllowOutsideRenderPass::No);
 
     WGPUTextureDescriptor createTextureDescriptor(WGPUTextureUsage usage,
                                                   WGPUTextureDimension dimension,

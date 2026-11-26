@@ -33,8 +33,16 @@ class ProgramExecutableWgpu : public ProgramExecutableImpl
 
     angle::Result updateUniformsAndGetBindGroup(ContextWgpu *context,
                                                 webgpu::BindGroupHandle *outBindGroup);
-    angle::Result getSamplerAndTextureBindGroup(ContextWgpu *contextWgpu,
-                                                webgpu::BindGroupHandle *outBindGroup);
+    // Recreates the sampler and texture bind group if the sampler bindings are dirty. Texture units
+    // without a complete texture are bound to an incomplete texture.
+    angle::Result updateSamplerAndTextureBindGroup(const gl::Context *context,
+                                                   ContextWgpu *contextWgpu);
+    const webgpu::BindGroupHandle &getSamplerAndTextureBindGroup() const
+    {
+        ASSERT(!mSamplerBindingsDirty);
+        ASSERT(mSamplersAndTexturesBindGroup);
+        return mSamplersAndTexturesBindGroup;
+    }
 
     angle::Result resizeUniformBlockMemory(const gl::ShaderMap<size_t> &requiredBufferSize);
 

@@ -120,13 +120,14 @@ angle::Result ProgramExecutableWgpu::updateUniformsAndGetBindGroup(
     return angle::Result::Continue;
 }
 
-angle::Result ProgramExecutableWgpu::getSamplerAndTextureBindGroup(
-    ContextWgpu *contextWgpu,
-    webgpu::BindGroupHandle *outBindGroup)
+angle::Result ProgramExecutableWgpu::updateSamplerAndTextureBindGroup(const gl::Context *context,
+                                                                      ContextWgpu *contextWgpu)
 {
     if (mSamplerBindingsDirty)
     {
         const DawnProcTable *wgpu = webgpu::GetProcs(contextWgpu);
+
+        genBindingLayoutIfNecessary(contextWgpu);
 
         const gl::ActiveTexturesCache &completeTextures =
             contextWgpu->getState().getActiveTexturesCache();
@@ -165,9 +166,9 @@ angle::Result ProgramExecutableWgpu::getSamplerAndTextureBindGroup(
                 uint32_t textureSlot = samplerSlot + 1;
                 if (!texture)
                 {
-                    // TODO(anglebug.com/389145696): no support for incomplete textures.
-                    UNIMPLEMENTED();
-                    return angle::Result::Stop;
+                    // Fall back to an incomplete texture for unbound texture units.
+                    ANGLE_TRY(contextWgpu->getIncompleteTexture(context, samplerBinding.textureType,
+                                                                samplerBinding.format, &texture));
                 }
                 const gl::SamplerState *samplerState =
                     sampler ? &sampler->getSamplerState() : &texture->getSamplerState();
@@ -218,9 +219,6 @@ angle::Result ProgramExecutableWgpu::getSamplerAndTextureBindGroup(
 
         mSamplerBindingsDirty = false;
     }
-
-    ASSERT(mSamplersAndTexturesBindGroup);
-    *outBindGroup = mSamplersAndTexturesBindGroup;
 
     return angle::Result::Continue;
 }

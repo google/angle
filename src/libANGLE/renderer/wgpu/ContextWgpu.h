@@ -11,9 +11,11 @@
 #define LIBANGLE_RENDERER_WGPU_CONTEXTWGPU_H_
 
 #include <webgpu/webgpu.h>
+#include <optional>
 
 #include "image_util/loadimage.h"
 #include "libANGLE/renderer/ContextImpl.h"
+#include "libANGLE/renderer/renderer_utils.h"
 #include "libANGLE/renderer/wgpu/DisplayWgpu.h"
 #include "libANGLE/renderer/wgpu/UtilsWgpu.h"
 #include "libANGLE/renderer/wgpu/wgpu_command_buffer.h"
@@ -227,6 +229,12 @@ class ContextWgpu : public ContextImpl
     // Context switching
     angle::Result onMakeCurrent(const gl::Context *context) override;
 
+    // Returns the incomplete texture for `type` and `format`, creating it on first use.
+    angle::Result getIncompleteTexture(const gl::Context *context,
+                                       gl::TextureType type,
+                                       gl::SamplerFormat format,
+                                       gl::Texture **textureOut);
+
     // Native capabilities, unmodified by gl::Context.
     gl::Caps getNativeCaps() const override;
     const gl::TextureCapsMap &getNativeTextureCaps() const override;
@@ -309,7 +317,7 @@ class ContextWgpu : public ContextImpl
     angle::Result startRenderPass(const webgpu::PackedRenderPassDescriptor &desc);
     angle::Result endRenderPass(webgpu::RenderPassClosureReason closureReason);
 
-    bool hasActiveRenderPass() { return mCurrentRenderPass != nullptr; }
+    bool hasActiveRenderPass() { return mCurrentRenderPassDesc.has_value(); }
 
     angle::Result onFramebufferChange(FramebufferWgpu *framebufferWgpu, gl::Command command);
 
@@ -331,6 +339,11 @@ class ContextWgpu : public ContextImpl
     void ensureCommandEncoderCreated();
     angle::Result getCurrentCommandEncoder(webgpu::RenderPassClosureReason closureReason,
                                            webgpu::CommandEncoderHandle *outHandle);
+    // Returns the command encoder for commands that execute outside of (before) the active render
+    // pass without ending it. Callers must ensure the recorded commands do not depend on or
+    // conflict with commands already recorded in the active render pass (e.g. initializing a newly
+    // created resource).
+    webgpu::CommandEncoderHandle getOutsideRenderPassCommandEncoder();
 
     // Driver uniforms are managed by ContextWgpu.
     webgpu::BindGroupLayoutHandle getDriverUniformBindGroupLayout()
@@ -420,7 +433,7 @@ class ContextWgpu : public ContextImpl
     DisplayWgpu *mDisplay;
 
     webgpu::CommandEncoderHandle mCurrentCommandEncoder;
-    webgpu::RenderPassEncoderHandle mCurrentRenderPass;
+    std::optional<webgpu::PackedRenderPassDescriptor> mCurrentRenderPassDesc;
 
     webgpu::CommandBuffer mCommandBuffer;
 
@@ -440,6 +453,8 @@ class ContextWgpu : public ContextImpl
     webgpu::BindGroupHandle mDriverUniformsBindGroup;
 
     webgpu::UtilsWgpu mUtils;
+
+    IncompleteTextureSet mIncompleteTextures;
 };
 
 }  // namespace rx

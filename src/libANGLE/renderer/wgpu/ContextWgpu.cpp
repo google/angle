@@ -92,7 +92,16 @@ ContextWgpu::~ContextWgpu() {}
 
 void ContextWgpu::onDestroy(const gl::Context *context)
 {
+    mIncompleteTextures.onDestroy(context);
     mImageLoadContext = {};
+}
+
+angle::Result ContextWgpu::getIncompleteTexture(const gl::Context *context,
+                                                gl::TextureType type,
+                                                gl::SamplerFormat format,
+                                                gl::Texture **textureOut)
+{
+    return mIncompleteTextures.getIncompleteTexture(context, type, format, nullptr, textureOut);
 }
 
 angle::Result ContextWgpu::initialize(const angle::ImageLoadContext &imageLoadContext)
@@ -244,6 +253,12 @@ angle::Result ContextWgpu::getCurrentCommandEncoder(webgpu::RenderPassClosureRea
     ensureCommandEncoderCreated();
     *outHandle = mCurrentCommandEncoder;
     return angle::Result::Continue;
+}
+
+webgpu::CommandEncoderHandle ContextWgpu::getOutsideRenderPassCommandEncoder()
+{
+    ensureCommandEncoderCreated();
+    return mCurrentCommandEncoder;
 }
 
 angle::Result ContextWgpu::finish(const gl::Context *context)
@@ -1177,11 +1192,8 @@ void ContextWgpu::handleError(GLenum errorCode,
 
 angle::Result ContextWgpu::startRenderPass(const webgpu::PackedRenderPassDescriptor &desc)
 {
-    const DawnProcTable *wgpu = webgpu::GetProcs(this);
-
-    ensureCommandEncoderCreated();
-
-    mCurrentRenderPass = webgpu::CreateRenderPass(wgpu, mCurrentCommandEncoder, desc);
+    ASSERT(!mCurrentRenderPassDesc.has_value());
+    mCurrentRenderPassDesc = desc;
     mDirtyBits |= mNewRenderPassDirtyBits;
 
     return angle::Result::Continue;
@@ -1189,22 +1201,25 @@ angle::Result ContextWgpu::startRenderPass(const webgpu::PackedRenderPassDescrip
 
 angle::Result ContextWgpu::endRenderPass(webgpu::RenderPassClosureReason closureReason)
 {
-    if (mCurrentRenderPass)
+    if (mCurrentRenderPassDesc.has_value())
     {
         const DawnProcTable *wgpu = webgpu::GetProcs(this);
 
         const char *reasonText = kRenderPassClosureReason[closureReason];
         ASSERT(reasonText);
 
+        ensureCommandEncoderCreated();
+        webgpu::RenderPassEncoderHandle renderPass =
+            webgpu::CreateRenderPass(wgpu, mCurrentCommandEncoder, *mCurrentRenderPassDesc);
+
         if (mCommandBuffer.hasCommands())
         {
-            ANGLE_WGPU_SCOPED_DEBUG_TRY(this,
-                                        mCommandBuffer.recordCommands(wgpu, mCurrentRenderPass));
+            ANGLE_WGPU_SCOPED_DEBUG_TRY(this, mCommandBuffer.recordCommands(wgpu, renderPass));
             mCommandBuffer.clear();
         }
 
-        wgpu->renderPassEncoderEnd(mCurrentRenderPass.get());
-        mCurrentRenderPass = nullptr;
+        wgpu->renderPassEncoderEnd(renderPass.get());
+        mCurrentRenderPassDesc.reset();
     }
 
     mDirtyBits.set(DIRTY_BIT_RENDER_PASS);
@@ -1243,8 +1258,15 @@ angle::Result ContextWgpu::setupDraw(const gl::Context *context,
     }
 
     ProgramExecutableWgpu *executableWgpu = webgpu::GetImpl(mState.getProgramExecutable());
-    if (executableWgpu->checkDirtyUniforms() || executableWgpu->hasDirtySamplerBindings())
+    if (executableWgpu->checkDirtyUniforms())
     {
+        mDirtyBits.set(DIRTY_BIT_BIND_GROUPS);
+    }
+    if (executableWgpu->hasDirtySamplerBindings())
+    {
+        // Update the sampler and texture bind group before processing dirty bits so
+        // DIRTY_BIT_BIND_GROUPS picks up the updated bind group.
+        ANGLE_TRY(executableWgpu->updateSamplerAndTextureBindGroup(context, this));
         mDirtyBits.set(DIRTY_BIT_BIND_GROUPS);
     }
 
@@ -1550,9 +1572,8 @@ angle::Result ContextWgpu::handleDirtyBindGroups(DirtyBits::Iterator *dirtyBitsI
     ANGLE_TRY(executableWgpu->updateUniformsAndGetBindGroup(this, &defaultUniformBindGroup));
     mCommandBuffer.setBindGroup(sh::kDefaultUniformBlockBindGroup, defaultUniformBindGroup);
 
-    webgpu::BindGroupHandle samplerAndTextureBindGroup;
-    ANGLE_TRY(executableWgpu->getSamplerAndTextureBindGroup(this, &samplerAndTextureBindGroup));
-    mCommandBuffer.setBindGroup(sh::kTextureAndSamplerBindGroup, samplerAndTextureBindGroup);
+    mCommandBuffer.setBindGroup(sh::kTextureAndSamplerBindGroup,
+                                executableWgpu->getSamplerAndTextureBindGroup());
 
     // Creating the driver uniform bind group is handled by handleDirtyDriverUniforms().
     mCommandBuffer.setBindGroup(sh::kDriverUniformBindGroup, mDriverUniformsBindGroup);

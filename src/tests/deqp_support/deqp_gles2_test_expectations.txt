@@ -401,7 +401,9 @@
 389145696 WGPU : dEQP-GLES2.functional.texture.specification.random_teximage2d.* = FAIL
 389145696 WGPU : dEQP-GLES2.functional.texture.specification.*.*a8* = FAIL
 389145696 WGPU : dEQP-GLES2.functional.texture.specification.*.*l8* = FAIL
-389145696 WGPU : dEQP-GLES2.functional.texture.completeness.* = SKIP
+389145696 WGPU : dEQP-GLES2.functional.texture.completeness.*repeat* = SKIP
+389145696 WGPU : dEQP-GLES2.functional.texture.completeness.*npot_size_level_1* = SKIP
+389145696 WGPU : dEQP-GLES2.functional.texture.completeness.2d.npot_size = SKIP
 356399840 WGPU : dEQP-GLES2.functional.uniform_api.* = FAIL
 356399840 WGPU : dEQP-GLES2.functional.uniform_api.*.bool_* = FAIL
 356399840 WGPU : dEQP-GLES2.functional.uniform_api.value.*.render.* = FAIL

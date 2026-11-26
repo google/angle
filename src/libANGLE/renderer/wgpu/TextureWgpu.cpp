@@ -628,7 +628,9 @@ angle::Result TextureWgpu::syncState(const gl::Context *context,
                                                ? ImageMipLevels::FullMipChainForGenerateMipmap
                                                : ImageMipLevels::EnabledLevels));
 
-    ANGLE_TRY(mImage->flushStagedUpdates(contextWgpu));
+    ANGLE_TRY(mImage->flushStagedUpdates(contextWgpu, mState.isInternalIncompleteTexture()
+                                                          ? webgpu::AllowOutsideRenderPass::Yes
+                                                          : webgpu::AllowOutsideRenderPass::No));
     return angle::Result::Continue;
 }
 

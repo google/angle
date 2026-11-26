@@ -183,7 +183,8 @@ angle::Result ImageHelper::initExternal(const DawnProcTable *wgpu,
     return angle::Result::Continue;
 }
 
-angle::Result ImageHelper::flushStagedUpdates(ContextWgpu *contextWgpu)
+angle::Result ImageHelper::flushStagedUpdates(ContextWgpu *contextWgpu,
+                                              AllowOutsideRenderPass allowOutsideRenderPass)
 {
     if (mSubresourceQueue.empty())
     {
@@ -192,7 +193,8 @@ angle::Result ImageHelper::flushStagedUpdates(ContextWgpu *contextWgpu)
     for (gl::LevelIndex currentMipLevel = mFirstAllocatedLevel;
          currentMipLevel < mFirstAllocatedLevel + getLevelCount(); ++currentMipLevel)
     {
-        ANGLE_TRY(flushSingleLevelUpdates(contextWgpu, currentMipLevel, nullptr, 0));
+        ANGLE_TRY(flushSingleLevelUpdates(contextWgpu, currentMipLevel, nullptr, 0,
+                                          allowOutsideRenderPass));
     }
     return angle::Result::Continue;
 }
@@ -200,7 +202,8 @@ angle::Result ImageHelper::flushStagedUpdates(ContextWgpu *contextWgpu)
 angle::Result ImageHelper::flushSingleLevelUpdates(ContextWgpu *contextWgpu,
                                                    gl::LevelIndex levelGL,
                                                    ClearValuesArray *deferredClears,
-                                                   uint32_t deferredClearIndex)
+                                                   uint32_t deferredClearIndex,
+                                                   AllowOutsideRenderPass allowOutsideRenderPass)
 {
     std::vector<SubresourceUpdate> *currentLevelQueue = getLevelUpdates(levelGL);
     if (!currentLevelQueue || currentLevelQueue->empty())
@@ -210,8 +213,15 @@ angle::Result ImageHelper::flushSingleLevelUpdates(ContextWgpu *contextWgpu,
 
     std::optional<CommandEncoderHandle> encoder;
     auto ensureEncoder = [&]() -> angle::Result {
-        ANGLE_TRY(contextWgpu->getCurrentCommandEncoder(
-            webgpu::RenderPassClosureReason::CopyBufferToTexture, &encoder.emplace()));
+        if (allowOutsideRenderPass == AllowOutsideRenderPass::Yes)
+        {
+            encoder = contextWgpu->getOutsideRenderPassCommandEncoder();
+        }
+        else
+        {
+            ANGLE_TRY(contextWgpu->getCurrentCommandEncoder(
+                webgpu::RenderPassClosureReason::CopyBufferToTexture, &encoder.emplace()));
+        }
         return angle::Result::Continue;
     };
 
@@ -285,6 +295,7 @@ angle::Result ImageHelper::flushSingleLevelUpdates(ContextWgpu *contextWgpu,
                 }
                 else
                 {
+                    ASSERT(allowOutsideRenderPass == AllowOutsideRenderPass::No);
                     colorAttachments.push_back(CreateNewClearColorAttachment(
                         srcUpdate.clearData.clearValues.clearColor,
                         srcUpdate.clearData.clearValues.depthSlice, textureView));
