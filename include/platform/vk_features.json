@@ -2472,6 +2472,13 @@
                 "EGL_RECORDABLE_ANDROID=1 despite relying on alpha blending. Disable EGL_RECORDABLE_ANDROID ",
                 "for RGB8 to prevent the app from selecting an RGB8 config."
             ]
+        },
+        {
+            "name": "dump_SPIRV",
+            "category": "Features",
+            "description": [
+                "Dump the SPIR-V passed to vkCreateShaderModule as binary files in the shader dump directory"
+            ]
         }
     ]
 }

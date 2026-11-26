@@ -1874,6 +1874,12 @@ struct FeaturesVk : FeatureSetBase
         &members,
     };
 
+    FeatureInfo dumpSPIRV = {
+        "dumpSPIRV",
+        FeatureCategory::VulkanFeatures,
+        &members,
+    };
+
 };
 
 inline FeaturesVk::FeaturesVk()  = default;

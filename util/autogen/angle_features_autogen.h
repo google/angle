@@ -141,6 +141,7 @@ enum class Feature
     DoubleDepthBiasConstantFactor,
     DropDepthStencilClearOnInvalidate,
     DumpShaderSource,
+    DumpSPIRV,
     DumpTranslatedShaders,
     EglColorspaceAttributePassthrough,
     EmitMaxGlsl400ForTesting,

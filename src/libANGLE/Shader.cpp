@@ -51,19 +51,6 @@ size_t ComputeShaderHash(const std::string &mergedSource)
     return std::hash<std::string>{}(mergedSource);
 }
 
-std::string GetShaderDumpFilePath(size_t shaderHash, const char *suffix)
-{
-    std::stringstream path;
-    std::string shaderDumpDir = GetShaderDumpFileDirectory();
-    if (!shaderDumpDir.empty())
-    {
-        path << shaderDumpDir << "/";
-    }
-    path << shaderHash << "." << suffix;
-
-    return path.str();
-}
-
 void GetSourceImpl(const std::string &source, GLsizei bufSize, GLsizei *length, char *buffer)
 {
     int index = 0;
@@ -390,6 +377,19 @@ std::string GetShaderDumpFileName(size_t shaderHash)
     std::stringstream name;
     name << shaderHash << ".essl";
     return name.str();
+}
+
+std::string GetShaderDumpFilePath(size_t shaderHash, const char *suffix)
+{
+    std::stringstream path;
+    std::string shaderDumpDir = GetShaderDumpFileDirectory();
+    if (!shaderDumpDir.empty())
+    {
+        path << shaderDumpDir << "/";
+    }
+    path << shaderHash << "." << suffix;
+
+    return path.str();
 }
 
 struct CompileJob

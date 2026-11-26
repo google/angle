@@ -660,6 +660,7 @@ angle::Result ProgramInfo::initProgram(vk::ErrorContext *context,
 
     options.useSpirvVaryingPrecisionFixer =
         context->getFeatures().varyingsRequireMatchingPrecisionInSpirv.enabled;
+    options.dumpSpirv = context->getFeatures().dumpSPIRV.enabled;
 
     options.ditherControl             = isFragmentShader ? optionBits.ditherControl : 0;
     options.roundOutputAfterDithering = context->getFeatures().roundOutputAfterDithering.enabled;

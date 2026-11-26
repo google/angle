@@ -22,6 +22,7 @@
 #include "common/utilities.h"
 #include "libANGLE/Caps.h"
 #include "libANGLE/ProgramLinkedResources.h"
+#include "libANGLE/Shader.h"
 #include "libANGLE/renderer/vulkan/ShaderInterfaceVariableInfoMap.h"
 #include "libANGLE/renderer/vulkan/vk_cache_utils.h"
 #include "libANGLE/trace.h"
@@ -6314,6 +6315,17 @@ angle::Result SpvTransformSpirvCode(const SpvTransformOptions &options,
     if (options.validate)
     {
         ASSERT(spirv::Validate(*spirvBlobOut));
+    }
+
+    if (options.dumpSpirv)
+    {
+        size_t spirvHash     = angle::ComputeGenericHash(angle::as_byte_span(*spirvBlobOut));
+        std::string suffix   = std::string(gl::GetShaderTypeString(options.shaderType)) + ".spv";
+        std::string dumpFile = gl::GetShaderDumpFilePath(spirvHash, suffix.c_str());
+        writeFile(dumpFile.c_str(),
+                  std::string_view(reinterpret_cast<const char *>(spirvBlobOut->data()),
+                                   spirvBlobOut->size() * sizeof(uint32_t)));
+        INFO() << "Dumped SPIR-V binary: " << dumpFile;
     }
 
     return angle::Result::Continue;
