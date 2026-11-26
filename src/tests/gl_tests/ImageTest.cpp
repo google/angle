@@ -7,10 +7,6 @@
 //   Tests the correctness of eglImage.
 //
 
-#ifdef UNSAFE_BUFFERS_BUILD
-#    pragma allow_unsafe_buffers
-#endif
-
 #include <array>
 #include <atomic>
 
@@ -27,6 +23,7 @@
 
 #include "common/android_util.h"
 #include "common/span.h"
+#include "common/unsafe_buffers.h"
 
 #if defined(ANGLE_PLATFORM_ANDROID) && __ANDROID_API__ >= 29
 #    define ANGLE_AHARDWARE_BUFFER_SUPPORT
@@ -867,7 +864,7 @@ void main()
 
     struct AHBPlaneData
     {
-        const GLubyte *data;
+        Span<const uint8_t> data;
         size_t bytesPerPixel;
     };
 
@@ -898,33 +895,53 @@ void main()
         }
 
         ASSERT_EQ(data.size(), planeInfo.planeCount);
+        const Span<const AHardwareBuffer_Plane> allPlanes(planeInfo.planes);
+        ASSERT_LE(planeInfo.planeCount, allPlanes.size());
+        const Span<const AHardwareBuffer_Plane> planes = allPlanes.first(planeInfo.planeCount);
 
         for (size_t planeIdx = 0; planeIdx < data.size(); planeIdx++)
         {
             const AHBPlaneData &planeData      = data[planeIdx];
-            const AHardwareBuffer_Plane &plane = planeInfo.planes[planeIdx];
+            const AHardwareBuffer_Plane &plane = planes[planeIdx];
 
-            size_t planeHeight = (isYUV && planeIdx > 0) ? (height / 2) : height;
-            size_t planeWidth  = (isYUV && planeIdx > 0) ? (width / 2) : width;
-            size_t layerPitch  = getLayerPitch(planeHeight, plane.rowStride);
+            const size_t planeHeight = (isYUV && planeIdx > 0) ? (height / 2) : height;
+            const size_t planeWidth  = (isYUV && planeIdx > 0) ? (width / 2) : width;
+            if (depth == 0 || planeHeight == 0 || planeWidth == 0)
+            {
+                continue;
+            }
+            const size_t layerPitch = getLayerPitch(planeHeight, plane.rowStride);
+            const size_t rowExtent = (planeWidth - 1) * plane.pixelStride + planeData.bytesPerPixel;
+            const size_t sliceExtent  = (planeHeight - 1) * plane.rowStride + rowExtent;
+            const size_t dstPlaneSize = (depth - 1) * layerPitch + sliceExtent;
+            const size_t rowSize      = planeWidth * planeData.bytesPerPixel;
+            const size_t sliceSize    = planeHeight * rowSize;
+            // SAFETY: `AHardwareBuffer_lockPlanes` succeeded and guarantees `plane.data`
+            // covers the single-layer extent (`sliceExtent` bytes with `plane.rowStride`). For
+            // `depth > 1`, `dstPlaneSize` assumes `getLayerPitch` matches the buffer's layer
+            // pitch.
+            const Span<uint8_t> dstPlane =
+                ANGLE_UNSAFE_BUFFERS(Span(static_cast<uint8_t *>(plane.data), dstPlaneSize));
 
             for (size_t z = 0; z < depth; z++)
             {
-                const uint8_t *srcDepthSlice =
-                    reinterpret_cast<const uint8_t *>(planeData.data) +
-                    z * planeHeight * planeWidth * planeData.bytesPerPixel;
+                const Span<const uint8_t> srcDepthSlice =
+                    planeData.data.subspan(z * sliceSize, sliceSize);
+                const Span<uint8_t> dstDepthSlice = dstPlane.subspan(z * layerPitch, sliceExtent);
 
                 for (size_t y = 0; y < planeHeight; y++)
                 {
-                    const uint8_t *srcRow =
-                        srcDepthSlice + y * planeWidth * planeData.bytesPerPixel;
+                    const Span<const uint8_t> srcRow = srcDepthSlice.subspan(y * rowSize, rowSize);
+                    const Span<uint8_t> dstRow =
+                        dstDepthSlice.subspan(y * plane.rowStride, rowExtent);
 
                     for (size_t x = 0; x < planeWidth; x++)
                     {
-                        const uint8_t *src = srcRow + x * planeData.bytesPerPixel;
-                        uint8_t *dst = reinterpret_cast<uint8_t *>(plane.data) + z * layerPitch +
-                                       y * plane.rowStride + x * plane.pixelStride;
-                        memcpy(dst, src, planeData.bytesPerPixel);
+                        const Span<const uint8_t> src =
+                            srcRow.subspan(x * planeData.bytesPerPixel, planeData.bytesPerPixel);
+                        const Span<uint8_t> dst =
+                            dstRow.subspan(x * plane.pixelStride, planeData.bytesPerPixel);
+                        dst.copy_from(src);
                     }
                 }
             }
@@ -1115,7 +1132,7 @@ void main()
         // allocated without CPU access.
         if (pAHardwareBuffer != nullptr)
         {
-            std::vector<AHBPlaneData> data{{kSrgbColor.data(), 4}};
+            const std::vector<AHBPlaneData> data{{byte_span_from_ref(kSrgbColor), 4}};
             ASSERT_NO_FATAL_FAILURE(
                 writeAHBData(pAHardwareBuffer, width, height, depth, false, data, &dataCopied));
         }
@@ -1491,18 +1508,21 @@ void main()
         ASSERT_EQ(0, AHardwareBuffer_lockPlanes(source, AHARDWAREBUFFER_USAGE_CPU_WRITE_RARELY, -1,
                                                 nullptr, &planeInfo));
         ASSERT_EQ(data.size(), planeInfo.planeCount);
+        const Span<const AHardwareBuffer_Plane> allPlanes(planeInfo.planes);
+        ASSERT_LE(planeInfo.planeCount, allPlanes.size());
+        const Span<const AHardwareBuffer_Plane> planes = allPlanes.first(planeInfo.planeCount);
 
         for (size_t planeIdx = 0; planeIdx < data.size(); planeIdx++)
         {
             const AHBPlaneData &planeData      = data[planeIdx];
-            const AHardwareBuffer_Plane &plane = planeInfo.planes[planeIdx];
+            const AHardwareBuffer_Plane &plane = planes[planeIdx];
 
             const size_t planeHeight = (isYUV && planeIdx > 0) ? (height / 2) : height;
             const size_t planeWidth  = (isYUV && planeIdx > 0) ? (width / 2) : width;
-            size_t layerPitch        = getLayerPitch(planeHeight, plane.rowStride);
+            const size_t layerPitch  = getLayerPitch(planeHeight, plane.rowStride);
 
-            uint32_t xStart = 0;
-            uint32_t xEnd   = planeWidth;
+            size_t xStart = 0;
+            size_t xEnd   = planeWidth;
 
             switch (verifyRegion)
             {
@@ -1516,26 +1536,41 @@ void main()
                     break;
             }
 
+            if (depth == 0 || planeHeight == 0 || xEnd <= xStart)
+            {
+                continue;
+            }
+
+            const size_t rowExtent    = (xEnd - 1) * plane.pixelStride + planeData.bytesPerPixel;
+            const size_t sliceExtent  = (planeHeight - 1) * plane.rowStride + rowExtent;
+            const size_t srcPlaneSize = (depth - 1) * layerPitch + sliceExtent;
+            const size_t rowSize      = (xEnd - xStart) * planeData.bytesPerPixel;
+            const size_t sliceSize    = planeHeight * rowSize;
+            // SAFETY: `AHardwareBuffer_lockPlanes` succeeded and guarantees `plane.data`
+            // covers the single-layer extent (`sliceExtent` bytes with `plane.rowStride`). For
+            // `depth > 1`, `srcPlaneSize` assumes `getLayerPitch` matches the buffer's layer
+            // pitch.
+            const Span<const uint8_t> srcPlane =
+                ANGLE_UNSAFE_BUFFERS(Span(static_cast<const uint8_t *>(plane.data), srcPlaneSize));
+
             for (size_t z = 0; z < depth; z++)
             {
-                const uint8_t *referenceDepthSlice =
-                    reinterpret_cast<const uint8_t *>(planeData.data) +
-                    z * planeHeight * (xEnd - xStart) * planeData.bytesPerPixel;
+                const Span<const uint8_t> referenceDepthSlice =
+                    planeData.data.subspan(z * sliceSize, sliceSize);
+                const Span<const uint8_t> ahbDepthSlice =
+                    srcPlane.subspan(z * layerPitch, sliceExtent);
                 for (size_t y = 0; y < planeHeight; y++)
                 {
-                    const uint8_t *referenceRow =
-                        referenceDepthSlice + y * (xEnd - xStart) * planeData.bytesPerPixel;
+                    const Span<const uint8_t> referenceRow =
+                        referenceDepthSlice.subspan(y * rowSize, rowSize);
+                    const Span<const uint8_t> ahbRow =
+                        ahbDepthSlice.subspan(y * plane.rowStride, rowExtent);
                     for (size_t x = xStart; x < xEnd; x++)
                     {
-                        const uint8_t *referenceData =
-                            referenceRow + (x - xStart) * planeData.bytesPerPixel;
-                        std::vector<uint8_t> reference(referenceData,
-                                                       referenceData + planeData.bytesPerPixel);
-
-                        const uint8_t *ahbData = reinterpret_cast<uint8_t *>(plane.data) +
-                                                 z * layerPitch + y * plane.rowStride +
-                                                 x * plane.pixelStride;
-                        std::vector<uint8_t> ahb(ahbData, ahbData + planeData.bytesPerPixel);
+                        const Span<const uint8_t> reference = referenceRow.subspan(
+                            (x - xStart) * planeData.bytesPerPixel, planeData.bytesPerPixel);
+                        const Span<const uint8_t> ahb =
+                            ahbRow.subspan(x * plane.pixelStride, planeData.bytesPerPixel);
 
                         EXPECT_EQ(reference, ahb)
                             << "at (" << x << ", " << y << ") on plane " << planeIdx;
@@ -2922,13 +2957,18 @@ TEST_P(ImageTestES3, SourceAHBTargetTexture2DGenerateMipmap)
     ANGLE_SKIP_TEST_IF(!hasOESExt() || !hasBaseExt() || !has2DTextureExt());
     ANGLE_SKIP_TEST_IF(!hasAndroidImageNativeBufferExt() || !hasAndroidHardwareBufferSupport());
 
-    GLubyte red_data[16] = {255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255};
+    const std::array kRedData = {
+        GLColor::red,
+        GLColor::red,
+        GLColor::red,
+        GLColor::red,
+    };
 
     AHardwareBuffer *source;
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{red_data, 4}}, &source, &image));
+        {{as_byte_span(kRedData), 4}}, &source, &image));
 
     // Create a texture target to bind the egl image.
     GLTexture tex1;
@@ -3168,7 +3208,7 @@ TEST_P(ImageTestSampleOnlyES3, SourceAHBTarget2DSampleOnly)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kAHBUsageGPUSampledImage, kDefaultAttribs,
-        {{kLinearColor.data(), 4}}, &source, &image));
+        {{byte_span_from_ref(kLinearColor), 4}}, &source, &image));
     EXPECT_NE(image, EGL_NO_IMAGE_KHR);
 
     // Create a texture target to bind the egl image.
@@ -3597,12 +3637,18 @@ TEST_P(ImageTest, SourceAHBCorrupt)
     AHardwareBuffer *aHardwareBuffer = nullptr;
     ASSERT_EQ(0, AHardwareBuffer_allocate(&aHardwareBufferDescription, &aHardwareBuffer));
 
-    std::memset(
-        reinterpret_cast<void *>(angle::android::AHardwareBufferToClientBuffer(aHardwareBuffer)), 0,
-        sizeof(int));
-    EGLImageKHR ahbImage = eglCreateImageKHR(
-        window->getDisplay(), EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID,
-        angle::android::AHardwareBufferToClientBuffer(aHardwareBuffer), kDefaultAttribs);
+    constexpr int kZero = 0;
+    // SAFETY: `AHardwareBuffer_allocate` succeeded, so
+    // `AHardwareBufferToClientBuffer` points to at least `sizeof(kZero)` bytes
+    // of the underlying `ANativeWindowBuffer` header (its `magic` field), which
+    // this test intentionally zeroes to simulate a corrupt buffer.
+    ANGLE_UNSAFE_BUFFERS(
+        Span(static_cast<uint8_t *>(android::AHardwareBufferToClientBuffer(aHardwareBuffer)),
+             sizeof(kZero)))
+        .copy_from(byte_span_from_ref(kZero));
+    const EGLImageKHR ahbImage =
+        eglCreateImageKHR(window->getDisplay(), EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID,
+                          android::AHardwareBufferToClientBuffer(aHardwareBuffer), kDefaultAttribs);
 
     ASSERT_EGL_ERROR(EGL_BAD_PARAMETER);
     EXPECT_EQ(ahbImage, EGL_NO_IMAGE_KHR);
@@ -3845,13 +3891,13 @@ TEST_P(ImageTest, SourceWebGPUTextureTarget2D)
     desc.size      = {1, 1, 1};
     desc.format    = WGPUTextureFormat_RGBA8Unorm;
 
-    const EGLint attribs[] = {EGL_NONE};
+    constexpr std::array<EGLint, 1> kAttribs = {EGL_NONE};
 
     // Create the Image
     WGPUTexture source;
     EGLImageKHR image;
-    createEGLImageWebGPUTextureClientBufferSource(desc, attribs, data, dataBytesPerRow, &source,
-                                                  &image);
+    createEGLImageWebGPUTextureClientBufferSource(desc, kAttribs.data(), data, dataBytesPerRow,
+                                                  &source, &image);
 
     // Create a texture target to bind the egl image
     GLTexture target;
@@ -3859,7 +3905,7 @@ TEST_P(ImageTest, SourceWebGPUTextureTarget2D)
 
     // Use texture target bound to egl image as source and render to framebuffer
     // Verify that the target texture has the expected color
-    verifyResults2D(target, getExpected2DColorForAttribList(attribs));
+    verifyResults2D(target, getExpected2DColorForAttribList(kAttribs));
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), image);
@@ -3886,13 +3932,13 @@ TEST_P(ImageTest, SourceWebGPUTextureRenderbuffer)
     desc.size      = {1, 1, 1};
     desc.format    = WGPUTextureFormat_RGBA8Unorm;
 
-    const EGLint attribs[] = {EGL_NONE};
+    constexpr std::array<EGLint, 1> kAttribs = {EGL_NONE};
 
     // Create the Image
     WGPUTexture source;
     EGLImageKHR image;
-    createEGLImageWebGPUTextureClientBufferSource(desc, attribs, data, dataBytesPerRow, &source,
-                                                  &image);
+    createEGLImageWebGPUTextureClientBufferSource(desc, kAttribs.data(), data, dataBytesPerRow,
+                                                  &source, &image);
 
     // Create a renderbuffer target to bind the egl image
     GLRenderbuffer target;
@@ -3900,7 +3946,7 @@ TEST_P(ImageTest, SourceWebGPUTextureRenderbuffer)
 
     // Use renderbuffer target bound to egl image as source and render to framebuffer
     // Verify that the target renderbuffer has the expected color
-    verifyResultsRenderbuffer(target, getExpected2DColorForAttribList(attribs));
+    verifyResultsRenderbuffer(target, getExpected2DColorForAttribList(kAttribs));
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), image);
@@ -3924,7 +3970,7 @@ TEST_P(ImageTest, SourceAHBTarget2DEarlyDelete)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kData.data(), 4}}, &source, &image));
+        {{byte_span_from_ref(kData), 4}}, &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture target;
@@ -3968,7 +4014,7 @@ void ImageTest::SourceAHBTarget2D_helper(Span<const EGLint> attribs)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, attribs.data(),
-        {{kSrgbColor.data(), 4}}, &source, &image));
+        {{byte_span_from_ref(kSrgbColor), 4}}, &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture target;
@@ -4148,16 +4194,16 @@ TEST_P(ImageTest, SourceAHBTarget2DExternalCycleThroughRgbAndYuvSources)
     EGLImageKHR rgbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{GLColor::blue.data(), 4}}, &rgbSource, &rgbImage));
+        {{byte_span_from_ref(GLColor::blue), 4}}, &rgbSource, &rgbImage));
 
     // Create YUV Image
     AHardwareBuffer *yuvSource;
     EGLImageKHR yuvImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBYUVUsage, kDefaultAttribs,
-        {{kYUVColorPurpleY.data(), 1},
-         {kYUVColorPurpleCb.data(), 1},
-         {kYUVColorPurpleCr.data(), 1}},
+        {{as_byte_span(kYUVColorPurpleY), 1},
+         {as_byte_span(kYUVColorPurpleCb), 1},
+         {as_byte_span(kYUVColorPurpleCr), 1}},
         &yuvSource, &yuvImage));
 
     // Create a texture target to bind the egl image
@@ -4210,16 +4256,16 @@ TEST_P(ImageTest, SourceAHBTarget2DExternalCycleThroughRgbAndYuvTargets)
     EGLImageKHR rgbaImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{GLColor::blue.data(), 4}}, &rgbaSource, &rgbaImage));
+        {{byte_span_from_ref(GLColor::blue), 4}}, &rgbaSource, &rgbaImage));
 
     // Create YUV Image
     AHardwareBuffer *yuvSource;
     EGLImageKHR yuvImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBYUVUsage, kDefaultAttribs,
-        {{kYUVColorPurpleY.data(), 1},
-         {kYUVColorPurpleCb.data(), 1},
-         {kYUVColorPurpleCr.data(), 1}},
+        {{as_byte_span(kYUVColorPurpleY), 1},
+         {as_byte_span(kYUVColorPurpleCb), 1},
+         {as_byte_span(kYUVColorPurpleCr), 1}},
         &yuvSource, &yuvImage));
 
     // Create texture target siblings to bind the egl images
@@ -4357,7 +4403,7 @@ TEST_P(ImageTest, SourceAHBTarget2DRetainInitialData)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{GLColor::green.data(), 4}}, &source, &image));
+        {{byte_span_from_ref(GLColor::green), 4}}, &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture target;
@@ -4423,7 +4469,7 @@ TEST_P(ImageTest, SourceAHBTarget2DMSRTTInteraction)
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::blue);
 
     // Check the AHB is updated
-    verifyResultAHB(source, {{GLColor::blue.data(), 4}});
+    verifyResultAHB(source, {{byte_span_from_ref(GLColor::blue), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), image);
@@ -4456,7 +4502,7 @@ void ImageTest::SourceAHBTarget2DArray_helper(Span<const EGLint> attribs)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, attribs.data(),
-        {{kSrgbColor.data(), 4}}, &source, &image));
+        {{byte_span_from_ref(kSrgbColor), 4}}, &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture target;
@@ -4500,7 +4546,7 @@ void ImageTest::SourceAHBTargetExternal_helper(Span<const EGLint> attribs)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, attribs.data(),
-        {{kSrgbColor.data(), 4}}, &source, &image));
+        {{byte_span_from_ref(kSrgbColor), 4}}, &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture target;
@@ -5050,7 +5096,9 @@ TEST_P(ImageTest, SourceYUVAHBTargetExternalRGBSampleInitData)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBYUVUsage, kDefaultAttribs,
-        {{kYUVColorRedY.data(), 1}, {kYUVColorRedCb.data(), 1}, {kYUVColorRedCr.data(), 1}},
+        {{as_byte_span(kYUVColorRedY), 1},
+         {as_byte_span(kYUVColorRedCb), 1},
+         {as_byte_span(kYUVColorRedCr), 1}},
         &source, &image));
 
     // Create a texture target to bind the egl image
@@ -5121,14 +5169,14 @@ TEST_P(ImageTest, SourceYUVAHBP010TargetExternalRGB)
     constexpr uint16_t kU = 240 << 8;
     constexpr uint16_t kV = 109 << 8;
 
-    const uint16_t yData[4] = {kY, kY, kY, kY};
-    const uint16_t uData[1] = {kU};
-    const uint16_t vData[1] = {kV};
+    constexpr std::array kYData = {kY, kY, kY, kY};
+    constexpr std::array kUData = {kU};
+    constexpr std::array kVData = {kV};
 
     std::vector<AHBPlaneData> ahbData = {
-        {reinterpret_cast<const GLubyte *>(yData), sizeof(uint16_t)},
-        {reinterpret_cast<const GLubyte *>(uData), sizeof(uint16_t)},
-        {reinterpret_cast<const GLubyte *>(vData), sizeof(uint16_t)},
+        {as_byte_span(kYData), sizeof(uint16_t)},
+        {as_byte_span(kUData), sizeof(uint16_t)},
+        {as_byte_span(kVData), sizeof(uint16_t)},
     };
 
     AHardwareBuffer *source;
@@ -5220,7 +5268,9 @@ TEST_P(ImageTestES3, SourceYUVAHBTargetExternalYUVSample)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBYUVUsage, kDefaultAttribs,
-        {{kYUVColorRedY.data(), 1}, {kYUVColorRedCb.data(), 1}, {kYUVColorRedCr.data(), 1}},
+        {{as_byte_span(kYUVColorRedY), 1},
+         {as_byte_span(kYUVColorRedCb), 1},
+         {as_byte_span(kYUVColorRedCr), 1}},
         &source, &image));
 
     // Create a texture target to bind the egl image
@@ -5249,7 +5299,9 @@ TEST_P(ImageTestES3, SourceYUVAHBTargetExternalYUVSampleVS)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBYUVUsage, kDefaultAttribs,
-        {{kYUVColorRedY.data(), 1}, {kYUVColorRedCb.data(), 1}, {kYUVColorRedCr.data(), 1}},
+        {{as_byte_span(kYUVColorRedY), 1},
+         {as_byte_span(kYUVColorRedCb), 1},
+         {as_byte_span(kYUVColorRedCr), 1}},
         &source, &image));
 
     // Create a texture target to bind the egl image
@@ -5279,7 +5331,9 @@ TEST_P(ImageTestES3, SourceYUVAHBTargetExternalYUVFetchSamplerExternalOES)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBYUVUsage, kDefaultAttribs,
-        {{kYUVColorRedY.data(), 1}, {kYUVColorRedCb.data(), 1}, {kYUVColorRedCr.data(), 1}},
+        {{as_byte_span(kYUVColorRedY), 1},
+         {as_byte_span(kYUVColorRedCb), 1},
+         {as_byte_span(kYUVColorRedCr), 1}},
         &source, &image));
 
     // Create a texture target to bind the egl image
@@ -5308,7 +5362,9 @@ TEST_P(ImageTestES3, SourceYUVAHBTargetExternalYUVFetchVSSamplerExternalOES)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBYUVUsage, kDefaultAttribs,
-        {{kYUVColorRedY.data(), 1}, {kYUVColorRedCb.data(), 1}, {kYUVColorRedCr.data(), 1}},
+        {{as_byte_span(kYUVColorRedY), 1},
+         {as_byte_span(kYUVColorRedCb), 1},
+         {as_byte_span(kYUVColorRedCr), 1}},
         &source, &image));
 
     // Create a texture target to bind the egl image
@@ -5333,20 +5389,17 @@ TEST_P(ImageTestES3, SourceYUVAHBTargetExternalCopySrc)
     ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_CHROMIUM_copy_texture"));
 
     // 3 planes of data - ensure they are narrow range compatible values
-    GLubyte dataY[4]  = {20, 51, 197, 231};
-    GLubyte dataCb[1] = {
-        128,
-    };
-    GLubyte dataCr[1] = {
-        192,
-    };
+    constexpr std::array<GLubyte, 4> kDataY  = {20, 51, 197, 231};
+    constexpr std::array<GLubyte, 1> kDataCb = {128};
+    constexpr std::array<GLubyte, 1> kDataCr = {192};
 
     // Create the Image
     AHardwareBuffer *source;
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBYUVUsage, kDefaultAttribs,
-        {{dataY, 1}, {dataCb, 1}, {dataCr, 1}}, &source, &image));
+        {{as_byte_span(kDataY), 1}, {as_byte_span(kDataCb), 1}, {as_byte_span(kDataCr), 1}},
+        &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture yuv;
@@ -5408,8 +5461,7 @@ TEST_P(ImageTestES3, SourceR10X6G10X6B10X6A10X6AHBTargetExternalCopySrc)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         kWidth, kHeight, 1, AHARDWAREBUFFER_FORMAT_R10G10B10A10_UNORM, kAHBUsageGPUFramebuffer,
-        kDefaultAttribs, {{reinterpret_cast<const GLubyte *>(srcData.data()), 8}}, &source,
-        &image));
+        kDefaultAttribs, {{as_byte_span(srcData), 8}}, &source, &image));
     ASSERT_NE(image, EGL_NO_IMAGE_KHR);
 
     // Create a texture target to bind the egl image
@@ -5455,17 +5507,17 @@ TEST_P(ImageTestES3, SourceYUVAHBTargetExternalYUVSampleLinearFiltering)
     // [Black, Black]
 
     // clang-format off
-    GLubyte dataY[]  = {
+    constexpr std::array<GLubyte, 8> kDataY = {
         kYUVColorRedY[0], kYUVColorRedY[0],
         kYUVColorRedY[0], kYUVColorRedY[0],
         kYUVColorBlackY[0], kYUVColorBlackY[0],
         kYUVColorBlackY[0], kYUVColorBlackY[0],
     };
-    GLubyte dataCb[] = {
+    constexpr std::array<GLubyte, 2> kDataCb = {
         kYUVColorRedCb[0],
         kYUVColorBlackCb[0],
     };
-    GLubyte dataCr[] = {
+    constexpr std::array<GLubyte, 2> kDataCr = {
         kYUVColorRedCr[0],
         kYUVColorBlackCr[0],
     };
@@ -5476,7 +5528,8 @@ TEST_P(ImageTestES3, SourceYUVAHBTargetExternalYUVSampleLinearFiltering)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 4, 1, AHARDWAREBUFFER_FORMAT_YV12, kDefaultAHBYUVUsage, kDefaultAttribs,
-        {{dataY, 1}, {dataCb, 1}, {dataCr, 1}}, &ahbSource, &ahbImage));
+        {{as_byte_span(kDataY), 1}, {as_byte_span(kDataCb), 1}, {as_byte_span(kDataCr), 1}},
+        &ahbSource, &ahbImage));
 
     ASSERT_GL_NO_ERROR();
 
@@ -5560,20 +5613,17 @@ TEST_P(ImageTestES3, RenderToYUVAHB)
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
 
     // 3 planes of data, initialize to all zeroes
-    GLubyte dataY[4]  = {0, 0, 0, 0};
-    GLubyte dataCb[1] = {
-        0,
-    };
-    GLubyte dataCr[1] = {
-        0,
-    };
+    constexpr std::array<GLubyte, 4> kDataY  = {};
+    constexpr std::array<GLubyte, 1> kDataCb = {};
+    constexpr std::array<GLubyte, 1> kDataCr = {};
 
     // Create the Image
     AHardwareBuffer *source;
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBUsage, kDefaultAttribs,
-        {{dataY, 1}, {dataCb, 1}, {dataCr, 1}}, &source, &image));
+        {{as_byte_span(kDataY), 1}, {as_byte_span(kDataCb), 1}, {as_byte_span(kDataCr), 1}},
+        &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture target;
@@ -5600,9 +5650,9 @@ TEST_P(ImageTestES3, RenderToYUVAHB)
     // Finish before reading back AHB data
     glFinish();
 
-    verifyResultAHB(
-        source,
-        {{kYUVColorRedY.data(), 1}, {kYUVColorRedCb.data(), 1}, {kYUVColorRedCr.data(), 1}});
+    verifyResultAHB(source, {{as_byte_span(kYUVColorRedY), 1},
+                             {as_byte_span(kYUVColorRedCb), 1},
+                             {as_byte_span(kYUVColorRedCr), 1}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), image);
@@ -5623,20 +5673,17 @@ TEST_P(ImageTestES31, RenderToYUVAHBFramebufferTexture)
     ANGLE_SKIP_TEST_IF(!hasOES && !hasEXT);
 
     // 3 planes of data, initialize to all zeroes
-    GLubyte dataY[4]  = {0, 0, 0, 0};
-    GLubyte dataCb[1] = {
-        0,
-    };
-    GLubyte dataCr[1] = {
-        0,
-    };
+    constexpr std::array<GLubyte, 4> kDataY  = {};
+    constexpr std::array<GLubyte, 1> kDataCb = {};
+    constexpr std::array<GLubyte, 1> kDataCr = {};
 
     // Create the Image
     AHardwareBuffer *source;
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBUsage, kDefaultAttribs,
-        {{dataY, 1}, {dataCb, 1}, {dataCr, 1}}, &source, &image));
+        {{as_byte_span(kDataY), 1}, {as_byte_span(kDataCb), 1}, {as_byte_span(kDataCr), 1}},
+        &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture target;
@@ -5669,9 +5716,9 @@ TEST_P(ImageTestES31, RenderToYUVAHBFramebufferTexture)
     // Finish before reading back AHB data
     glFinish();
 
-    verifyResultAHB(
-        source,
-        {{kYUVColorRedY.data(), 1}, {kYUVColorRedCb.data(), 1}, {kYUVColorRedCr.data(), 1}});
+    verifyResultAHB(source, {{as_byte_span(kYUVColorRedY), 1},
+                             {as_byte_span(kYUVColorRedCb), 1},
+                             {as_byte_span(kYUVColorRedCr), 1}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), image);
@@ -5690,15 +5737,16 @@ TEST_P(ImageTestES3, RenderToYUVAHBIndexedBlendValidationBypass)
     ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_OES_draw_buffers_indexed"));
 
     // 3 planes of data, initialize to all zeroes
-    GLubyte dataY[4]  = {0, 0, 0, 0};
-    GLubyte dataCb[1] = {0};
-    GLubyte dataCr[1] = {0};
+    constexpr std::array<GLubyte, 4> kDataY  = {};
+    constexpr std::array<GLubyte, 1> kDataCb = {};
+    constexpr std::array<GLubyte, 1> kDataCr = {};
 
     AHardwareBuffer *source;
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBUsage, kDefaultAttribs,
-        {{dataY, 1}, {dataCb, 1}, {dataCr, 1}}, &source, &image));
+        {{as_byte_span(kDataY), 1}, {as_byte_span(kDataCb), 1}, {as_byte_span(kDataCr), 1}},
+        &source, &image));
 
     GLTexture target;
     createEGLImageTargetTextureExternal(image, target);
@@ -5754,20 +5802,17 @@ TEST_P(ImageTestES3, RenderToYUVAHBWithDepth)
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
 
     // 3 planes of data, initialize to all zeroes
-    GLubyte dataY[4]  = {0, 0, 0, 0};
-    GLubyte dataCb[1] = {
-        0,
-    };
-    GLubyte dataCr[1] = {
-        0,
-    };
+    constexpr std::array<GLubyte, 4> kDataY  = {};
+    constexpr std::array<GLubyte, 1> kDataCb = {};
+    constexpr std::array<GLubyte, 1> kDataCr = {};
 
     // Create the Image
     AHardwareBuffer *source;
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBUsage, kDefaultAttribs,
-        {{dataY, 1}, {dataCb, 1}, {dataCr, 1}}, &source, &image));
+        {{as_byte_span(kDataY), 1}, {as_byte_span(kDataCb), 1}, {as_byte_span(kDataCr), 1}},
+        &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture target;
@@ -5802,9 +5847,9 @@ TEST_P(ImageTestES3, RenderToYUVAHBWithDepth)
     // Finish before reading back AHB data
     glFinish();
 
-    verifyResultAHB(
-        source,
-        {{kYUVColorRedY.data(), 1}, {kYUVColorRedCb.data(), 1}, {kYUVColorRedCr.data(), 1}});
+    verifyResultAHB(source, {{as_byte_span(kYUVColorRedY), 1},
+                             {as_byte_span(kYUVColorRedCb), 1},
+                             {as_byte_span(kYUVColorRedCr), 1}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), image);
@@ -5966,14 +6011,15 @@ TEST_P(ImageTestES3, PartialRenderToYUVAHB)
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
 
     // 3 planes of data, initialize to a color
-    GLubyte dataY[8]  = {kYUVColorBlackY[0], kYUVColorBlackY[0], kYUVColorBlackY[0],
-                         kYUVColorBlackY[0], kYUVColorBlackY[0], kYUVColorBlackY[0],
-                         kYUVColorBlackY[0], kYUVColorBlackY[0]};
-    GLubyte dataCb[2] = {
+    constexpr std::array<GLubyte, 8> kDataY = {
+        kYUVColorBlackY[0], kYUVColorBlackY[0], kYUVColorBlackY[0], kYUVColorBlackY[0],
+        kYUVColorBlackY[0], kYUVColorBlackY[0], kYUVColorBlackY[0], kYUVColorBlackY[0],
+    };
+    constexpr std::array<GLubyte, 2> kDataCb = {
         kYUVColorBlackCb[0],
         kYUVColorBlackCb[0],
     };
-    GLubyte dataCr[2] = {
+    constexpr std::array<GLubyte, 2> kDataCr = {
         kYUVColorBlackCr[0],
         kYUVColorBlackCr[0],
     };
@@ -5983,7 +6029,8 @@ TEST_P(ImageTestES3, PartialRenderToYUVAHB)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         4, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBUsage, kDefaultAttribs,
-        {{dataY, 1}, {dataCb, 1}, {dataCr, 1}}, &source, &image));
+        {{as_byte_span(kDataY), 1}, {as_byte_span(kDataCb), 1}, {as_byte_span(kDataCr), 1}},
+        &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture target;
@@ -6022,15 +6069,18 @@ TEST_P(ImageTestES3, PartialRenderToYUVAHB)
     glFinish();
 
     // Check left half of AHB is draw color
-    verifyResultAHB(
-        source, {{kYUVColorRedY.data(), 1}, {kYUVColorRedCb.data(), 1}, {kYUVColorRedCr.data(), 1}},
-        AHBVerifyRegion::LeftHalf);
+    verifyResultAHB(source,
+                    {{as_byte_span(kYUVColorRedY), 1},
+                     {as_byte_span(kYUVColorRedCb), 1},
+                     {as_byte_span(kYUVColorRedCr), 1}},
+                    AHBVerifyRegion::LeftHalf);
 
     // Check right half of AHB is original color
-    verifyResultAHB(
-        source,
-        {{kYUVColorBlackY.data(), 1}, {kYUVColorBlackCb.data(), 1}, {kYUVColorBlackCr.data(), 1}},
-        AHBVerifyRegion::RightHalf);
+    verifyResultAHB(source,
+                    {{as_byte_span(kYUVColorBlackY), 1},
+                     {as_byte_span(kYUVColorBlackCb), 1},
+                     {as_byte_span(kYUVColorBlackCr), 1}},
+                    AHBVerifyRegion::RightHalf);
 
     // Clean up
     glViewport(0, 0, getWindowWidth(), getWindowHeight());
@@ -6048,13 +6098,9 @@ TEST_P(ImageTestES3, RenderToYUVAHBThenReadPixels)
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
 
     // 3 planes of data, initialize to all zeroes
-    GLubyte dataY[4]  = {0, 0, 0, 0};
-    GLubyte dataCb[1] = {
-        0,
-    };
-    GLubyte dataCr[1] = {
-        0,
-    };
+    constexpr std::array<GLubyte, 4> kDataY  = {};
+    constexpr std::array<GLubyte, 1> kDataCb = {};
+    constexpr std::array<GLubyte, 1> kDataCr = {};
 
     constexpr uint32_t kWidth  = 2;
     constexpr uint32_t kHeight = 2;
@@ -6064,7 +6110,8 @@ TEST_P(ImageTestES3, RenderToYUVAHBThenReadPixels)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         kWidth, kHeight, 1, AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420, kDefaultAHBUsage, kDefaultAttribs,
-        {{dataY, 1}, {dataCb, 1}, {dataCr, 1}}, &source, &image));
+        {{as_byte_span(kDataY), 1}, {as_byte_span(kDataCb), 1}, {as_byte_span(kDataCr), 1}},
+        &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture target;
@@ -6123,15 +6170,12 @@ TEST_P(ImageTestES3, AHBClearAppliedBeforeReadBack)
     ANGLE_SKIP_TEST_IF(!hasAndroidImageNativeBufferExt() || !hasAndroidHardwareBufferSupport());
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
 
-    const GLubyte kRed[]   = {255, 0, 0, 255};
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-
     // Create one image backed by the AHB.
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kBlack, 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
@@ -6148,7 +6192,7 @@ TEST_P(ImageTestES3, AHBClearAppliedBeforeReadBack)
         glFinish();
     }
 
-    verifyResultAHB(ahb, {{kRed, 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(GLColor::red), 4}});
 
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
     destroyAndroidHardwareBuffer(ahb);
@@ -6163,15 +6207,12 @@ TEST_P(ImageTestES3, AHBClearAppliedViaClearTexImageBeforeReadBack)
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
     EGLWindow *window = getEGLWindow();
 
-    const GLubyte kRed[]   = {255, 0, 0, 255};
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-
     // Create one image backed by the AHB.
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kBlack, 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
@@ -6179,7 +6220,7 @@ TEST_P(ImageTestES3, AHBClearAppliedViaClearTexImageBeforeReadBack)
     glClearTexImageEXT(ahbTexture, 0, GL_RGBA, GL_UNSIGNED_BYTE, &GLColor::red);
     glFinish();
 
-    verifyResultAHB(ahb, {{kRed, 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(GLColor::red), 4}});
 
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
     destroyAndroidHardwareBuffer(ahb);
@@ -6194,15 +6235,12 @@ TEST_P(ImageTestES3, AHBTwiceClearAppliedBeforeReadBack)
     ANGLE_SKIP_TEST_IF(!hasAndroidImageNativeBufferExt() || !hasAndroidHardwareBufferSupport());
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
 
-    const GLubyte kRed[]   = {255, 0, 0, 255};
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-
     // Create one image backed by the AHB.
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kBlack, 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
@@ -6221,7 +6259,7 @@ TEST_P(ImageTestES3, AHBTwiceClearAppliedBeforeReadBack)
         glFinish();
     }
 
-    verifyResultAHB(ahb, {{kRed, 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(GLColor::red), 4}});
 
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
     destroyAndroidHardwareBuffer(ahb);
@@ -6236,15 +6274,12 @@ TEST_P(ImageTestES3, AHBTwiceClearViaClearTexImageAppliedBeforeReadBack)
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
     EGLWindow *window = getEGLWindow();
 
-    const GLubyte kRed[]   = {255, 0, 0, 255};
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-
     // Create one image backed by the AHB.
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kBlack, 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
@@ -6253,7 +6288,7 @@ TEST_P(ImageTestES3, AHBTwiceClearViaClearTexImageAppliedBeforeReadBack)
     glClearTexImageEXT(ahbTexture, 0, GL_RGBA, GL_UNSIGNED_BYTE, &GLColor::red);
     glFinish();
 
-    verifyResultAHB(ahb, {{kRed, 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(GLColor::red), 4}});
 
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
     destroyAndroidHardwareBuffer(ahb);
@@ -6269,15 +6304,12 @@ TEST_P(ImageTestES3, AHBClearAndDetachBeforeReadback)
     ANGLE_SKIP_TEST_IF(!hasAndroidImageNativeBufferExt() || !hasAndroidHardwareBufferSupport());
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
 
-    const GLubyte kRed[]   = {255, 0, 0, 255};
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-
     // Create one image backed by the AHB.
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kBlack, 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
@@ -6297,7 +6329,7 @@ TEST_P(ImageTestES3, AHBClearAndDetachBeforeReadback)
         glFinish();
     }
 
-    verifyResultAHB(ahb, {{kRed, 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(GLColor::red), 4}});
 
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
     destroyAndroidHardwareBuffer(ahb);
@@ -6313,15 +6345,12 @@ TEST_P(ImageTestES3, AHBClearAndAttachAnotherTextureBeforeReadback)
     ANGLE_SKIP_TEST_IF(!hasAndroidImageNativeBufferExt() || !hasAndroidHardwareBufferSupport());
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
 
-    const GLubyte kRed[]   = {255, 0, 0, 255};
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-
     // Create one image backed by the AHB.
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kBlack, 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
@@ -6345,7 +6374,7 @@ TEST_P(ImageTestES3, AHBClearAndAttachAnotherTextureBeforeReadback)
         glFinish();
     }
 
-    verifyResultAHB(ahb, {{kRed, 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(GLColor::red), 4}});
 
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
     destroyAndroidHardwareBuffer(ahb);
@@ -6361,15 +6390,12 @@ TEST_P(ImageTestES3, AHBClearAndSwitchToDefaultFBOBeforeReadBack)
     ANGLE_SKIP_TEST_IF(!hasAndroidImageNativeBufferExt() || !hasAndroidHardwareBufferSupport());
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
 
-    const GLubyte kRed[]   = {255, 0, 0, 255};
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-
     // Create one image backed by the AHB.
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kBlack, 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
@@ -6389,7 +6415,7 @@ TEST_P(ImageTestES3, AHBClearAndSwitchToDefaultFBOBeforeReadBack)
         glFinish();
     }
 
-    verifyResultAHB(ahb, {{kRed, 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(GLColor::red), 4}});
 
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
     destroyAndroidHardwareBuffer(ahb);
@@ -6404,15 +6430,12 @@ TEST_P(ImageTestES3, AHBClearWithGLClientWaitSyncBeforeReadBack)
     ANGLE_SKIP_TEST_IF(!hasAndroidImageNativeBufferExt() || !hasAndroidHardwareBufferSupport());
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
 
-    const GLubyte kRed[]   = {255, 0, 0, 255};
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-
     // Create one image backed by the AHB.
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kBlack, 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
@@ -6432,7 +6455,7 @@ TEST_P(ImageTestES3, AHBClearWithGLClientWaitSyncBeforeReadBack)
         glClientWaitSync(sync, GL_SYNC_FLUSH_COMMANDS_BIT, GL_TIMEOUT_IGNORED);
     }
 
-    verifyResultAHB(ahb, {{kRed, 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(GLColor::red), 4}});
 
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
     destroyAndroidHardwareBuffer(ahb);
@@ -6449,11 +6472,9 @@ TEST_P(ImageTestES3, AHBDrawFlushAppliedBeforeReadBack)
     // Create a GLTexture backed by the AHB.
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-    const GLubyte kRed[]   = {255, 0, 0, 255};
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage | kAHBUsageFrontBuffer,
-        kDefaultAttribs, {{kBlack, 4}}, &ahb, &ahbImage));
+        kDefaultAttribs, {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
@@ -6470,8 +6491,7 @@ TEST_P(ImageTestES3, AHBDrawFlushAppliedBeforeReadBack)
         glGetUniformLocation(drawColor, angle::essl1_shaders::ColorUniform());
     ASSERT_NE(colorUniformLocation, -1);
 
-    glUniform4f(colorUniformLocation, kRed[0] / 255.0f, kRed[1] / 255.0f, kRed[2] / 255.0f,
-                kRed[3] / 255.0f);
+    glUniform4fv(colorUniformLocation, 1, GLColor::red.toNormalizedVector().data());
     drawQuad(drawColor, essl1_shaders::PositionAttrib(), 0.5f);
     glFlush();
     // unlike glFinish(), glFlush() does not wait for commands execution to complete.
@@ -6479,7 +6499,7 @@ TEST_P(ImageTestES3, AHBDrawFlushAppliedBeforeReadBack)
     angle::Sleep(1000);
 
     // Verify the result
-    verifyResultAHB(ahb, {{kRed, 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(GLColor::red), 4}});
 
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
     destroyAndroidHardwareBuffer(ahb);
@@ -6497,11 +6517,9 @@ TEST_P(ImageTestES3, AHBDrawFlushAndDetachBeforeReadBack)
     // Create a GLTexture backed by the AHB.
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-    const GLubyte kRed[]   = {255, 0, 0, 255};
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage | kAHBUsageFrontBuffer,
-        kDefaultAttribs, {{kBlack, 4}}, &ahb, &ahbImage));
+        kDefaultAttribs, {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
@@ -6518,8 +6536,7 @@ TEST_P(ImageTestES3, AHBDrawFlushAndDetachBeforeReadBack)
         glGetUniformLocation(drawColor, angle::essl1_shaders::ColorUniform());
     ASSERT_NE(colorUniformLocation, -1);
 
-    glUniform4f(colorUniformLocation, kRed[0] / 255.0f, kRed[1] / 255.0f, kRed[2] / 255.0f,
-                kRed[3] / 255.0f);
+    glUniform4fv(colorUniformLocation, 1, GLColor::red.toNormalizedVector().data());
     drawQuad(drawColor, essl1_shaders::PositionAttrib(), 0.5f);
 
     glFlush();
@@ -6531,7 +6548,7 @@ TEST_P(ImageTestES3, AHBDrawFlushAndDetachBeforeReadBack)
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
 
     // Verify the result
-    verifyResultAHB(ahb, {{kRed, 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(GLColor::red), 4}});
 
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
     destroyAndroidHardwareBuffer(ahb);
@@ -6549,11 +6566,9 @@ TEST_P(ImageTestES3, AHBDrawFlushAndAttachAnotherTextureBeforeReadBack)
     // Create a GLTexture backed by the AHB.
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-    const GLubyte kRed[]   = {255, 0, 0, 255};
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage | kAHBUsageFrontBuffer,
-        kDefaultAttribs, {{kBlack, 4}}, &ahb, &ahbImage));
+        kDefaultAttribs, {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
@@ -6570,8 +6585,7 @@ TEST_P(ImageTestES3, AHBDrawFlushAndAttachAnotherTextureBeforeReadBack)
         glGetUniformLocation(drawColor, angle::essl1_shaders::ColorUniform());
     ASSERT_NE(colorUniformLocation, -1);
 
-    glUniform4f(colorUniformLocation, kRed[0] / 255.0f, kRed[1] / 255.0f, kRed[2] / 255.0f,
-                kRed[3] / 255.0f);
+    glUniform4fv(colorUniformLocation, 1, GLColor::red.toNormalizedVector().data());
     drawQuad(drawColor, essl1_shaders::PositionAttrib(), 0.5f);
 
     glFlush();
@@ -6587,7 +6601,7 @@ TEST_P(ImageTestES3, AHBDrawFlushAndAttachAnotherTextureBeforeReadBack)
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, newTexture, 0);
 
     // Verify the result
-    verifyResultAHB(ahb, {{kRed, 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(GLColor::red), 4}});
 
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
     destroyAndroidHardwareBuffer(ahb);
@@ -6605,11 +6619,9 @@ TEST_P(ImageTestES3, AHBDrawFlushAndSwitchToDefaultFBOBeforeReadBack)
     // Create a GLTexture backed by the AHB.
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-    const GLubyte kRed[]   = {255, 0, 0, 255};
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage | kAHBUsageFrontBuffer,
-        kDefaultAttribs, {{kBlack, 4}}, &ahb, &ahbImage));
+        kDefaultAttribs, {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
@@ -6626,8 +6638,7 @@ TEST_P(ImageTestES3, AHBDrawFlushAndSwitchToDefaultFBOBeforeReadBack)
         glGetUniformLocation(drawColor, angle::essl1_shaders::ColorUniform());
     ASSERT_NE(colorUniformLocation, -1);
 
-    glUniform4f(colorUniformLocation, kRed[0] / 255.0f, kRed[1] / 255.0f, kRed[2] / 255.0f,
-                kRed[3] / 255.0f);
+    glUniform4fv(colorUniformLocation, 1, GLColor::red.toNormalizedVector().data());
     drawQuad(drawColor, essl1_shaders::PositionAttrib(), 0.5f);
 
     glFlush();
@@ -6639,7 +6650,7 @@ TEST_P(ImageTestES3, AHBDrawFlushAndSwitchToDefaultFBOBeforeReadBack)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
     // Verify the result
-    verifyResultAHB(ahb, {{kRed, 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(GLColor::red), 4}});
 
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
     destroyAndroidHardwareBuffer(ahb);
@@ -6658,7 +6669,7 @@ TEST_P(ImageTestES3, AHBTextureSwizzleParameters)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kLinearColor.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kLinearColor), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
@@ -6691,13 +6702,13 @@ TEST_P(ImageTestES3, RGBXAHBImportPreservesData)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kLinearColor.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kLinearColor), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
     verifyResults2D(ahbTexture, kLinearColor);
-    verifyResultAHB(ahb, {{kLinearColor.data(), 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kLinearColor), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -6721,13 +6732,13 @@ TEST_P(ImageTestES3, RGBXAHBImportPreservesData_Colorspace)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kColorspaceAttribs,
-        {{kRed50SRGB.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kRed50SRGB), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
     verifyResults2D(ahbTexture, kRed50Linear);
-    verifyResultAHB(ahb, {{kRed50SRGB.data(), 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kRed50SRGB), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -6753,13 +6764,13 @@ TEST_P(ImageTestES3, RGBXAHBImportPreservesData_Colorspace_TexStorage)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kColorspaceAttribs,
-        {{kRed50SRGB.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kRed50SRGB), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTextureStorage(ahbImage, GL_TEXTURE_2D, ahbTexture, nullptr);
 
     verifyResults2D(ahbTexture, kRed50Linear);
-    verifyResultAHB(ahb, {{kRed50SRGB.data(), 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kRed50SRGB), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -6778,44 +6789,21 @@ TEST_P(ImageTestES3, RGBXAHBUploadDownload)
     const size_t kWidth  = 32;
     const size_t kHeight = 32;
 
-    const GLubyte kBlack[] = {0, 0, 0, 255};
-    const GLubyte kCyan[]  = {0, 255, 255};
-
-    std::vector<GLubyte> pixelsRGBABlack;
-    for (size_t h = 0; h < kHeight; h++)
-    {
-        for (size_t w = 0; w < kWidth; w++)
-        {
-            pixelsRGBABlack.push_back(kBlack[0]);
-            pixelsRGBABlack.push_back(kBlack[1]);
-            pixelsRGBABlack.push_back(kBlack[2]);
-            pixelsRGBABlack.push_back(kBlack[3]);
-        }
-    }
-
-    std::vector<GLubyte> pixelsRGBCyan;
-    for (size_t h = 0; h < kHeight; h++)
-    {
-        for (size_t w = 0; w < kWidth; w++)
-        {
-            pixelsRGBCyan.push_back(kCyan[0]);
-            pixelsRGBCyan.push_back(kCyan[1]);
-            pixelsRGBCyan.push_back(kCyan[2]);
-        }
-    }
+    const std::vector<GLColor> pixelsRGBABlack(kWidth * kHeight, GLColor::black);
+    const std::vector<GLColorRGB> pixelsRGBCyan(kWidth * kHeight, GLColorRGB::cyan);
 
     // Create the Image
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         kWidth, kHeight, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage,
-        kDefaultAttribs, {{pixelsRGBABlack.data(), 4}}, &ahb, &ahbImage));
+        kDefaultAttribs, {{as_byte_span(pixelsRGBABlack), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
     verifyResults2D(ahbTexture, GLColor::black);
-    verifyResultAHB(ahb, {{pixelsRGBABlack.data(), 4}});
+    verifyResultAHB(ahb, {{as_byte_span(pixelsRGBABlack), 4}});
 
     glBindTexture(GL_TEXTURE_2D, ahbTexture);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kWidth, kHeight, GL_RGB, GL_UNSIGNED_BYTE,
@@ -6828,19 +6816,18 @@ TEST_P(ImageTestES3, RGBXAHBUploadDownload)
     ASSERT_GL_NO_ERROR();
     EXPECT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
 
-    std::vector<GLubyte> readback;
-    readback.resize(kWidth * kHeight * 4);
+    std::vector<GLColor> readback(kWidth * kHeight);
     glReadPixels(0, 0, kWidth, kHeight, GL_RGBX8_ANGLE, GL_UNSIGNED_BYTE, readback.data());
 
     for (size_t y = 0; y < kHeight; y++)
     {
-        const GLubyte *actualRowData = readback.data() + (y * kWidth * 4);
+        const Span<const GLColor> actualRow = Span(readback).subspan(y * kWidth, kWidth);
         for (size_t x = 0; x < kWidth; x++)
         {
-            const GLubyte *actualPixelData = actualRowData + (x * 4);
-            EXPECT_EQ(actualPixelData[0], kCyan[0]) << "at (" << x << ", " << y << ")";
-            EXPECT_EQ(actualPixelData[1], kCyan[1]) << "at (" << x << ", " << y << ")";
-            EXPECT_EQ(actualPixelData[2], kCyan[2]) << "at (" << x << ", " << y << ")";
+            const GLColor &actualPixel = actualRow[x];
+            EXPECT_EQ(actualPixel.R, GLColorRGB::cyan.R) << "at (" << x << ", " << y << ")";
+            EXPECT_EQ(actualPixel.G, GLColorRGB::cyan.G) << "at (" << x << ", " << y << ")";
+            EXPECT_EQ(actualPixel.B, GLColorRGB::cyan.B) << "at (" << x << ", " << y << ")";
         }
     }
 
@@ -6867,7 +6854,7 @@ TEST_P(ImageTestES3, RGBAAHBUploadData)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kGarbage.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kGarbage), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
@@ -6877,7 +6864,7 @@ TEST_P(ImageTestES3, RGBAAHBUploadData)
     glFinish();
 
     verifyResults2D(ahbTexture, kRed50Linear);
-    verifyResultAHB(ahb, {{kRed50Linear.data(), 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kRed50Linear), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -6903,7 +6890,7 @@ TEST_P(ImageTestES3, RGBAAHBUploadDataColorspace)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kColorspaceAttribs,
-        {{kGarbage.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kGarbage), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
@@ -6913,7 +6900,7 @@ TEST_P(ImageTestES3, RGBAAHBUploadDataColorspace)
     glFinish();
 
     verifyResults2D(ahbTexture, kRed50Linear);
-    verifyResultAHB(ahb, {{kRed50SRGB.data(), 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kRed50SRGB), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -6939,7 +6926,7 @@ TEST_P(ImageTestES3, RGBXAHBUploadData)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kGarbage.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kGarbage), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
@@ -6949,7 +6936,7 @@ TEST_P(ImageTestES3, RGBXAHBUploadData)
     glFinish();
 
     verifyResults2D(ahbTexture, kRed50Linear);
-    verifyResultAHB(ahb, {{kRed50Linear.data(), 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kRed50Linear), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -6976,7 +6963,7 @@ TEST_P(ImageTestES3, RGBXAHBUploadDataColorspace)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kColorspaceAttribs,
-        {{kGarbage.data(), sizeof(kGarbage)}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kGarbage), sizeof(kGarbage)}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
@@ -6986,7 +6973,7 @@ TEST_P(ImageTestES3, RGBXAHBUploadDataColorspace)
     glFinish();
 
     verifyResults2D(ahbTexture, kRed50Linear);
-    verifyResultAHB(ahb, {{kRed50SRGB.data(), sizeof(kRed50SRGB)}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kRed50SRGB), sizeof(kRed50SRGB)}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -7013,7 +7000,7 @@ TEST_P(ImageTestES3, RGBXAHBUploadDataRGBA)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kGarbage.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kGarbage), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
@@ -7025,7 +7012,7 @@ TEST_P(ImageTestES3, RGBXAHBUploadDataRGBA)
 
     // Make sure the alpha channel is always 1.
     verifyResults2D(ahbTexture, kRed50Linear);
-    verifyResultAHB(ahb, {{kRed50Linear.data(), 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kRed50Linear), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -7053,7 +7040,7 @@ TEST_P(ImageTestES3, RGBAHBUploadDataColorspace)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8_UNORM, kDefaultAHBUsage, kColorspaceAttribs,
-        {{kGarbage.data(), sizeof(kGarbage)}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kGarbage), sizeof(kGarbage)}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
@@ -7063,7 +7050,7 @@ TEST_P(ImageTestES3, RGBAHBUploadDataColorspace)
     glFinish();
 
     verifyResults2D(ahbTexture, kRed50Linear);
-    verifyResultAHB(ahb, {{kRed50SRGB.data(), sizeof(kRed50SRGB)}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kRed50SRGB), sizeof(kRed50SRGB)}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -7085,13 +7072,13 @@ TEST_P(ImageTestES3, RGBXAHBImportNoFramebufferUsage)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kAHBUsageGPUSampledImage, kDefaultAttribs,
-        {{kLinearColor.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kLinearColor), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
     verifyResults2D(ahbTexture, kLinearColor);
-    verifyResultAHB(ahb, {{kLinearColor.data(), 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kLinearColor), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -7128,7 +7115,7 @@ TEST_P(ImageTestES3, RGBXAHBImportMultipleLayers)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, kLayerCount, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{as_byte_span(kInitColor).data(), 4}}, &ahb, &ahbImage));
+        {{as_byte_span(kInitColor), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2DArray(ahbImage, ahbTexture);
@@ -7143,7 +7130,7 @@ TEST_P(ImageTestES3, RGBXAHBImportMultipleLayers)
     {
         verifyResults2DArray(ahbTexture, kExpectedColor[layerIndex], layerIndex);
     }
-    verifyResultAHB(ahb, {{as_byte_span(kExpectedColor).data(), 4}});
+    verifyResultAHB(ahb, {{as_byte_span(kExpectedColor), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -7165,7 +7152,7 @@ TEST_P(ImageTestES3, RGBXAHBImportThenReadPixels)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kLinearColor.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kLinearColor), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
@@ -7181,7 +7168,7 @@ TEST_P(ImageTestES3, RGBXAHBImportThenReadPixels)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
     verifyResults2D(ahbTexture, kLinearColor);
-    verifyResultAHB(ahb, {{kLinearColor.data(), 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kLinearColor), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -7203,7 +7190,7 @@ TEST_P(ImageTestES3, RGBXAHBImportThenClear)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kLinearColor.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kLinearColor), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
@@ -7224,7 +7211,7 @@ TEST_P(ImageTestES3, RGBXAHBImportThenClear)
     // RGBX doesn't have alpha, so readback should return 255.
     constexpr GLColor kExpectedColor(kClearColor.R, kClearColor.G, kClearColor.B, 255);
     verifyResults2D(ahbTexture, kExpectedColor);
-    verifyResultAHB(ahb, {{kExpectedColor.data(), 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kExpectedColor), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -7246,7 +7233,7 @@ TEST_P(ImageTestES3, RGBXAHBImportThenClearThenDraw)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kLinearColor.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kLinearColor), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
@@ -7283,7 +7270,7 @@ TEST_P(ImageTestES3, RGBXAHBImportThenClearThenDraw)
                                      static_cast<GLubyte>(kClearColor.G + 64),
                                      static_cast<GLubyte>(kClearColor.B + 64), 255);
     verifyResults2D(ahbTexture, kExpectedColor);
-    verifyResultAHB(ahb, {{kExpectedColor.data(), 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kExpectedColor), 4}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -7311,7 +7298,7 @@ TEST_P(ImageTestES3, RGBXAHBImportThenUpload)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{as_byte_span(kInitColor).data(), 4}}, &ahb, &ahbImage));
+        {{as_byte_span(kInitColor), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
@@ -7325,8 +7312,9 @@ TEST_P(ImageTestES3, RGBXAHBImportThenUpload)
     constexpr GLColor kExpectedColorRight(kUploadColor.R, kUploadColor.G, kUploadColor.B, 255);
     constexpr GLColor kExpectedColorLeft(kInitColor[0].R, kInitColor[0].G, kInitColor[0].B, 255);
     verifyResults2DLeftAndRight(ahbTexture, kExpectedColorLeft, kExpectedColorRight);
-    verifyResultAHB(ahb, {{kExpectedColorLeft.data(), 4}}, AHBVerifyRegion::LeftHalf);
-    verifyResultAHB(ahb, {{kExpectedColorRight.data(), 4}}, AHBVerifyRegion::RightHalf);
+    verifyResultAHB(ahb, {{byte_span_from_ref(kExpectedColorLeft), 4}}, AHBVerifyRegion::LeftHalf);
+    verifyResultAHB(ahb, {{byte_span_from_ref(kExpectedColorRight), 4}},
+                    AHBVerifyRegion::RightHalf);
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ahbImage);
@@ -7344,21 +7332,24 @@ TEST_P(ImageTestES3, IncompleteRGBXAHBImportThenUploadThenEnd)
     ANGLE_SKIP_TEST_IF(!hasAndroidImageNativeBufferExt() || !hasAndroidHardwareBufferSupport());
     ANGLE_SKIP_TEST_IF(!hasAhbLockPlanesSupport());
 
-    const GLubyte kInitColor[] = {132, 55, 219, 12, 132, 55, 219, 12};
+    constexpr std::array kInitColor = {
+        GLColor(132, 55, 219, 12),
+        GLColor(132, 55, 219, 12),
+    };
 
     // Create the Image
     AHardwareBuffer *ahb;
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kInitColor, 4}}, &ahb, &ahbImage));
+        {{as_byte_span(kInitColor), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
 
     // Upload data
-    const GLubyte kUploadColor[] = {63, 127, 191, 55};
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 1, 0, 1, 1, GL_RGB, GL_UNSIGNED_BYTE, kUploadColor);
+    constexpr GLColor kUploadColor(63, 127, 191, 55);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 1, 0, 1, 1, GL_RGB, GL_UNSIGNED_BYTE, kUploadColor.data());
     ASSERT_GL_NO_ERROR();
 
     // Clean up
@@ -7385,7 +7376,7 @@ TEST_P(ImageTestES3, RGBXAHBImportOcclusionQueryNotCounted)
     EGLImageKHR ahbImage;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kLinearColor.data(), 4}}, &ahb, &ahbImage));
+        {{byte_span_from_ref(kLinearColor), 4}}, &ahb, &ahbImage));
 
     GLTexture ahbTexture;
     createEGLImageTargetTexture2D(ahbImage, ahbTexture);
@@ -7411,7 +7402,7 @@ TEST_P(ImageTestES3, RGBXAHBImportOcclusionQueryNotCounted)
     // RGBX doesn't have alpha, so readback should return 255.
     constexpr GLColor kExpectedColor(kClearColor.R, kLinearColor.G, kClearColor.B, 255);
     verifyResults2D(ahbTexture, kExpectedColor);
-    verifyResultAHB(ahb, {{kExpectedColor.data(), 4}});
+    verifyResultAHB(ahb, {{byte_span_from_ref(kExpectedColor), 4}});
 
     GLuint result = GL_TRUE;
     glGetQueryObjectuivEXT(query, GL_QUERY_RESULT_EXT, &result);
@@ -7437,8 +7428,6 @@ TEST_P(ImageTestES3, AHBImportReleaseStress)
     // Counters only available on Vulkan.
     ANGLE_SKIP_TEST_IF(!IsVulkan());
 
-    const GLubyte kBlack[] = {0, 0, 0, 0};
-
     glFinish();
 
     GLPerfMonitor monitor;
@@ -7453,7 +7442,7 @@ TEST_P(ImageTestES3, AHBImportReleaseStress)
         EGLImageKHR ahbImage;
         ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
             1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-            {{kBlack, 4}}, &ahb, &ahbImage));
+            {{byte_span_from_ref(GLColor::transparentBlack), 4}}, &ahb, &ahbImage));
 
         {
             GLTexture ahbTexture;
@@ -7687,7 +7676,7 @@ void ImageTest::SourceAHBTargetExternalESSL3_helper(Span<const EGLint> attribs)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, attribs.data(),
-        {{kSrgbColor.data(), 4}}, &source, &image));
+        {{byte_span_from_ref(kSrgbColor), 4}}, &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture target;
@@ -7953,7 +7942,7 @@ TEST_P(ImageTest, SourceAHBTarget2DDepth)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         width, height, depth, AHARDWAREBUFFER_FORMAT_D24_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{reinterpret_cast<GLubyte *>(&depthStencilValue), 3}}, &source, &image));
+        {{byte_span_from_ref(depthStencilValue).first(3), 3}}, &source, &image));
 
     // Create a texture target to bind the egl image
     GLTexture depthTextureTarget;
@@ -9428,8 +9417,7 @@ void main()
         ASSERT_EQ(EGL_CONDITION_SATISFIED_KHR, result);
 
         const std::vector<GLColor> expected(kWidth * kHeight, GLColor::green);
-        verifyResultAHB(source,
-                        {{reinterpret_cast<const GLubyte *>(expected.data()), sizeof(GLColor)}});
+        verifyResultAHB(source, {{as_byte_span(expected), sizeof(GLColor)}});
     }();
 
     EXPECT_EGL_TRUE(eglDestroyImageKHR(display, image));
@@ -9481,7 +9469,7 @@ TEST_P(ImageTest, AHBUpdatedExternalTexture)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kOriginalData.data(), bytesPerPixel}}, &source, &image));
+        {{byte_span_from_ref(kOriginalData), bytesPerPixel}}, &source, &image));
 
     // Create target
     GLTexture targetTexture;
@@ -9511,7 +9499,7 @@ TEST_P(ImageTest, AHBUpdatedExternalTexture)
     eglDestroyImageKHR(window->getDisplay(), image);
 
     // Access the android hardware buffer directly to check the data is updated
-    verifyResultAHB(source, {{kUpdateData.data(), bytesPerPixel}});
+    verifyResultAHB(source, {{byte_span_from_ref(kUpdateData), bytesPerPixel}});
 
     // Create the EGL image again
     image =
@@ -9566,7 +9554,7 @@ TEST_P(ImageTest, AHBUpdatedExternalTextureWithSharedContext)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kOriginalData.data(), bytesPerPixel}}, &source, &image));
+        {{byte_span_from_ref(kOriginalData), bytesPerPixel}}, &source, &image));
     ASSERT_GL_NO_ERROR();
 
     // Create target
@@ -9597,7 +9585,7 @@ TEST_P(ImageTest, AHBUpdatedExternalTextureWithSharedContext)
     eglDestroyImageKHR(window->getDisplay(), image);
 
     // Access the android hardware buffer directly to check the data is updated
-    verifyResultAHB(source, {{kUpdateData.data(), bytesPerPixel}});
+    verifyResultAHB(source, {{byte_span_from_ref(kUpdateData), bytesPerPixel}});
 
     // Create the EGL image again
     image =
@@ -9636,15 +9624,17 @@ TEST_P(ImageTest, AHBUpdatedUnpackBuffer)
         GLColor::blue,
     };
 
-    static const unsigned char pbo[] = {
+    static constexpr std::array<unsigned char, 48> kPbo = {
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0xFF, 0xFF,
         0xFF, 0xFF, 0x7F, 0x7F, 0xFF, 0x00, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0xFF,
         0xFF, 0xFF, 0x7F, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00,
     };
-    GLubyte resultData[4 * 4] = {
-        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-        0xFF, 0x0F, 0xFF, 0xFF, 0xFF, 0x0F, 0xFF, 0xFF,
+    constexpr std::array kResultData = {
+        GLColor(0xFF, 0xFF, 0xFF, 0xFF),
+        GLColor(0xFF, 0xFF, 0xFF, 0xFF),
+        GLColor(0xFF, 0x0F, 0xFF, 0xFF),
+        GLColor(0xFF, 0x0F, 0xFF, 0xFF),
     };
     const uint32_t bytesPerPixel = 4;
 
@@ -9653,7 +9643,7 @@ TEST_P(ImageTest, AHBUpdatedUnpackBuffer)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         2, 2, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{as_byte_span(kOriginalData).data(), bytesPerPixel}}, &source, &image));
+        {{as_byte_span(kOriginalData), bytesPerPixel}}, &source, &image));
 
     // Create target
     GLTexture targetTexture;
@@ -9669,8 +9659,8 @@ TEST_P(ImageTest, AHBUpdatedUnpackBuffer)
     glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
-    glBufferData(GL_PIXEL_UNPACK_BUFFER, sizeof(pbo), NULL, GL_DYNAMIC_DRAW);
-    glBufferSubData(GL_PIXEL_UNPACK_BUFFER, 0, sizeof(pbo), pbo);
+    glBufferData(GL_PIXEL_UNPACK_BUFFER, sizeof(kPbo), NULL, GL_DYNAMIC_DRAW);
+    glBufferSubData(GL_PIXEL_UNPACK_BUFFER, 0, sizeof(kPbo), kPbo.data());
     EXPECT_GL_NO_ERROR();
 
     // Update the data of the source
@@ -9692,7 +9682,7 @@ TEST_P(ImageTest, AHBUpdatedUnpackBuffer)
     eglDestroyImageKHR(window->getDisplay(), image);
 
     // Access the android hardware buffer directly to check the data is updated
-    verifyResultAHB(source, {{resultData, bytesPerPixel}});
+    verifyResultAHB(source, {{as_byte_span(kResultData), bytesPerPixel}});
 
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), image);
@@ -9852,7 +9842,7 @@ TEST_P(ImageTest, AppTraceExternalTextureWithAHBUseCase)
     EGLImageKHR image;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kData.data(), 4}}, &source, &image));
+        {{byte_span_from_ref(kData), 4}}, &source, &image));
 
     // Create a texture target to bind the egl image & disable mipmapping
     GLTexture target;
@@ -9869,7 +9859,7 @@ TEST_P(ImageTest, AppTraceExternalTextureWithAHBUseCase)
     EGLImageKHR image2;
     ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
         1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-        {{kData.data(), 4}}, &source2, &image2));
+        {{byte_span_from_ref(kData), 4}}, &source2, &image2));
 
     // Create another texture target to bind the egl image & disable mipmapping
     GLTexture target2;
@@ -9916,7 +9906,7 @@ TEST_P(ImageTest, MultithreadedAHBImportAndUseAsTexture)
     AHardwareBuffer *source;
     EGLImageKHR image;
 
-    constexpr GLubyte kInitialData[4] = {127, 63, 191, 255};
+    constexpr GLColor kInitialData(127, 63, 191, 255);
 
     std::mutex mutex;
     std::condition_variable condVar;
@@ -9938,7 +9928,7 @@ TEST_P(ImageTest, MultithreadedAHBImportAndUseAsTexture)
 
         ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
             1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-            {{kInitialData, 4}}, &source, &image));
+            {{byte_span_from_ref(kInitialData), 4}}, &source, &image));
         ASSERT_GL_NO_ERROR();
 
         GLTexture texture;
@@ -9979,8 +9969,7 @@ TEST_P(ImageTest, MultithreadedAHBImportAndUseAsTexture)
         ASSERT_GL_NO_ERROR();
 
         // Make a submission
-        EXPECT_PIXEL_COLOR_NEAR(
-            0, 0, GLColor(kInitialData[0], kInitialData[1], kInitialData[2], kInitialData[3]), 1);
+        EXPECT_PIXEL_COLOR_NEAR(0, 0, kInitialData, 1);
 
         // Notify the other thread that it's finished using the texture.
         threadSynchronization.nextStep(Step::Thread1UsedTexture);
@@ -10017,7 +10006,7 @@ TEST_P(ImageTest, MultithreadedAHBImportAndUseAsRenderbuffer)
     AHardwareBuffer *source;
     EGLImageKHR image;
 
-    constexpr GLubyte kInitialData[4] = {127, 63, 191, 255};
+    constexpr GLColor kInitialData(127, 63, 191, 255);
 
     std::mutex mutex;
     std::condition_variable condVar;
@@ -10039,7 +10028,7 @@ TEST_P(ImageTest, MultithreadedAHBImportAndUseAsRenderbuffer)
 
         ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
             1, 1, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, kDefaultAHBUsage, kDefaultAttribs,
-            {{kInitialData, 4}}, &source, &image));
+            {{byte_span_from_ref(kInitialData), 4}}, &source, &image));
         ASSERT_GL_NO_ERROR();
 
         GLRenderbuffer renderbuffer;
@@ -10085,7 +10074,7 @@ TEST_P(ImageTest, MultithreadedAHBImportAndUseAsRenderbuffer)
         ASSERT_GL_NO_ERROR();
 
         // Make a submission
-        EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(255, kInitialData[1], kInitialData[2], 255), 1);
+        EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(255, kInitialData.G, kInitialData.B, 255), 1);
 
         // Notify the other thread that it's finished using the renderbuffer.
         threadSynchronization.nextStep(Step::Thread1UsedRenderbuffer);
@@ -10544,8 +10533,7 @@ void ImageTest::useAHBByGLThenForeignThenGLHelper(
 
     // Then overwrite a quarter of the image with some color
     std::vector<GLubyte> data((kWidth / 2) * (kHeight / 2) * 4, 99);
-    ASSERT_NO_FATAL_FAILURE(
-        writeAHBData(source, kWidth / 2, kHeight / 2, 1, false, {{data.data(), 4}}));
+    ASSERT_NO_FATAL_FAILURE(writeAHBData(source, kWidth / 2, kHeight / 2, 1, false, {{data, 4}}));
 
     // And use the image again in GL.
     secondUse(target, kWidth, kHeight);
@@ -11237,7 +11225,7 @@ TEST_P(ImageTestES3, MultithreadedDrawForeignReadbackForeignSample)
         // Then overwrite a quarter of the image with some color
         std::vector<GLubyte> data((kWidth / 2) * (kHeight / 2) * 4, 99);
         ASSERT_NO_FATAL_FAILURE(
-            writeAHBData(source, kWidth / 2, kHeight / 2, 1, false, {{data.data(), 4}}));
+            writeAHBData(source, kWidth / 2, kHeight / 2, 1, false, {{data, 4}}));
 
         // Wait for the other thread to read back from it.
         threadSynchronization.nextStep(Step::Thread0DrawDone);
@@ -11337,8 +11325,7 @@ TEST_P(ImageTestES3, MultithreadedDrawForeignReadbackForeignSample)
 
         // Then overwrite parts of the image with another color
         std::vector<GLubyte> data((kWidth / 4) * kHeight * 4, 123);
-        ASSERT_NO_FATAL_FAILURE(
-            writeAHBData(source, kWidth / 4, kHeight, 1, false, {{data.data(), 4}}));
+        ASSERT_NO_FATAL_FAILURE(writeAHBData(source, kWidth / 4, kHeight, 1, false, {{data, 4}}));
 
         // Notify the other thread that it's finished reading back the texture.
         threadSynchronization.nextStep(Step::Thread1ReadbackDone);
