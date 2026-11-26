@@ -1254,7 +1254,8 @@ class RenderPassAttachment final
                     uint32_t clearedCmdCount,
                     const VkClearValue &clearValue);
     bool isAttachmentCleared(uint32_t currentCmdCount) const;
-    bool isClearRedundant(uint32_t currentCmdCount, const VkClearValue &clearValue) const;
+    bool handleRedundantClear(uint32_t currentCmdCount, const VkClearValue &clearValue);
+    void restoreContentAfterClear(uint32_t currentCmdCount);
 
     ImageHelper *getImage() { return mImage; }
 
@@ -2016,20 +2017,21 @@ class RenderPassCommandBufferHelper final : public CommandBufferHelperCommon
     void onDepthAccess(ResourceAccess access);
     void onStencilAccess(ResourceAccess access);
 
-    bool isColorClearRedundant(const PackedAttachmentIndex index,
-                               const VkClearValue &clearValue) const
+    bool handleRedundantColorClear(const PackedAttachmentIndex index,
+                                   const VkClearValue &clearValue)
     {
         ASSERT(index < mColorAttachmentsCount);
-        return mColorAttachments[index].isClearRedundant(getRenderPassWriteCommandCount(),
-                                                         clearValue);
+        return mColorAttachments[index].handleRedundantClear(getRenderPassWriteCommandCount(),
+                                                             clearValue);
     }
-    bool isDepthClearRedundant(const VkClearValue &clearValue) const
+    bool handleRedundantDepthClear(const VkClearValue &clearValue)
     {
-        return mDepthAttachment.isClearRedundant(getRenderPassWriteCommandCount(), clearValue);
+        return mDepthAttachment.handleRedundantClear(getRenderPassWriteCommandCount(), clearValue);
     }
-    bool isStencilClearRedundant(const VkClearValue &clearValue) const
+    bool handleRedundantStencilClear(const VkClearValue &clearValue)
     {
-        return mStencilAttachment.isClearRedundant(getRenderPassWriteCommandCount(), clearValue);
+        return mStencilAttachment.handleRedundantClear(getRenderPassWriteCommandCount(),
+                                                       clearValue);
     }
 
     void setColorAttachmentCleared(PackedAttachmentIndex index,

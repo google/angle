@@ -57,6 +57,10 @@ constexpr VkMemoryAllocateFlagsInfo kMemoryAllocateDeviceAddressFlags = {
     VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO, nullptr, VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT,
     0};
 
+// Start from 1 to be able to encode invalidate as if it happens before clear loadOp.
+// See RenderPassAttachment::restoreContentAfterClear() for details.
+constexpr uint32_t kInitialCmdCount = 1;
+
 EventStage GetImageAccessEventStage(Renderer *renderer, ImageAccess imageAccess)
 {
     const ImageMemoryBarrierData &barrierData = renderer->getImageMemoryBarrierData(imageAccess);
@@ -801,9 +805,6 @@ void RenderPassAttachment::invalidate(const gl::Rectangle &invalidateArea,
     // more commands in the future, invalidate must be undone.
     mInvalidatedCmdCount = getWrittenCmdCount(currentCmdCount);
 
-    // A matching clear must write the attachment again after invalidation.
-    mClearedCmdCount = kInfiniteCmdCount;
-
     // The disabled command count is tracked by onAccess() and setClearedImpl() methods.
 
     // Set/extend the invalidate area.
@@ -845,7 +846,7 @@ void RenderPassAttachment::finalizeLoadStore(ErrorContext *context,
     }
     else if (hasWriteAfterInvalidate(currentCmdCount))
     {
-        ASSERT(HasResourceWriteAccess(mAccess));
+        ASSERT(HasResourceWriteAccess(mAccess) || mInvalidatedCmdCount < kInitialCmdCount);
         // The attachment was invalidated, but is now valid.  Let the image know the contents are
         // now defined so a future render pass would use loadOp=LOAD.
         restoreContent();
@@ -975,11 +976,11 @@ void RenderPassAttachment::setClearLoadOp(const VkClearValue &clearValue)
 {
     // We must not attempt to set clear load op if there was any write access.
     ASSERT(!HasResourceWriteAccess(mAccess));
-    ASSERT(mDisabledCmdCount == 0);
-    ASSERT(mClearedCmdCount == 0 || mClearedCmdCount == kInfiniteCmdCount);
+    ASSERT(mDisabledCmdCount <= kInitialCmdCount);
+    ASSERT(mClearedCmdCount == kInitialCmdCount || mClearedCmdCount == kInfiniteCmdCount);
     // Attachment is disabled at the renderpass start until it is explicitly enabled.
     constexpr AttachmentClearFlags kAttachmentDisabled;
-    setClearedImpl(kAttachmentDisabled, 0, clearValue);
+    setClearedImpl(kAttachmentDisabled, kInitialCmdCount, clearValue);
 }
 
 void RenderPassAttachment::setCleared(AttachmentClearFlags flags,
@@ -1015,11 +1016,28 @@ bool RenderPassAttachment::isAttachmentCleared(uint32_t currentCmdCount) const
     return getWrittenCmdCount(currentCmdCount) == mClearedCmdCount;
 }
 
-bool RenderPassAttachment::isClearRedundant(uint32_t currentCmdCount,
-                                            const VkClearValue &clearValue) const
+bool RenderPassAttachment::handleRedundantClear(uint32_t currentCmdCount,
+                                                const VkClearValue &clearValue)
 {
-    return isAttachmentCleared(currentCmdCount) &&
-           IsClearValueEqual(mAspect, mClearValue, clearValue);
+    if (isAttachmentCleared(currentCmdCount) && IsClearValueEqual(mAspect, mClearValue, clearValue))
+    {
+        restoreContentAfterClear(currentCmdCount);
+        return true;
+    }
+    return false;
+}
+
+void RenderPassAttachment::restoreContentAfterClear(uint32_t currentCmdCount)
+{
+    ASSERT(isAttachmentCleared(currentCmdCount));
+    ASSERT(mInvalidatedCmdCount == kInfiniteCmdCount || mClearedCmdCount >= mInvalidatedCmdCount);
+    if (mClearedCmdCount == mInvalidatedCmdCount)
+    {
+        ASSERT(mInvalidatedCmdCount > 0);
+        --mInvalidatedCmdCount;
+        ASSERT(hasWriteAfterInvalidate(currentCmdCount));
+    }
+    ASSERT(!isInvalidated(currentCmdCount));
 }
 
 // CommandBufferHelperCommon implementation.
@@ -1606,7 +1624,7 @@ RenderPassCommandBufferHelper::RenderPassCommandBufferHelper()
       mValidTransformFeedbackBufferCount(0),
       mRebindTransformFeedbackBuffers(false),
       mIsTransformFeedbackActiveUnpaused(false),
-      mPreviousSubpassesCmdCount(0),
+      mPreviousSubpassesCmdCount(kInitialCmdCount),
       mDepthStencilAttachmentIndex(kAttachmentIndexInvalid),
       mColorAttachmentsCount(0),
       mImageOptimizeForPresent(nullptr),
@@ -1658,7 +1676,7 @@ angle::Result RenderPassCommandBufferHelper::reset(
     mRebindTransformFeedbackBuffers        = false;
     mHasShaderStorageOutput                = false;
     mHasGLMemoryBarrierIssued              = false;
-    mPreviousSubpassesCmdCount             = 0;
+    mPreviousSubpassesCmdCount             = kInitialCmdCount;
     mColorAttachmentsCount                 = PackedAttachmentCount(0);
     mDepthStencilAttachmentIndex           = kAttachmentIndexInvalid;
     mImageOptimizeForPresent               = nullptr;

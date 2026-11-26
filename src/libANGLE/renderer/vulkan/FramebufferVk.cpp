@@ -3598,7 +3598,7 @@ void FramebufferVk::clearWithCommand(ContextVk *contextVk,
                 renderPassCommands->getRenderPassDesc().hasColorUnresolveAttachment(colorIndexGL) ||
                 !optimizeWithLoadOp)
             {
-                if (!scissoredClear && renderPassCommands->isColorClearRedundant(
+                if (!scissoredClear && renderPassCommands->handleRedundantColorClear(
                                            colorIndexVk, (*clears)[colorIndexGL]))
                 {
                     clears->reset(colorIndexGL);
@@ -3643,7 +3643,7 @@ void FramebufferVk::clearWithCommand(ContextVk *contextVk,
          renderPassCommands->getRenderPassDesc().hasDepthUnresolveAttachment() ||
          !optimizeWithLoadOp))
     {
-        if (!scissoredClear && renderPassCommands->isDepthClearRedundant(dsClearValue))
+        if (!scissoredClear && renderPassCommands->handleRedundantDepthClear(dsClearValue))
         {
             clears->reset(vk::kUnpackedDepthIndex);
             ++redundantClearSkipped;
@@ -3669,7 +3669,7 @@ void FramebufferVk::clearWithCommand(ContextVk *contextVk,
          renderPassCommands->getRenderPassDesc().hasStencilUnresolveAttachment() ||
          !optimizeWithLoadOp))
     {
-        if (renderPassCommands->isStencilClearRedundant(dsClearValue))
+        if (renderPassCommands->handleRedundantStencilClear(dsClearValue))
         {
             clears->reset(vk::kUnpackedStencilIndex);
             ++redundantClearSkipped;
