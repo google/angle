@@ -420,6 +420,7 @@ struct ScopedBindVAO
 };
 
 void QueryContextStateGL(const FunctionsGL *functions,
+                         GLuint defaultVAO,
                          std::function<GLuint(void)> framebufferWithStencilBitsGetter,
                          ContextStateGL *state)
 {
@@ -430,9 +431,11 @@ void QueryContextStateGL(const FunctionsGL *functions,
         GetHelper(functions, GL_VERTEX_ARRAY_BINDING, &state->vao);
     }
 
+    // Core Profile contexts cannot query VAO 0; only query the default VAO when VAO 0 is valid or
+    // an emulated non-zero default VAO is in use.
+    if (defaultVAO != 0 || nativegl::CanUseDefaultVertexArrayObject(functions))
     {
-        // Query the default VAO state, temporarily bind VAO 0
-        ScopedBindVAO scopedVAO(functions, state->vao, 0);
+        ScopedBindVAO scopedVAO(functions, state->vao, defaultVAO);
         QueryVertexArrayStateGL(functions, &state->defaultVAOState);
     }
 
@@ -4735,7 +4738,8 @@ void StateManagerGL::validateState()
 {
     ContextStateGL queriedState(mCaps);
     QueryContextStateGL(
-        mFunctions, [this]() { return ensurePlaceholderFramebuffer(); }, &queriedState);
+        mFunctions, mDefaultVAO, [this]() { return ensurePlaceholderFramebuffer(); },
+        &queriedState);
     if (mState != queriedState)
     {
         std::ostringstream msg;
@@ -4767,7 +4771,8 @@ angle::Result StateManagerGL::syncFromNativeContext(const gl::Context *context,
 
     // Query the current driver state into outNativeContextState so that it can be restored later.
     QueryContextStateGL(
-        mFunctions, [this]() { return ensurePlaceholderFramebuffer(); }, outNativeContextState);
+        mFunctions, mDefaultVAO, [this]() { return ensurePlaceholderFramebuffer(); },
+        outNativeContextState);
 
     // Compute the dirty bits between the currently tracked state and the queried state in
     // outNativeContextState. This will ensure that all frontend states will be re-applied in the
