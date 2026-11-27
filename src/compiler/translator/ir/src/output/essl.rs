@@ -16,7 +16,7 @@ pub fn generate(ir: &mut IR, options: &compile::Options) {
 
     {
         let transform_options = transform::monomorphize_unsupported_functions::Options {
-            struct_containing_samplers: false,
+            struct_containing_samplers: true,
             image: options.shader_version >= 310,
             atomic_counter: false,
             array_of_array_of_sampler_or_image: false,
