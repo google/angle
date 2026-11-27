@@ -670,6 +670,17 @@ angle_source_set("angle_capture_common") {
   ]
 }
 
+angle_source_set("angle_capture_validation_expression") {
+  sources = [
+    "src/libANGLE/capture/validation_expression.cpp",
+    "src/libANGLE/capture/validation_expression.h",
+  ]
+  deps = [
+    ":angle_common",
+    ":preprocessor",
+  ]
+}
+
 config("angle_image_util_config") {
   include_dirs = [
     "include",
@@ -1415,6 +1426,7 @@ template("libANGLE_template") {
                     ]
       deps = [
         ":angle_capture_common",
+        ":angle_capture_validation_expression",
         ":angle_compression",
       ]
       public_configs = [ ":angle_frame_capture_enabled" ]

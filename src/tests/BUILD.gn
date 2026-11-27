@@ -250,6 +250,7 @@ angle_test("angle_unittests") {
 
   deps = [
     ":angle_test_expectations",
+    "$angle_root:angle_capture_validation_expression",
     "$angle_root:angle_static",
     "$angle_root:libfeature_support",
     "$angle_root/util:angle_test_blob_cache",

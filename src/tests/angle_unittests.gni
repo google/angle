@@ -58,6 +58,7 @@ angle_unittests_sources = [
   "../libANGLE/UnlockedTailCall_unittest.cpp",
   "../libANGLE/VaryingPacking_unittest.cpp",
   "../libANGLE/VertexArray_unittest.cpp",
+  "../libANGLE/capture/validation_expression_unittest.cpp",
   "../libANGLE/renderer/BufferImpl_mock.h",
   "../libANGLE/renderer/FramebufferImpl_mock.h",
   "../libANGLE/renderer/ImageImpl_mock.h",
