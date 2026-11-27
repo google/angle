@@ -29986,7 +29986,8 @@ void main()
 }
 
 // Test a corner case with nested loops.  Regression test for a bug where the outer loop's continue
-// expression was replicated before the inner loop's |continue;|.
+// expression (the third expression in the for loop) was replicated before the inner loop's
+// |continue| branch.
 TEST_P(GLSLTest_ES3, NestedLoopsContinueBug)
 {
     constexpr char kFS[] = R"(#version 300 es

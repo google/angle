@@ -7172,14 +7172,18 @@ TIntermDeclaration *TParseContext::addInterfaceBlock(
     // Ensure there are no duplicate field names
     checkDoesNotHaveDuplicateFieldNames(fieldList, nameLine);
 
-    const bool isGLPerVertex = blockName == "gl_PerVertex";
+    TTypeQualifier typeQualifier = typeQualifierBuilder.getVariableTypeQualifier(mDiagnostics);
+
+    const bool isGLPerVertex =
+        mShaderType != GL_COMPUTE_SHADER && mShaderType != GL_FRAGMENT_SHADER &&
+        blockName == "gl_PerVertex" &&
+        (IsVaryingOut(typeQualifier.qualifier) ||
+         (IsVaryingIn(typeQualifier.qualifier) && mShaderType != GL_VERTEX_SHADER));
     // gl_PerVertex is allowed to be redefined and therefore not reserved
-    if (!isGLPerVertex || mShaderType == GL_COMPUTE_SHADER || mShaderType == GL_FRAGMENT_SHADER)
+    if (!isGLPerVertex)
     {
         checkIsNotReserved(nameLine, blockName);
     }
-
-    TTypeQualifier typeQualifier = typeQualifierBuilder.getVariableTypeQualifier(mDiagnostics);
 
     const bool isUniformOrBuffer =
         typeQualifier.qualifier == EvqUniform || typeQualifier.qualifier == EvqBuffer;
@@ -7600,16 +7604,13 @@ TIntermDeclaration *TParseContext::addInterfaceBlock(
     SymbolType instanceSymbolType = SymbolType::UserDefined;
     if (isGLPerVertex)
     {
-        // Mark gl_PerVertex as built-in if usage is not erroneous.  If it is, there will be failure
-        // elsewhere that validates gl_PerVertex cannot be used when not a built-in.
-        if (IsVaryingOut(typeQualifier.qualifier) && mShaderType != GL_FRAGMENT_SHADER &&
-            mShaderType != GL_COMPUTE_SHADER)
+        // Mark gl_PerVertex as built-in if usage is not erroneous.
+        if (IsVaryingOut(typeQualifier.qualifier))
         {
             instanceSymbolType      = SymbolType::BuiltIn;
             typeQualifier.qualifier = EvqPerVertexOut;
         }
-        else if (IsVaryingIn(typeQualifier.qualifier) && mShaderType != GL_VERTEX_SHADER &&
-                 mShaderType != GL_FRAGMENT_SHADER && mShaderType != GL_COMPUTE_SHADER)
+        else if (IsVaryingIn(typeQualifier.qualifier))
         {
             instanceSymbolType      = SymbolType::BuiltIn;
             typeQualifier.qualifier = EvqPerVertexIn;

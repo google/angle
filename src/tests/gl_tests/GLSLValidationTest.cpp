@@ -3943,6 +3943,33 @@ void main() {})";
     }
 
     {
+        // Cannot use gl_PerVertex as struct
+        constexpr char kVS[] = R"(#version 310 es
+#extension GL_EXT_shader_io_blocks : require
+struct gl_PerVertex{vec4 foo;};
+void main() {})";
+        validateError(GL_VERTEX_SHADER, kVS, "'gl_PerVertex' : reserved built-in name");
+    }
+
+    {
+        // Cannot use gl_PerVertex as uniform block
+        constexpr char kVS[] = R"(#version 310 es
+#extension GL_EXT_shader_io_blocks : require
+uniform gl_PerVertex{vec4 gl_Position;};
+void main() {})";
+        validateError(GL_VERTEX_SHADER, kVS, "'gl_PerVertex' : reserved built-in name");
+    }
+
+    {
+        // Cannot use gl_PerVertex as uniform block with an instance name
+        constexpr char kVS[] = R"(#version 310 es
+#extension GL_EXT_shader_io_blocks : require
+uniform gl_PerVertex{vec4 gl_Position;} instance;
+void main() {})";
+        validateError(GL_VERTEX_SHADER, kVS, "'gl_PerVertex' : reserved built-in name");
+    }
+
+    {
         // out gl_PerVertex without a name is ok.
         constexpr char kVS[] = R"(#version 310 es
 #extension GL_EXT_shader_io_blocks : require
