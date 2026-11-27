@@ -1359,6 +1359,7 @@
 480069042 PIXEL10 GLES : MSRTTTest.RenderbufferCopyTexSubImageTest/* = SKIP
 480069042 PIXEL10 GLES : MSRTTTest.RenderbufferDrawCopyDrawThenMaskedClear/* = SKIP
 480069042 PIXEL10 GLES : MSRTTTest.RenderbufferDrawCopyThenBlend/* = SKIP
+480069042 PIXEL10 GLES : MSRTTES3Test.BlitFramebufferNonZeroLevelTest/* = SKIP
 480069042 PIXEL10 GLES : MipmapTest.DefineValidExtraLevelAndUseItLater/* = SKIP
 480069042 PIXEL10 GLES : MipmapTest.GenerateMipmapAfterModifyingBaseLevel/* = SKIP
 480069042 PIXEL10 GLES : MipmapTest.GenerateMipmapAfterSingleLevelDraw/* = SKIP
