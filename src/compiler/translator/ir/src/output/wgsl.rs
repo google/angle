@@ -1359,9 +1359,8 @@ impl ast::Target for WgslOutputGenerator {
             UnaryOpCode::Inverse => {
                 (self.prelude.inverse_call(id.type_id, &expr.text), Precedence::Primary)
             }
-            // Non-multi-element-swizzle `++`/`--` is rewritten by
-            // `rewrite_unsupported_operations`; multi-element swizzle `++`/`--` and the
-            // remaining unary ops below are rewritten or translated in subsequent commits.
+            // `++`/`--` is rewritten by `rewrite_unsupported_operations`; the remaining unary ops
+            // below are translated in subsequent commits.
             UnaryOpCode::PrefixIncrement
             | UnaryOpCode::PostfixIncrement
             | UnaryOpCode::PrefixDecrement

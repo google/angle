@@ -170,15 +170,6 @@ fn rewrite_unary_increment_decrement(
         _ => unreachable!("Internal error: Expected increment or decrement opcode"),
     };
 
-    // Multi-element swizzle lvalues (e.g. `v.xy++`) cannot be directly stored through a WGSL
-    // reference and are handled by `rewrite_multielement_swizzle_assignment` in a later pass.
-    if let Id::Register(ptr_reg) = pointer.id
-        && let Id::Register(aliased_reg) = ir_meta.get_aliased_id(ptr_reg).id
-        && let OpCode::AccessVectorComponentMulti(..) = &ir_meta.get_instruction(aliased_reg).op
-    {
-        return traverser::Transforms::new();
-    }
-
     let pointee_type_id = ir_meta.get_pointee_type(pointer.type_id);
     let target_precision = pointer.precision;
 

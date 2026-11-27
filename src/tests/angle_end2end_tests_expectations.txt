@@ -2712,7 +2712,7 @@
 578990332 WGPU : BlitFramebufferTest.BlitToDepthStencilCubeMapSingleFace/* = SKIP
 42266907 WGPU : DebugMarkerTest.Rendering/* = SKIP
 42266907 WGPU : DepthStencilTest.StencilOnlyEmulatedWithPacked/* = SKIP
-42267100 WGPU : GLSLTest.SwizzledChainedAssignIncrement/* = SKIP
+42267100 AST WGPU : GLSLTest.SwizzledChainedAssignIncrement/* = SKIP
 42267100 AST WGPU : GLSLTest.MaxVaryingVec4_TwoBuiltins/* = SKIP
 42267100 AST WGPU : GLSLTest.MaxVaryingVec4_ThreeBuiltins/* = SKIP
 42267100 AST WGPU : GLSLTest.MaxVaryingVec3Array/* = SKIP
@@ -2942,8 +2942,6 @@
 42267100 WGPU : GLSLTest_ES3.AlphaBlendNoAlphaChannelInSrcAndDst/* = SKIP
 42267100 WGPU : GLSLTest_ES3.ArrayLengthInVectorConstructor/* = SKIP
 42267100 WGPU : GLSLTest_ES3.CaseFallThroughAfterIf/* = SKIP
-42267100 WGPU : GLSLTest_ES3.DynamicIndexingOfSwizzledLValuesShouldWork/* = SKIP
-42267100 WGPU : GLSLTest_ES3.DynamicIndexingOfSwizzledLValuesShouldWork2/* = SKIP
 42267100 WGPU : GLSLTest_ES3.DynamicWriteStaticReadVaryingArray/* = SKIP
 42267100 WGPU : GLSLTest_ES3.FlatVaryingUsedInFoldedTernary/* = SKIP
 42267100 WGPU : GLSLTest_ES3.GLVertexID*/* = SKIP
@@ -2968,11 +2966,9 @@
 42267100 WGPU : GLSLTest_ES3.VaryingAnonymousStruct*/* = SKIP
 42267100 WGPU : GLSLTest_ES3.VaryingStructWithInlineDefinition/* = SKIP
 42267100 WGPU : GLSLTest_ES3.VaryingStructWithInlineDefinition2/* = SKIP
-42267100 WGPU : GLSLTest_ES3.WriteIntoDynamicIndexingOfSwizzledVector/* = SKIP
 // Temporary IR skips for GLSLTest_ES3 tests passing on AST, unskipped as IR features land
 42267100 IR WGPU : GLSLTest_ES3.ArrayVariableShadowVsMultiDeclarationsInLoop2/* = SKIP
 42267100 IR WGPU : GLSLTest_ES3.ErrorMessageOfLinkInterfaceBlock*/* = SKIP
-42267100 IR WGPU : GLSLTest_ES3.MonomorphizeForAndContinue/* = SKIP
 42267100 IR WGPU : GLSLTest_ES3.SamplerInStructRHSOfCommaWithSideEffectWithSelectField/* = SKIP
 42267100 IR WGPU : GLSLTest_ES3.StructWithOnlySamplersRHSOfCommaWithSideEffectAsFuncArg/* = SKIP
 438268609 WGPU : CopyTexImageTest.CopyTex*Cube*/* = SKIP
@@ -3501,9 +3497,6 @@
 42267100 IR WGPU : GLSLTest.OutparamWorksTempArray/* = SKIP
 42267100 IR WGPU : GLSLTest.TernariesWithParams2/* = SKIP
 42267100 IR WGPU : GLSLTest.TernariesWithParams3/* = SKIP
-// Multi-element swizzle assignment not yet implemented
-42267100 IR WGPU : GLSLTest.ComplicatedMultielementSwizzle1/* = SKIP
-42267100 IR WGPU : GLSLTest.ComplicatedMultielementSwizzle2/* = SKIP
 // Uniform structs containing arrays of samplers not yet implemented
 42267100 IR WGPU : GLSLTest.InactiveSamplersInStruct/* = SKIP
 
