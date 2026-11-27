@@ -306,11 +306,6 @@
 328156792 PINEAPPLE VULKAN : dEQP-GLES2.functional.uniform_api.value.assigned.* = SKIP
 
 // WebGPU failures
-// These tests fail because the WGSL translator doesn't know what to do with matrix attributes yet.
-42267100 WGPU : dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat* = FAIL
-42267100 WGPU : dEQP-GLES2.functional.attribute_location.bind_hole.mat* = FAIL
-42267100 WGPU : dEQP-GLES2.functional.attribute_location.bind.mat* = FAIL
-42267100 WGPU : dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat* = FAIL
 // Tests that fail because uniforms aren't yet implemented in the WGSL translator
 42267100 WGPU : dEQP-GLES2.functional.negative_api.shader.uniform* = FAIL
 42267100 WGPU : dEQP-GLES2.functional.attribute_location.bind_aliasing.* = FAIL
@@ -347,14 +342,13 @@
 356399840 WGPU : dEQP-GLES2.functional.shaders.builtin_variable.depth_range* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.builtin_variable.pointcoord = FAIL
-356399840 WGPU : dEQP-GLES2.functional.shaders.conversions.* = FAIL
 356399840 WGPU : dEQP-GLES2.functional.shaders.fragdata.* = FAIL
 356399840 WGPU : dEQP-GLES2.functional.shaders.function.* = FAIL
 356399840 WGPU : dEQP-GLES2.functional.shaders.functions.array_arguments.* = FAIL
 356399840 WGPU : dEQP-GLES2.functional.shaders.functions.datatypes.* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.functions.misc.* = FAIL
+356399840 AST WGPU : dEQP-GLES2.functional.shaders.indexing.* = FAIL
 356399840 WGPU : dEQP-GLES2.functional.shaders.functions.qualifiers.* = FAIL
-356399840 WGPU : dEQP-GLES2.functional.shaders.indexing.* = FAIL
 356399840 WGPU : dEQP-GLES2.functional.shaders.linkage.* = FAIL
 // This variation times out
 356399840 WGPU MAC AMD : dEQP-GLES2.functional.shaders.loops.for_constant_iterations.mixed_break_continue_* = SKIP
@@ -410,10 +404,14 @@
 356399840 WGPU : dEQP-GLES2.functional.uniform_api.random.* = FAIL
 392542001 WGPU : dEQP-GLES2.functional.vertex_arrays.multiple_attributes* = FAIL
 
+// DXC / Windows NVIDIA miscompiles dynamic uniform-index column writes + static reads on mat2x2 when clamped by Tint Robustness.
+575560156 IR WIN NVIDIA WGPU : dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat2_dynamic_write_static_loop_read_fragment = FAIL
+575560156 IR WIN NVIDIA WGPU : dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat2_dynamic_write_static_loop_read_vertex = FAIL
+575560156 IR WIN NVIDIA WGPU : dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat2_dynamic_write_static_read_fragment = FAIL
+575560156 IR WIN NVIDIA WGPU : dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat2_dynamic_write_static_read_vertex = FAIL
+// On Mac AMD, dynamic reads after constant writes on large temp arrays intermittently time out / lose the Metal device and poison subsequent tests in the batch.
+575560156 IR MAC AMD WGPU : dEQP-GLES2.functional.shaders.indexing.tmp_array.*_const_write_dynamic_read_* = SKIP
+
 // Translator IR failures
 // Some |bool| variables seem to be given a precision
 349994211 IR PIXEL10 GLES : dEQP-GLES2.functional.shaders.random.* = SKIP
-
-// IR WGSL translator failures (not yet implemented)
-// Matrix shader I/O not yet implemented
-42267100 IR WGPU : dEQP-GLES2.functional.shaders.matrix.*.dynamic_* = FAIL

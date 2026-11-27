@@ -1610,7 +1610,7 @@ pub enum NameSource {
 }
 
 // A name associated with a variable, struct, struct field etc.
-#[derive(Copy, Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(debug_assertions, derive(Debug))]
 pub struct Name {
     // This is a slice into the shader source, a static name, or otherwise an empty string.  Either
@@ -1623,7 +1623,7 @@ pub struct Name {
     // A suffix used for generated shader interface names, for example extracted samplers.  Having
     // this be separate allows `name` to continue to be a `&'static` string instead of one that's
     // built.
-    pub suffix: Option<u32>,
+    pub suffix: Option<String>,
     // Whether the name has any significance other than being debug info.  For example, it may be a
     // name that needs to be output exactly in text because the backend/driver looks for it.
     pub source: NameSource,
@@ -1660,7 +1660,7 @@ impl Name {
         // example the `far` field of `gl_DepthRangeParameters`)
         Name { name, suffix: None, source: NameSource::Internal }
     }
-    pub fn new_exact_with_suffix(name: &'static str, suffix: u32) -> Name {
+    pub fn new_exact_with_suffix(name: &'static str, suffix: String) -> Name {
         Self::verify_no_user_prefix(name);
         Name { name, suffix: Some(suffix), source: NameSource::Internal }
     }

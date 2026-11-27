@@ -111,7 +111,7 @@ fn declare_default_uniforms_block(
         let var = ir_meta.get_variable(var_id);
         let pointee_type_id = ir_meta.get_pointee_type(var.type_id);
         let field = Field::new(
-            var.name,
+            var.name.clone(),
             pointee_type_id,
             var.precision,
             var.precise,

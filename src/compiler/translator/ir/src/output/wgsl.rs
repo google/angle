@@ -255,7 +255,7 @@ impl WgslOutputGenerator {
             name.name,
             if name.source == NameSource::Temporary {
                 format!("_{id}")
-            } else if let Some(suffix) = name.suffix {
+            } else if let Some(suffix) = &name.suffix {
                 format!("_{suffix}")
             } else {
                 "".to_string()
@@ -820,7 +820,7 @@ impl ast::Target for WgslOutputGenerator {
         let (name, sampler_name) = if is_sampled_image {
             debug_assert!(is_global);
             debug_assert!(!variable.name.name.is_empty());
-            let raw_name = if let Some(suffix) = variable.name.suffix {
+            let raw_name = if let Some(suffix) = &variable.name.suffix {
                 format!("{}_{suffix}", variable.name.name)
             } else {
                 variable.name.name.to_string()
@@ -2027,4 +2027,6 @@ pub fn generate(ir: &mut IR, _options: &compile::Options) {
     transform::run!(wgsl::emulate_mutable_function_parameters, ir);
     transform::run!(wgsl::rewrite_uniform_layouts, ir);
     transform::run!(wgsl::apply_driver_uniforms, ir, &driver_uniforms);
+    // WGSL only allows scalars and vectors as entry point inputs and outputs.
+    transform::run!(wgsl::flatten_shader_io, ir);
 }

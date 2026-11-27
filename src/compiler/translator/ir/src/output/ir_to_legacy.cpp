@@ -42,7 +42,10 @@ ImmutableString Str(const SymbolName &name)
     constexpr uint32_t kNoId = 0xFFFF'FFFF;
     constexpr uint32_t kAppendExtraChars = 1 + 11;  // underscore + 32-bit number
     const bool appendId      = name.id != kNoId;
-    const uint32_t appendExtraChars      = appendId ? kAppendExtraChars : 0;
+    const bool appendSuffix              = !name.suffix.empty();
+    const uint32_t appendExtraChars =
+        (appendId ? kAppendExtraChars : 0) +
+        (appendSuffix ? 1 + static_cast<uint32_t>(name.suffix.length()) : 0);
     // Hash length is kSHA1Length, and every byte is written as two hex characters
     constexpr uint32_t kHashChars = 2 * angle::base::kSHA1Length;
     ImmutableStringBuilder builder(std::max<size_t>(name.name.length(), kHashChars) +
@@ -76,6 +79,11 @@ ImmutableString Str(const SymbolName &name)
         {
             builder << '_';
             builder << name.id;
+        }
+        if (appendSuffix)
+        {
+            builder << '_';
+            builder << ImmutableString(name.suffix.data(), name.suffix.length());
         }
     }
     return builder;

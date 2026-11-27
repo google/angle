@@ -68,13 +68,15 @@ pub mod ffi {
         ast_type: ASTType,
     }
 
-    struct SymbolName {
+    struct SymbolName<'a> {
         name: &'static str,
         symbol_type: ASTSymbolType,
         // In some cases, the IR may generate variables with the same name, such as in
         // duplicate_block().  The ID is appended to temporary names to ensure no duplication.
         // When ID is SYMBOL_NAME_NO_ID, the ID should not be appended.
         id: u32,
+        // If not empty, appended to the name after an underscore.
+        suffix: &'a str,
     }
 
     struct Expression {
@@ -1315,10 +1317,16 @@ impl<'options> Generator<'options> {
     fn id_to_append(name: &Name, id: u32) -> u32 {
         if name.source == NameSource::Temporary && !name.name.is_empty() {
             id
-        } else if let Some(suffix) = name.suffix {
-            suffix
         } else {
             SYMBOL_NAME_NO_ID
+        }
+    }
+
+    fn suffix_to_append(name: &Name) -> &str {
+        if name.source == NameSource::Temporary && !name.name.is_empty() {
+            ""
+        } else {
+            name.suffix.as_deref().unwrap_or("")
         }
     }
 
@@ -2075,6 +2083,7 @@ impl ast::Target for Generator<'_> {
                             name: name.name,
                             symbol_type,
                             id: Self::struct_id_to_append(name, *specialization, id.id),
+                            suffix: "",
                         },
                         &fields,
                         is_interface_block,
@@ -2224,6 +2233,7 @@ impl ast::Target for Generator<'_> {
                     name: var_name,
                     symbol_type,
                     id: Self::id_to_append(&variable.name, id.id),
+                    suffix: Self::suffix_to_append(&variable.name),
                 },
                 var_type,
                 &ast_type,
@@ -2288,6 +2298,7 @@ impl ast::Target for Generator<'_> {
                             name: field_name,
                             symbol_type: field_symbol_type,
                             id: SYMBOL_NAME_NO_ID,
+                            suffix: "",
                         },
                         field_type,
                         &field_ast_type,
@@ -2332,6 +2343,7 @@ impl ast::Target for Generator<'_> {
                     name: function.name.name,
                     symbol_type,
                     id: Self::id_to_append(&function.name, id.id),
+                    suffix: Self::suffix_to_append(&function.name),
                 },
                 return_type,
                 &return_ast_type,

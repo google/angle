@@ -988,7 +988,7 @@ impl<'a> Validator<'a> {
         }) {
             match variable.name.source {
                 NameSource::ShaderInterface | NameSource::Internal => {
-                    if !seen_interface_names.insert(variable.name) {
+                    if !seen_interface_names.insert(variable.name.clone()) {
                         self.on_error(format_args!(
                             "invalid variable: {:?}: duplicate interface variable name found: {:?}",
                             variable, variable.name
@@ -2812,7 +2812,7 @@ impl<'a> Validator<'a> {
     }
 
     fn validate_internal_name_prefixes(&self) {
-        let validate_name_prefix = |name: Name, user_prefix: &str, temp_prefix: &str| {
+        let validate_name_prefix = |name: &Name, user_prefix: &str, temp_prefix: &str| {
             if name.source != NameSource::Internal {
                 return;
             }
@@ -2833,14 +2833,14 @@ impl<'a> Validator<'a> {
         for variable in
             self.ir.meta.all_variables().iter().filter(|variable| !variable.is_dead_code_eliminated)
         {
-            validate_name_prefix(variable.name, USER_VARIABLE_PREFIX, TEMP_VARIABLE_PREFIX);
+            validate_name_prefix(&variable.name, USER_VARIABLE_PREFIX, TEMP_VARIABLE_PREFIX);
         }
         // Check all struct names.  Struct fields are unrestricted as they do cannot collide with
         // user defined variables, given ANGLE internal structs and interface blocks are always
         // given a variable name themselves (so the field is accessed as something.field, not just
         // field alone).
         for ir_type in self.ir.meta.all_types().iter().filter(|t| !t.is_dead_code_eliminated()) {
-            if let &Type::Struct(struct_name, _, specialization) = ir_type {
+            if let Type::Struct(struct_name, _, specialization) = ir_type {
                 let user_prefix = match specialization {
                     StructSpecialization::Struct => USER_VARIABLE_PREFIX,
                     StructSpecialization::InterfaceBlock => USER_BLOCK_PREFIX,
@@ -2850,7 +2850,7 @@ impl<'a> Validator<'a> {
         }
         // Check all function names
         for function in self.ir.meta.all_functions() {
-            validate_name_prefix(function.name, USER_VARIABLE_PREFIX, TEMP_FUNCTION_PREFIX);
+            validate_name_prefix(&function.name, USER_VARIABLE_PREFIX, TEMP_FUNCTION_PREFIX);
         }
     }
 

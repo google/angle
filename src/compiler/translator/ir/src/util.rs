@@ -133,7 +133,7 @@ struct DuplicateBlockContext<'a, 'b, 'c> {
 pub fn duplicate_variable(ir_meta: &mut IRMeta, variable_id: VariableId) -> VariableId {
     let variable = ir_meta.get_variable(variable_id);
     let replacement = Variable::new(
-        variable.name,
+        variable.name.clone(),
         variable.type_id,
         variable.precision,
         variable.precise,
