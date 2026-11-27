@@ -5447,6 +5447,146 @@ TEST_P(UniformBufferTest, OversizedBindBufferRangeDoesNotExposePreviousBuffer)
     }
 }
 
+// Verify that a uniform block array and sampler referenced only in side-effect-free arguments of
+// statement-level array constructors do not assert or bind over reserved constant buffer slots
+// (such as default uniforms or driver constants) in the current or another unshared context.
+TEST_P(UniformBufferTest, PrunedUniformBlockArrayDoesNotOverwriteReservedSlots)
+{
+    // Statement-level array constructors whose results are unused: front-end reflection keeps them
+    // because of i++ (marking ubo[0..2] and u_sampler active), while some backends (such as HLSL's
+    // SeparateArrayConstructorStatements) prune the side-effect-free arguments ubo[0].data and
+    // texture(u_sampler, ...), leaving them without backend registers.
+    constexpr char kPrunedVS[]      = R"(#version 300 es
+precision highp float;
+in vec2 a_position;
+uniform vec4 u_scale;
+uniform sampler2D u_sampler;
+layout(std140) uniform UBO {
+    uvec4 data;
+} ubo[3];
+layout(std140) uniform ActiveBlock {
+    vec4 color;
+} activeBlock;
+out vec4 v_color;
+void main() {
+    int i = 0;
+    uvec4[2](ubo[0].data, uvec4(uint(i++)));
+    vec4[2](texture(u_sampler, vec2(0.0)), vec4(float(i++)));
+    v_color = activeBlock.color;
+    gl_Position = vec4(a_position * u_scale.xy, 0.0, float(i - 1));
+})";
+    constexpr char kPassthroughFS[] = R"(#version 300 es
+precision highp float;
+in vec4 v_color;
+out vec4 outColor;
+void main() {
+    outColor = v_color;
+})";
+
+    ANGLE_GL_PROGRAM(prunedProgram, kPrunedVS, kPassthroughFS);
+    glUseProgram(prunedProgram);
+
+    GLuint activeBlockIndex = glGetUniformBlockIndex(prunedProgram, "ActiveBlock");
+    ASSERT_NE(GL_INVALID_INDEX, activeBlockIndex);
+
+    GLint scaleLocation = glGetUniformLocation(prunedProgram, "u_scale");
+    ASSERT_NE(-1, scaleLocation);
+    glUniform4f(scaleLocation, 1.0f, 1.0f, 0.0f, 0.0f);
+
+    // Bind a zero-filled buffer to binding 0 (the default binding of ubo[0..2]) to verify that
+    // pruned uniform block array elements do not overwrite reserved constant buffer slots (such as
+    // default uniforms or driver constants), which would cause this and subsequent draws to be
+    // dropped.
+    const std::array<GLuint, 16> kZeros = {};
+    GLBuffer zeroBuffer;
+    glBindBuffer(GL_UNIFORM_BUFFER, zeroBuffer);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(kZeros), kZeros.data(), GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, zeroBuffer);
+
+    const std::array<GLfloat, 4> kBlue = {0.0f, 0.0f, 1.0f, 1.0f};
+    GLBuffer blueBuffer;
+    glBindBuffer(GL_UNIFORM_BUFFER, blueBuffer);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(kBlue), kBlue.data(), GL_STATIC_DRAW);
+    glUniformBlockBinding(prunedProgram, activeBlockIndex, 1);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 1, blueBuffer);
+
+    glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    drawQuad(prunedProgram, "a_position", 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(getWindowWidth() / 2, getWindowHeight() / 2, GLColor::blue);
+
+    // Subsequent draw with an independent program in the same context.
+    {
+        ANGLE_GL_PROGRAM(greenProgram, essl3_shaders::vs::Simple(), essl3_shaders::fs::Green());
+        glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        drawQuad(greenProgram, essl3_shaders::PositionAttrib(), 0.5f);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_COLOR_EQ(getWindowWidth() / 2, getWindowHeight() / 2, GLColor::green);
+    }
+
+    // Subsequent draw in a second, unshared context on the same display.
+    EGLWindow *window = getEGLWindow();
+    if (window->getDisplay() != EGL_NO_DISPLAY)
+    {
+        EGLContext secondUnsharedContext = window->createContext(EGL_NO_CONTEXT, nullptr);
+        ASSERT_NE(EGL_NO_CONTEXT, secondUnsharedContext);
+        ASSERT_TRUE(window->makeCurrent(secondUnsharedContext));
+        {
+            ANGLE_GL_PROGRAM(greenProgram2, essl3_shaders::vs::Simple(),
+                             essl3_shaders::fs::Green());
+            glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            drawQuad(greenProgram2, essl3_shaders::PositionAttrib(), 0.5f);
+            ASSERT_GL_NO_ERROR();
+            EXPECT_PIXEL_COLOR_EQ(getWindowWidth() / 2, getWindowHeight() / 2, GLColor::green);
+        }
+        ASSERT_TRUE(window->makeCurrent());
+        eglDestroyContext(window->getDisplay(), secondUnsharedContext);
+    }
+
+    // Non-regression check: when the array constructor result is actually read, the uniform block
+    // still supplies data to the shader.
+    constexpr char kUsedVS[] = R"(#version 300 es
+precision highp float;
+layout(std140) uniform UBO {
+    uvec4 data;
+} ubo[3];
+flat out uvec4 vData;
+void main() {
+    int i = 0;
+    uvec4 values[2] = uvec4[2](ubo[0].data, uvec4(uint(i++)));
+    vData = values[0];
+    vec2 pos = vec2((gl_VertexID == 1) ? 3.0 : -1.0,
+                    (gl_VertexID == 2) ? 3.0 : -1.0);
+    gl_Position = vec4(pos, 0.0, float(i));
+})";
+    constexpr char kUsedFS[] = R"(#version 300 es
+precision highp float;
+flat in uvec4 vData;
+out vec4 color;
+void main() { color = vec4(vData) / 255.0; })";
+
+    ANGLE_GL_PROGRAM(usedProgram, kUsedVS, kUsedFS);
+    GLuint usedBlockIndex = glGetUniformBlockIndex(usedProgram, "UBO[0]");
+    ASSERT_NE(GL_INVALID_INDEX, usedBlockIndex);
+
+    const std::array<GLuint, 4> kGreenBytes = {0u, 255u, 0u, 255u};
+    GLBuffer colorBuffer;
+    glBindBuffer(GL_UNIFORM_BUFFER, colorBuffer);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(kGreenBytes), kGreenBytes.data(), GL_STATIC_DRAW);
+    glUniformBlockBinding(usedProgram, usedBlockIndex, 0);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, colorBuffer);
+
+    glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glUseProgram(usedProgram);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(getWindowWidth() / 2, getWindowHeight() / 2, GLColor::green);
+}
+
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SimpleUniformBufferTest);
 ANGLE_INSTANTIATE_TEST_ES3(SimpleUniformBufferTest);
 
