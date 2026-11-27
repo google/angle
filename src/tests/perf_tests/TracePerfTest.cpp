@@ -30,7 +30,6 @@
 #include <rapidjson/document.h>
 #include <rapidjson/istreamwrapper.h>
 
-#include <algorithm>
 #include <cassert>
 #include <fstream>
 #include <functional>
@@ -2602,12 +2601,6 @@ void RegisterTraceTests()
 
         TraceInfo traceInfo   = {};
         traceInfo.initialized = LoadTraceInfoFromJSON(trace, traceJsonPath, &traceInfo);
-
-        // LoadTraceInfoFromJSON() may strncpy() the untruncated name, so set it afterwards.
-        Span traceNameDst(traceInfo.name);
-        size_t copyLen = std::min(trace.size(), traceNameDst.size() - 1);
-        traceNameDst.copy_prefix_from(Span(trace).first(copyLen));
-        traceNameDst[copyLen] = '\0';
 
         traceInfos.push_back(traceInfo);
     }
