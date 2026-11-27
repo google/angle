@@ -20,6 +20,7 @@
 #include <anglebase/sha1.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <array>
 
 #include "common/angleutils.h"
 #include "common/mathutil.h"
@@ -1120,89 +1121,66 @@ bool TParseContext::parseVectorFields(const TSourceLoc &line,
     }
     fieldOffsets->resize(fieldCount);
 
-    enum
+    enum VectorFieldSet
     {
         exyzw,
         ergba,
         estpq
-    } fieldSet[4];
+    };
+    std::array<VectorFieldSet, 4> fieldSet;
 
     for (unsigned int i = 0u; i < fieldOffsets->size(); ++i)
     {
         switch (compString[i])
         {
             case 'x':
-                ANGLE_UNSAFE_TODO({
-                    (*fieldOffsets)[i] = 0;
-                    fieldSet[i]        = exyzw;
-                })
+                (*fieldOffsets)[i] = 0;
+                fieldSet[i]        = exyzw;
                 break;
             case 'r':
-                ANGLE_UNSAFE_TODO({
-                    (*fieldOffsets)[i] = 0;
-                    fieldSet[i]        = ergba;
-                })
+                (*fieldOffsets)[i] = 0;
+                fieldSet[i]        = ergba;
                 break;
             case 's':
-                ANGLE_UNSAFE_TODO({
-                    (*fieldOffsets)[i] = 0;
-                    fieldSet[i]        = estpq;
-                })
+                (*fieldOffsets)[i] = 0;
+                fieldSet[i]        = estpq;
                 break;
             case 'y':
-                ANGLE_UNSAFE_TODO({
-                    (*fieldOffsets)[i] = 1;
-                    fieldSet[i]        = exyzw;
-                })
+                (*fieldOffsets)[i] = 1;
+                fieldSet[i]        = exyzw;
                 break;
             case 'g':
-                ANGLE_UNSAFE_TODO({
-                    (*fieldOffsets)[i] = 1;
-                    fieldSet[i]        = ergba;
-                })
+                (*fieldOffsets)[i] = 1;
+                fieldSet[i]        = ergba;
                 break;
             case 't':
-                ANGLE_UNSAFE_TODO({
-                    (*fieldOffsets)[i] = 1;
-                    fieldSet[i]        = estpq;
-                })
+                (*fieldOffsets)[i] = 1;
+                fieldSet[i]        = estpq;
                 break;
             case 'z':
-                ANGLE_UNSAFE_TODO({
-                    (*fieldOffsets)[i] = 2;
-                    fieldSet[i]        = exyzw;
-                })
+                (*fieldOffsets)[i] = 2;
+                fieldSet[i]        = exyzw;
                 break;
             case 'b':
-                ANGLE_UNSAFE_TODO({
-                    (*fieldOffsets)[i] = 2;
-                    fieldSet[i]        = ergba;
-                })
+                (*fieldOffsets)[i] = 2;
+                fieldSet[i]        = ergba;
                 break;
             case 'p':
-                ANGLE_UNSAFE_TODO({
-                    (*fieldOffsets)[i] = 2;
-                    fieldSet[i]        = estpq;
-                })
+                (*fieldOffsets)[i] = 2;
+                fieldSet[i]        = estpq;
                 break;
 
             case 'w':
-                ANGLE_UNSAFE_TODO({
-                    (*fieldOffsets)[i] = 3;
-                    fieldSet[i]        = exyzw;
-                })
+                (*fieldOffsets)[i] = 3;
+                fieldSet[i]        = exyzw;
                 break;
             case 'a':
-                ANGLE_UNSAFE_TODO({
-                    (*fieldOffsets)[i] = 3;
-                    fieldSet[i]        = ergba;
-                })
+                (*fieldOffsets)[i] = 3;
+                fieldSet[i]        = ergba;
                 break;
             case 'q':
-                ANGLE_UNSAFE_TODO({
-                    (*fieldOffsets)[i] = 3;
-                    fieldSet[i]        = estpq;
-                })
+                (*fieldOffsets)[i] = 3;
+                fieldSet[i]        = estpq;
                 break;
             default:
                 error(line, "illegal vector field selection", compString);
@@ -1220,7 +1198,7 @@ bool TParseContext::parseVectorFields(const TSourceLoc &line,
 
         if (i > 0)
         {
-            if (ANGLE_UNSAFE_TODO(fieldSet[i] != fieldSet[i - 1]))
+            if (fieldSet[i] != fieldSet[i - 1])
             {
                 error(line, "illegal - vector component fields not from the same set", compString);
                 return false;

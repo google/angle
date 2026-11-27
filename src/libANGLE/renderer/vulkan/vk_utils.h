@@ -23,6 +23,7 @@
 #include "common/WorkerThread.h"
 #include "common/backtrace_utils.h"
 #include "common/debug.h"
+#include "common/span.h"
 #include "libANGLE/Error.h"
 #include "libANGLE/Observer.h"
 #include "libANGLE/angletypes.h"
@@ -557,18 +558,28 @@ class MemoryProperties final : angle::NonCopyable
         }
 
         ASSERT(memoryType < getMemoryTypeCount());
-        return ANGLE_UNSAFE_TODO(mMemoryProperties.memoryTypes[memoryType]).heapIndex;
+        return getMemoryTypes()[memoryType].heapIndex;
     }
 
     VkDeviceSize getHeapSizeForMemoryType(uint32_t memoryType) const
     {
-        uint32_t heapIndex = ANGLE_UNSAFE_TODO(mMemoryProperties.memoryTypes[memoryType]).heapIndex;
-        return ANGLE_UNSAFE_TODO(mMemoryProperties.memoryHeaps[heapIndex]).size;
+        uint32_t heapIndex = getMemoryTypes()[memoryType].heapIndex;
+        return getMemoryHeaps()[heapIndex].size;
     }
 
     const VkMemoryType &getMemoryType(uint32_t memoryTypeIndex) const
     {
-        return ANGLE_UNSAFE_TODO(mMemoryProperties.memoryTypes[memoryTypeIndex]);
+        return getMemoryTypes()[memoryTypeIndex];
+    }
+
+    // Views of the valid entries of the fixed-size Vulkan arrays.
+    angle::Span<const VkMemoryType> getMemoryTypes() const
+    {
+        return angle::Span(mMemoryProperties.memoryTypes).first(mMemoryProperties.memoryTypeCount);
+    }
+    angle::Span<const VkMemoryHeap> getMemoryHeaps() const
+    {
+        return angle::Span(mMemoryProperties.memoryHeaps).first(mMemoryProperties.memoryHeapCount);
     }
 
     uint32_t getMemoryHeapCount() const { return mMemoryProperties.memoryHeapCount; }

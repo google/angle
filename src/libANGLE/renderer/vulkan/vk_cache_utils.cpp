@@ -28,6 +28,7 @@
 #include "libANGLE/renderer/vulkan/vk_helpers.h"
 #include "libANGLE/renderer/vulkan/vk_renderer.h"
 
+#include <array>
 #include <type_traits>
 
 namespace rx
@@ -1613,17 +1614,19 @@ constexpr size_t kTransitionBitShift = kTransitionByteShift + gl::log2(kBitsPerB
 #define ANGLE_GET_INDEXED_TRANSITION_BIT(Member, Index, BitWidth) \
     (((BitWidth * Index) >> kTransitionBitShift) + ANGLE_GET_TRANSITION_BIT(Member))
 
-constexpr char kDescriptorTypeNameMap[][30] = {"sampler",
-                                               "combined image sampler",
-                                               "sampled image",
-                                               "storage image",
-                                               "uniform texel buffer",
-                                               "storage texel buffer",
-                                               "uniform buffer",
-                                               "storage buffer",
-                                               "uniform buffer dynamic",
-                                               "storage buffer dynamic",
-                                               "input attachment"};
+constexpr std::array kDescriptorTypeNameMap = {
+    "sampler",
+    "combined image sampler",
+    "sampled image",
+    "storage image",
+    "uniform texel buffer",
+    "storage texel buffer",
+    "uniform buffer",
+    "storage buffer",
+    "uniform buffer dynamic",
+    "storage buffer dynamic",
+    "input attachment",
+};
 
 // Helpers for creating a readable dump of the graphics pipeline graph.  Each program generates a
 // group of nodes.  The group's description is the common state among all nodes.  Each node contains

@@ -63,7 +63,7 @@ VkImageUsageFlags GetStagingBufferUsageFlags(vk::StagingUsage usage)
     }
 }
 
-bool FindCompatibleMemory(const VkPhysicalDeviceMemoryProperties &memoryProperties,
+bool FindCompatibleMemory(angle::Span<const VkMemoryType> memoryTypes,
                           const VkMemoryRequirements &memoryRequirements,
                           VkMemoryPropertyFlags requestedMemoryPropertyFlags,
                           VkMemoryPropertyFlags *memoryPropertyFlagsOut,
@@ -71,13 +71,12 @@ bool FindCompatibleMemory(const VkPhysicalDeviceMemoryProperties &memoryProperti
 {
     for (size_t memoryIndex : angle::BitSet32<32>(memoryRequirements.memoryTypeBits))
     {
-        ASSERT(memoryIndex < memoryProperties.memoryTypeCount);
+        ASSERT(memoryIndex < memoryTypes.size());
 
-        if ((ANGLE_UNSAFE_TODO(memoryProperties.memoryTypes[memoryIndex]).propertyFlags &
-             requestedMemoryPropertyFlags) == requestedMemoryPropertyFlags)
+        if ((memoryTypes[memoryIndex].propertyFlags & requestedMemoryPropertyFlags) ==
+            requestedMemoryPropertyFlags)
         {
-            *memoryPropertyFlagsOut =
-                ANGLE_UNSAFE_TODO(memoryProperties.memoryTypes[memoryIndex]).propertyFlags;
+            *memoryPropertyFlagsOut = memoryTypes[memoryIndex].propertyFlags;
             *typeIndexOut           = static_cast<uint32_t>(memoryIndex);
             return true;
         }
@@ -423,10 +422,8 @@ void MemoryProperties::destroy()
 
 bool MemoryProperties::hasLazilyAllocatedMemory() const
 {
-    for (uint32_t typeIndex = 0; typeIndex < mMemoryProperties.memoryTypeCount; ++typeIndex)
+    for (const VkMemoryType &memoryType : getMemoryTypes())
     {
-        const VkMemoryType &memoryType =
-            ANGLE_UNSAFE_TODO(mMemoryProperties.memoryTypes[typeIndex]);
         if ((memoryType.propertyFlags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) != 0)
         {
             return true;
@@ -457,7 +454,7 @@ VkResult MemoryProperties::findCompatibleMemoryIndex(
     // Not finding a valid memory pool means an out-of-spec driver, or internal error.
     // TODO(jmadill): Determine if it is possible to cache indexes.
     // TODO(jmadill): More efficient memory allocation.
-    if (FindCompatibleMemory(mMemoryProperties, memoryRequirements, requestedMemoryPropertyFlags,
+    if (FindCompatibleMemory(getMemoryTypes(), memoryRequirements, requestedMemoryPropertyFlags,
                              memoryPropertyFlagsOut, typeIndexOut))
     {
         return VK_SUCCESS;
@@ -474,7 +471,7 @@ VkResult MemoryProperties::findCompatibleMemoryIndex(
         constexpr VkMemoryPropertyFlags fallbackMemoryPropertyFlags =
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 
-        if (FindCompatibleMemory(mMemoryProperties, memoryRequirements, fallbackMemoryPropertyFlags,
+        if (FindCompatibleMemory(getMemoryTypes(), memoryRequirements, fallbackMemoryPropertyFlags,
                                  memoryPropertyFlagsOut, typeIndexOut))
         {
             return VK_SUCCESS;
@@ -486,7 +483,7 @@ VkResult MemoryProperties::findCompatibleMemoryIndex(
     // driver decides being compatible with external memory import.
     if (isExternalMemory)
     {
-        if (FindCompatibleMemory(mMemoryProperties, memoryRequirements, 0, memoryPropertyFlagsOut,
+        if (FindCompatibleMemory(getMemoryTypes(), memoryRequirements, 0, memoryPropertyFlagsOut,
                                  typeIndexOut))
         {
             return VK_SUCCESS;
@@ -499,11 +496,13 @@ VkResult MemoryProperties::findCompatibleMemoryIndex(
 
 uint32_t MemoryProperties::findTileMemoryTypeIndex() const
 {
+    const angle::Span<const VkMemoryHeap> memoryHeaps = getMemoryHeaps();
+    const angle::Span<const VkMemoryType> memoryTypes = getMemoryTypes();
+
     uint32_t tileMemoryHeapIndex = kInvalidMemoryHeapIndex;
-    for (uint32_t heapIndex = 0; heapIndex < mMemoryProperties.memoryTypeCount; heapIndex++)
+    for (uint32_t heapIndex = 0; heapIndex < memoryHeaps.size(); heapIndex++)
     {
-        if (ANGLE_UNSAFE_TODO(mMemoryProperties.memoryHeaps[heapIndex]).flags &
-            VK_MEMORY_HEAP_TILE_MEMORY_BIT_QCOM)
+        if (memoryHeaps[heapIndex].flags & VK_MEMORY_HEAP_TILE_MEMORY_BIT_QCOM)
         {
             // There should be only one tile memory heap
             ASSERT(tileMemoryHeapIndex == kInvalidMemoryHeapIndex);
@@ -514,11 +513,9 @@ uint32_t MemoryProperties::findTileMemoryTypeIndex() const
     uint32_t tileMemoryTypeIndex = kInvalidMemoryTypeIndex;
     if (tileMemoryHeapIndex != kInvalidMemoryHeapIndex)
     {
-        for (uint32_t memoryTypeIndex = 0; memoryTypeIndex < mMemoryProperties.memoryTypeCount;
-             memoryTypeIndex++)
+        for (uint32_t memoryTypeIndex = 0; memoryTypeIndex < memoryTypes.size(); memoryTypeIndex++)
         {
-            if (ANGLE_UNSAFE_TODO(mMemoryProperties.memoryTypes[memoryTypeIndex]).heapIndex ==
-                tileMemoryHeapIndex)
+            if (memoryTypes[memoryTypeIndex].heapIndex == tileMemoryHeapIndex)
             {
                 // There should be only one memoryTypeIndex that matches the tile memory heap
                 ASSERT(tileMemoryTypeIndex == kInvalidMemoryTypeIndex);
@@ -531,15 +528,17 @@ uint32_t MemoryProperties::findTileMemoryTypeIndex() const
 
 void MemoryProperties::log(std::ostringstream &out) const
 {
+    const angle::Span<const VkMemoryHeap> memoryHeaps = getMemoryHeaps();
+    const angle::Span<const VkMemoryType> memoryTypes = getMemoryTypes();
+
     out << "\nmMemoryProperties.memoryHeaps[" << mMemoryProperties.memoryHeapCount << "] = {\n"
         << std::hex;
-    for (uint32_t heapIndex = 0; heapIndex < mMemoryProperties.memoryHeapCount; heapIndex++)
+    for (uint32_t heapIndex = 0; heapIndex < memoryHeaps.size(); heapIndex++)
     {
-        out << "\t{ .size=0x" << ANGLE_UNSAFE_TODO(mMemoryProperties.memoryHeaps[heapIndex]).size;
-        out << " .flags=0x" << ANGLE_UNSAFE_TODO(mMemoryProperties.memoryHeaps[heapIndex]).flags
-            << " }";
+        out << "\t{ .size=0x" << memoryHeaps[heapIndex].size;
+        out << " .flags=0x" << memoryHeaps[heapIndex].flags << " }";
 
-        if (heapIndex < mMemoryProperties.memoryHeapCount - 1)
+        if (heapIndex < memoryHeaps.size() - 1)
         {
             out << "\n";
         }
@@ -548,16 +547,12 @@ void MemoryProperties::log(std::ostringstream &out) const
 
     out << "\nmMemoryProperties.memoryTypes[" << mMemoryProperties.memoryTypeCount << "] = {\n"
         << std::hex;
-    for (uint32_t memoryTypeIndex = 0; memoryTypeIndex < mMemoryProperties.memoryTypeCount;
-         memoryTypeIndex++)
+    for (uint32_t memoryTypeIndex = 0; memoryTypeIndex < memoryTypes.size(); memoryTypeIndex++)
     {
-        out << "\t{ .heapIndex=0x"
-            << ANGLE_UNSAFE_TODO(mMemoryProperties.memoryTypes[memoryTypeIndex]).heapIndex;
-        out << " .propertyFlags=0x"
-            << ANGLE_UNSAFE_TODO(mMemoryProperties.memoryTypes[memoryTypeIndex]).propertyFlags
-            << " }";
+        out << "\t{ .heapIndex=0x" << memoryTypes[memoryTypeIndex].heapIndex;
+        out << " .propertyFlags=0x" << memoryTypes[memoryTypeIndex].propertyFlags << " }";
 
-        if (memoryTypeIndex < mMemoryProperties.memoryTypeCount - 1)
+        if (memoryTypeIndex < memoryTypes.size() - 1)
         {
             out << "\n";
         }
@@ -1745,9 +1740,11 @@ GLenum CalculateGenerateMipmapFilter(ContextVk *contextVk, angle::FormatID forma
 bool HasRequiredGlobalPriority(const VkQueueFamilyGlobalPriorityProperties &globalPriorityProperty,
                                VkQueueGlobalPriority requiredGlobalPriority)
 {
-    for (uint32_t i = 0; i < globalPriorityProperty.priorityCount; i++)
+    const angle::Span<const VkQueueGlobalPriority> priorities =
+        angle::Span(globalPriorityProperty.priorities).first(globalPriorityProperty.priorityCount);
+    for (VkQueueGlobalPriority priority : priorities)
     {
-        if (ANGLE_UNSAFE_TODO(globalPriorityProperty.priorities[i]) == requiredGlobalPriority)
+        if (priority == requiredGlobalPriority)
         {
             return true;
         }

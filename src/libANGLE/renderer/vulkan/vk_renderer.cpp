@@ -1217,6 +1217,11 @@ uint32_t GetMemoryTypeBitsExcludingHostVisible(Renderer *renderer,
 {
     const vk::MemoryProperties &memoryProperties = renderer->getMemoryProperties();
     ASSERT(memoryProperties.getMemoryTypeCount() <= 32);
+
+    // Drivers must not set bits at or above memoryTypeCount, but the Vulkan mock ICD does. Such a
+    // bit does not name a memory type. Drop it, so that the lookup below never reads memoryTypes
+    // past its valid entries.
+    availableMemoryTypeBits &= angle::BitMask<uint32_t>(memoryProperties.getMemoryTypeCount());
     uint32_t memoryTypeBitsOut = availableMemoryTypeBits;
 
     // For best allocation results, the memory type indices that include the host-visible flag bit
