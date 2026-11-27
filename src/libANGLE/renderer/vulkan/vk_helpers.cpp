@@ -433,27 +433,27 @@ bool IsAnyLayout(VkImageLayout needle, const VkImageLayout *haystack, uint32_t h
     return std::find(haystack, haystackEnd, needle) != haystackEnd;
 }
 
-gl::TexLevelMask AggregateSkipLevelsAnyFaceSkipped(
-    const gl::CubeFaceArray<gl::TexLevelMask> &skipLevels)
+gl::TexLevelMask AggregateSkipLevelsAnyFaceSkipped(const ImageSkipLevels &skipLevels)
 {
-    gl::TexLevelMask skipLevelsAnyFace = skipLevels[0];
-    for (size_t face = 1; face < gl::kCubeFaceCount; ++face)
+    gl::TexLevelMask skipLevelsAnyFace = skipLevels.skip[0];
+    if (skipLevels.isCubeMap)
     {
-        skipLevelsAnyFace |= skipLevels[face];
+        for (size_t face = 1; face < gl::kCubeFaceCount; ++face)
+        {
+            skipLevelsAnyFace |= skipLevels.skip[face];
+        }
     }
     return skipLevelsAnyFace;
 }
 
-gl::TexLevelMask AggregateSkipLevelsAllFacesSkipped(
-    const gl::CubeFaceArray<gl::TexLevelMask> &skipLevels,
-    gl::TextureType textureType)
+gl::TexLevelMask AggregateSkipLevelsAllFacesSkipped(const ImageSkipLevels &skipLevels)
 {
-    gl::TexLevelMask skipLevelsAllFaces = skipLevels[0];
-    if (textureType == gl::TextureType::CubeMap)
+    gl::TexLevelMask skipLevelsAllFaces = skipLevels.skip[0];
+    if (skipLevels.isCubeMap)
     {
         for (size_t face = 1; face < gl::kCubeFaceCount; ++face)
         {
-            skipLevelsAllFaces &= skipLevels[face];
+            skipLevelsAllFaces &= skipLevels.skip[face];
         }
     }
     return skipLevelsAllFaces;
@@ -10562,17 +10562,15 @@ void ImageHelper::copyStateAndMoveStorageFrom(ImageHelper *other)
     other->mTileMemorySupportsTransferSrc = false;
 }
 
-void ImageHelper::stageSelfAsSubresourceUpdates(
-    ContextVk *contextVk,
-    uint32_t levelCount,
-    gl::TextureType textureType,
-    const gl::CubeFaceArray<gl::TexLevelMask> &skipLevels)
+void ImageHelper::stageSelfAsSubresourceUpdates(ContextVk *contextVk,
+                                                uint32_t levelCount,
+                                                gl::TextureType textureType,
+                                                const ImageSkipLevels &skipLevels)
 {
     // Nothing to do if every level must be skipped
     const gl::TexLevelMask levelsMask(angle::BitMask<uint32_t>(levelCount)
                                       << mFirstAllocatedLevel.get());
-    const gl::TexLevelMask skipLevelsAllFaces =
-        AggregateSkipLevelsAllFacesSkipped(skipLevels, textureType);
+    const gl::TexLevelMask skipLevelsAllFaces = AggregateSkipLevelsAllFacesSkipped(skipLevels);
 
     if ((~skipLevelsAllFaces & levelsMask).none())
     {
@@ -10599,7 +10597,7 @@ void ImageHelper::stageSelfAsSubresourceUpdates(
             for (uint32_t faceIndex = 0; faceIndex < gl::kCubeFaceCount; ++faceIndex)
             {
                 const gl::OwnerLayer face(faceIndex);
-                if (!skipLevels[face.get()][levelGL.get()])
+                if (!skipLevels.skip[face.get()][levelGL.get()])
                 {
                     const gl::OwnerImageIndex index =
                         gl::OwnerImageIndex::Make2DArrayRange(levelGL, face, 1);
@@ -11089,7 +11087,7 @@ angle::Result ImageHelper::flushStagedUpdates(ContextVk *contextVk,
                                               gl::OwnerLevel levelGLEnd,
                                               gl::OwnerLayer layerStart,
                                               gl::OwnerLayer layerEnd,
-                                              const gl::CubeFaceArray<gl::TexLevelMask> &skipLevels)
+                                              const ImageSkipLevels &skipLevels)
 {
     Renderer *renderer = contextVk->getRenderer();
 

@@ -2292,6 +2292,15 @@ enum class ImageUpdateOrder
     Append,
 };
 
+struct ImageSkipLevels
+{
+    // A flag for each level / face that might be incompatibly defined in the texture.  Some
+    // operations need to skip processing these subresources.
+    gl::CubeFaceArray<gl::TexLevelMask> skip = {};
+    // Whether the above array only carries data in index 0 (not cubemap) or all indices (cube map).
+    bool isCubeMap = false;
+};
+
 constexpr VkImageAspectFlagBits IMAGE_ASPECT_DEPTH_STENCIL =
     static_cast<VkImageAspectFlagBits>(VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT);
 
@@ -2759,7 +2768,7 @@ class ImageHelper final : public Resource, public angle::Subject
     void stageSelfAsSubresourceUpdates(ContextVk *contextVk,
                                        uint32_t levelCount,
                                        gl::TextureType textureType,
-                                       const gl::CubeFaceArray<gl::TexLevelMask> &skipLevels);
+                                       const ImageSkipLevels &skipLevels);
 
     // Flush staged updates for a single subresource. Can optionally take a parameter to defer
     // clears to a subsequent RenderPass load op.
@@ -2778,7 +2787,7 @@ class ImageHelper final : public Resource, public angle::Subject
                                      gl::OwnerLevel levelGLEnd,
                                      gl::OwnerLayer layerStart,
                                      gl::OwnerLayer layerEnd,
-                                     const gl::CubeFaceArray<gl::TexLevelMask> &skipLevels);
+                                     const ImageSkipLevels &skipLevels);
 
     // Creates a command buffer and flushes all staged updates.  This is used for one-time
     // initialization of resources that we don't expect to accumulate further staged updates, such
