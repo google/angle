@@ -1422,6 +1422,11 @@ void ProgramExecutableD3D::initializeUniformBlocks()
             if (uniformBlock.isActive(shaderType))
             {
                 ASSERT(mAttachedShaders[shaderType]);
+                // Uniform block may end up as unreferenced during HLSL generation.
+                if (!mAttachedShaders[shaderType]->hasUniformBlock(uniformBlock.name))
+                {
+                    continue;
+                }
                 unsigned int baseRegister =
                     mAttachedShaders[shaderType]->getUniformBlockRegister(uniformBlock.name);
                 d3dUniformBlock.mShaderRegisterIndexes[shaderType] =
@@ -1869,7 +1874,10 @@ void ProgramExecutableD3D::assignSamplerRegisters(
         translatedName = RemoveArraySubscripts(translatedName);
     }
 
-    bool hasUniform = false;
+    // Assign HLSL sampler registers for each shader stage that references this sampler. A sampler
+    // reported as active by front-end reflection may still be pruned by an HLSL-only AST pass
+    // (such as SeparateArrayConstructorStatements), in which case no stage will have a register
+    // for it and it is left unassigned.
     for (gl::ShaderType shaderType : gl::AllShaderTypes())
     {
         if (!shaders[shaderType])
@@ -1887,11 +1895,8 @@ void ProgramExecutableD3D::assignSamplerRegisters(
             AssignSamplers(d3dUniform->mShaderRegisterIndexes[shaderType], d3dUniform->typeInfo,
                            d3dUniform->getArraySizeProduct(), mShaderSamplers[shaderType],
                            &mUsedShaderSamplerRanges[shaderType]);
-            hasUniform = true;
         }
     }
-
-    ASSERT(hasUniform);
 }
 
 // static
