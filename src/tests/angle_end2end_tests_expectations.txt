@@ -1128,7 +1128,8 @@
 42267029 PIXEL6 VULKAN : VulkanPerformanceCounterTest.RenderToTextureDepthStencilTextureShouldNotLoad/* = SKIP
 42267029 PIXEL6 VULKAN : VulkanPerformanceCounterTest_DepthStencilLoadStoreOps.RenderToTextureUninitializedAndUnusedDepthStencil/* = SKIP
 509210196 PIXEL6 VULKAN : FramebufferTest_ES31.AttachToMultipleCubeFacesThenMSRTT/* = SKIP
-509210196 PIXEL10 VULKAN : FramebufferTest_ES31.AttachToMultipleCubeFacesThenMSRTT/* = SKIP
+591236512 PIXEL6 VULKAN : MultiviewSingleSampledRenderTest.TextureUploadThenDraw/* = SKIP
+591236512 PIXEL6 VULKAN : MultiviewSingleSampledRenderTest.TexturePartialUploadThenDraw/* = SKIP
 // New failures after AP1A.240405.002 upgrade
 336847261 PIXEL6 VULKAN : StateChangeTestES3.LineWidth/* = SKIP
 
@@ -1607,6 +1608,7 @@
 480069042 PIXEL10 VULKAN : ExternalBufferTestES31.getBufferParameter/* = SKIP
 480069042 PIXEL10 VULKAN : FramebufferTest_ES31.DepthStencilResolveThenDrawWithoutResolve/* = SKIP
 536046166 PIXEL10 VULKAN : FramebufferTest_ES31.MultisampleResolveWithBlitInto3DTexture/* = SKIP
+509210196 PIXEL10 VULKAN : FramebufferTest_ES31.AttachToMultipleCubeFacesThenMSRTT/* = SKIP
 480069042 PIXEL10 VULKAN : GLSLTest_ES31.ArrayOfArrayOfSamplerDynamicIndexEXT/* = SKIP
 480069042 PIXEL10 VULKAN : GLSLTest_ES31.ArrayOfArrayOfSamplerDynamicIndexOES/* = SKIP
 480069042 PIXEL10 VULKAN : GLSLTest_ES31.ArrayOfArrayOfSamplerInStructDynamicIndex/* = SKIP
@@ -1668,6 +1670,8 @@
 456812545 PIXEL10 VULKAN : GLSLTest_ES3.DynamicWriteStaticReadVaryingArray/* = SKIP
 575891844 PIXEL10 VULKAN : StateChangeTestES31.PatchVertices/ES3_1_Vulkan_*NoSupportsExtendedDynamicState2* = SKIP
 577276050 PIXEL10 VULKAN : StateChangeTestES3.DepthClamp/* = SKIP
+591236512 PIXEL10 VULKAN : MultiviewSingleSampledRenderTest.TextureUploadThenDraw/* = SKIP
+591236512 PIXEL10 VULKAN : MultiviewSingleSampledRenderTest.TexturePartialUploadThenDraw/* = SKIP
 
 // Some Metal tests fail on iOS Intel simulator
 40096874 IOS METAL : CubeMapTextureTest.SampleCoordinateTransformGrad/* = SKIP

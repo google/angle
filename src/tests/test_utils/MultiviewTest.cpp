@@ -30,32 +30,25 @@ GLuint CreateSimplePassthroughProgram(int numViews, ExtensionName multiviewExten
             break;
     }
 
-    const std::string vsSource =
-        "#version 300 es\n"
-        "#extension " +
-        ext +
-        " : require\n"
-        "layout(num_views = " +
-        ToString(numViews) +
-        ") in;\n"
-        "layout(location=0) in vec2 vPosition;\n"
-        "void main()\n"
-        "{\n"
-        "   gl_PointSize = 1.;\n"
-        "   gl_Position = vec4(vPosition.xy, 0.0, 1.0);\n"
-        "}\n";
+    const std::string vsSource = R"(#version 300 es
+#extension )" + ext + R"(: require
+layout(num_views = )" + ToString(numViews) +
+                                 R"() in;
+layout(location=0) in vec2 vPosition;
+void main()
+{
+   gl_PointSize = 1.;
+   gl_Position = vec4(vPosition.xy, 0.0, 1.0);
+})";
 
-    const std::string fsSource =
-        "#version 300 es\n"
-        "#extension " +
-        ext +
-        " : require\n"
-        "precision mediump float;\n"
-        "out vec4 col;\n"
-        "void main()\n"
-        "{\n"
-        "   col = vec4(0,1,0,1);\n"
-        "}\n";
+    const std::string fsSource = R"(#version 300 es
+#extension )" + ext + R"(: require
+precision mediump float;
+out vec4 col;
+void main()
+{
+   col = vec4(0,1,0,1);
+})";
     return CompileProgram(vsSource.c_str(), fsSource.c_str());
 }
 

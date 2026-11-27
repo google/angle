@@ -11164,7 +11164,6 @@ bool ImageHelper::hasStagedUpdatesForSubresource(gl::OwnerLevel levelGL,
                                                  uint32_t layerCount) const
 {
     // Check to see if any updates are staged for the given level and layer
-
     const SubresourceUpdates *levelUpdates = getLevelUpdates(levelGL);
     if (levelUpdates == nullptr || levelUpdates->empty())
     {
@@ -11173,17 +11172,8 @@ bool ImageHelper::hasStagedUpdatesForSubresource(gl::OwnerLevel levelGL,
 
     for (const SubresourceUpdate &update : *levelUpdates)
     {
-        gl::OwnerLayer updateBaseLayer;
-        uint32_t updateLayerCount;
-        getDestSubresource(update, levelGL, &updateBaseLayer, &updateLayerCount);
-
-        const gl::OwnerLayer updateLayerEnd = updateBaseLayer + updateLayerCount;
-        const gl::OwnerLayer layerEnd       = layer + layerCount;
-
-        if ((layer >= updateBaseLayer && layer < updateLayerEnd) ||
-            (layerEnd > updateBaseLayer && layerEnd <= updateLayerEnd))
+        if (intersectsLayerRange(update, levelGL, layer, layerCount))
         {
-            // The layers intersect with the update range
             return true;
         }
     }
