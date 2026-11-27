@@ -40,6 +40,10 @@
 //   it started, so that no driver's own shader cache has seen them, and the cold phase compiles
 //   every pipeline from scratch.
 //
+//   Pipeline binary stories are skipped on Linux Intel, where the driver can report a different
+//   global pipeline key for a later Display in the same process, so later phases don't find what
+//   the cold phase stored.
+//
 //   Stories of 10000 and 20000 pipelines are disabled, as filling them takes minutes, and so are
 //   the pipeline cache stories, which are there for comparison.  Run them with
 //   --gtest_also_run_disabled_tests.
@@ -718,6 +722,13 @@ VulkanPipelineBinaryBenchmark::VulkanPipelineBinaryBenchmark()
     // The phases are the measurement and run in initializeBenchmark().  The harness's timed trials
     // still run, as the test runner requires their wall_time, but for a single empty step each.
     mStepsToRun = 1;
+
+    if (IsLinux() && IsIntel() && GetParam().cacheType == CacheType::PipelineBinary)
+    {
+        skipTest(
+            "http://anglebug.com/591971550 Different global pipeline key for a later device in "
+            "the same process");
+    }
 
     // Without the leading '_', as the harness does with the test's own story
     mPartialStory = GetParam().partialStory().substr(1);

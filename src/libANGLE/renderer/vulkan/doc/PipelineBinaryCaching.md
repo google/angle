@@ -279,4 +279,5 @@ are read from storage. On Linux it's kept under `~/.cache`, as `/tmp` is often i
 `--gtest_also_run_disabled_tests` to run them. A later
 phase that stores entries fails, as it didn't find what the cold phase stored. A driver can cause
 that by reporting a different global pipeline key for a later device in the same process (see
-[Testing Notes](#testing-notes)).
+[Testing Notes](#testing-notes)), so pipeline binary stories are skipped on Linux Intel, where that
+has been seen.
