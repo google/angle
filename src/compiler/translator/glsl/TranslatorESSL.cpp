@@ -121,9 +121,16 @@ bool TranslatorESSL::translate(TIntermBlock *root,
 
         // anglebug.com/42265954: The ESSL spec has a bug with images as function arguments. The
         // recommended workaround is to inline functions that accept image arguments.
-        if (shaderVer >= 310 && !MonomorphizeUnsupportedFunctions(
-                                    this, root, &getSymbolTable(),
-                                    UnsupportedFunctionArgsBitSet{UnsupportedFunctionArgs::Image}))
+        //
+        // Additionally, some drivers don't handle structs with samplers passed to functions
+        // correctly.
+        UnsupportedFunctionArgsBitSet monomorphizeFlags{
+            UnsupportedFunctionArgs::StructContainingSamplers};
+        if (shaderVer >= 310)
+        {
+            monomorphizeFlags.set(UnsupportedFunctionArgs::Image);
+        }
+        if (!MonomorphizeUnsupportedFunctions(this, root, &getSymbolTable(), monomorphizeFlags))
         {
             return false;
         }

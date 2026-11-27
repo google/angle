@@ -8121,10 +8121,6 @@ void main()
 // expression has side effect, and the result is passed to a function
 TEST_P(GLSLTest_ES3, StructWithOnlySamplersRHSOfCommaWithSideEffectAsFuncArg)
 {
-    // Only correctly handled by the IR.  Skipped on all backends except GL, which does not use
-    // RewriteStructSamplers.
-    ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::UseIr) && !IsOpenGL());
-
     constexpr char kFS[] = R"(#version 300 es
 precision mediump float;
 uniform struct S {
@@ -8147,6 +8143,11 @@ void main()
 
     ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
     drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+
+    // Only correctly handled by the IR.  The test is run this far to make sure compilation itself
+    // doesn't crash with AST.
+    ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::UseIr));
+
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::yellow);
 }
 
@@ -8179,10 +8180,9 @@ void main()
 
     drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
 
-    // Only correctly handled by the IR.  Skipped on all backends except GL, which does not use
-    // RewriteStructSamplers.  The test is run this far to make sure compilation itself doesn't
-    // crash with AST.
-    ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::UseIr) && !IsOpenGL());
+    // Only correctly handled by the IR.  The test is run this far to make sure compilation itself
+    // doesn't crash with AST.
+    ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::UseIr));
 
     EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(25, 51, 76, 255), 1);
 }
