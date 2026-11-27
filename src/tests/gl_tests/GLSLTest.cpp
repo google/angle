@@ -11129,6 +11129,80 @@ void main()
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
 }
 
+// Test switch fall-through through grouped empty cases, a default in the middle, a loop with a
+// break, a variable declared in a nested block, a nested switch that falls through, and a return.
+TEST_P(GLSLTest_ES3, SwitchFallThroughComplex)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+out vec4 my_FragColor;
+uniform int u_zero;
+
+int f(int x)
+{
+    int r = 0;
+    switch (x)
+    {
+        case 0:
+        case 1:
+            r += 1;
+        default:
+            for (int k = 0; k < 4; ++k)
+            {
+                if (k == 2)
+                {
+                    break;
+                }
+                r += 10;
+            }
+            if (x != 3)
+            {
+                int t = r * 2;
+                r = t;
+            }
+        case 5:
+        case 6:
+            switch (x)
+            {
+                case 0:
+                    r += 1000;
+                case 1:
+                    r += 2000;
+                    break;
+                default:
+                    r += 4000;
+            }
+            if (x == 6)
+            {
+                return r;
+            }
+        case 7:
+            r += 10000;
+            break;
+    }
+    return r;
+}
+
+void main()
+{
+    int errors = 0;
+    errors |= f(u_zero + 0) == 13042 ? 0 : 1;
+    errors |= f(u_zero + 1) == 12042 ? 0 : 2;
+    errors |= f(u_zero + 2) == 14040 ? 0 : 4;
+    errors |= f(u_zero + 3) == 14020 ? 0 : 8;
+    errors |= f(u_zero + 5) == 14000 ? 0 : 16;
+    errors |= f(u_zero + 6) == 4000 ? 0 : 32;
+    errors |= f(u_zero + 7) == 10000 ? 0 : 64;
+
+    // Green on success, otherwise the failing inputs are encoded in the blue channel.
+    my_FragColor = errors == 0 ? vec4(0, 1, 0, 1) : vec4(1, 0, float(errors) / 255.0, 1);
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+}
+
 // Test switch/case where default is last.
 TEST_P(GLSLTest_ES3, SwitchWithDefaultAtTheEnd)
 {

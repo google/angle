@@ -1940,16 +1940,28 @@ impl ast::Target for WgslOutputGenerator {
         let val = self.get_expression(value);
         writeln!(block, "switch ({val}) {{").unwrap();
 
+        // After transform::remove_switch_fall_through, only empty cases fall through.  They
+        // are merged into the selectors of the next case.  Other cases always end in a branch, so
+        // they are never empty.
+        let mut selectors = Vec::new();
         let mut has_default = false;
-        for (i, &case_id) in case_ids.iter().enumerate() {
-            let case_body = case_blocks.get(i).cloned().unwrap_or_default();
+        for (i, (case_body, &case_id)) in case_blocks.into_iter().zip(case_ids).enumerate() {
             if let Some(cid) = case_id {
-                let const_val = &self.constants[&cid].text;
-                writeln!(block, "    case {const_val}: {{").unwrap();
+                selectors.push(self.constants[&cid].text.clone());
             } else {
                 has_default = true;
-                writeln!(block, "    default: {{").unwrap();
+                selectors.push("default".to_string());
             }
+            if case_body.is_empty() && i + 1 < case_ids.len() {
+                continue;
+            }
+
+            if selectors.len() == 1 && case_id.is_none() {
+                writeln!(block, "    default: {{").unwrap();
+            } else {
+                writeln!(block, "    case {}: {{", selectors.join(", ")).unwrap();
+            }
+            selectors.clear();
             block.push_str(&Self::indent_block(case_body, 2));
             writeln!(block, "    }}").unwrap();
         }
@@ -2024,6 +2036,7 @@ pub fn generate(ir: &mut IR, _options: &compile::Options) {
     // emulate_mutable_function_parameters has to run after rewrite_struct_samplers. Otherwise if
     // a struct-with-a-sampler is passed as a parameter, it's not legal to make a copy.
     transform::run!(wgsl::emulate_mutable_function_parameters, ir);
+    transform::run!(remove_switch_fall_through, ir);
     transform::run!(wgsl::rewrite_uniform_layouts, ir);
     transform::run!(wgsl::apply_driver_uniforms, ir, &driver_uniforms);
     // WGSL only allows scalars and vectors as entry point inputs and outputs.

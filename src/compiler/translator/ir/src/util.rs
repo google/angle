@@ -307,6 +307,7 @@ fn duplicate_instructions(
             OpCode::ConstructStruct(ids) => OpCode::ConstructStruct(mapped_ids!(context, ids)),
             OpCode::ConstructArray(ids) => OpCode::ConstructArray(mapped_ids!(context, ids)),
             &OpCode::Load(pointer) => OpCode::Load(mapped_id!(context, pointer)),
+            &OpCode::Alias(id) => OpCode::Alias(mapped_id!(context, id)),
             &OpCode::Store(pointer, value) => {
                 OpCode::Store(mapped_id!(context, pointer), mapped_id!(context, value))
             }

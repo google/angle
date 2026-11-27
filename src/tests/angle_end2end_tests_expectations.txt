@@ -2898,6 +2898,7 @@
 42267100 AST WGPU : GLSLTest_ES3.ArrayVariableShadowVsMultiDeclarationsInLoop*/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.AssignToSwizzled*/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.BitwiseShiftAndPrecedence/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.CaseFallThroughAfterIf/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.CentroidVaryingMatrixArray/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.CompareEqualityOfArrayOf*/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.CompareInequalityOfArrayOf*/* = SKIP
@@ -2920,6 +2921,7 @@
 42267100 AST WGPU : GLSLTest_ES3.NestedFloorWithLargeMultiplierInside/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NestedSwitchContinueInEnclosingLoop2/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NestedSwitchContinueInEnclosingLoop3/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.NestedSwitchWithVariableDeclarationInside/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NonScalarEqualOperator/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.PointCoordBeforeFragCoord/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.SamplerInStructRHSOfCommaWithSideEffect/* = SKIP
@@ -2931,8 +2933,11 @@
 42267100 AST WGPU : GLSLTest_ES3.StructWithOnlySamplersRHSOfCommaWithSideEffect/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.StructWithOnlySamplersRHSOfCommaWithSideEffectAsFuncArg/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.SwitchBreakOrReturnInsideBlocks/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.SwitchFallThroughCodeDuplication/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.SwitchFallThroughComplex/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.SwitchFinalCaseHasEmpty*/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.SwitchWithShadowVariableDeclaration*/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.SwitchWithVariableDeclarationInside/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.UintCastToBoolFromInterfaceBlocks/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.UnaryMinusOperatorUnsignedInt/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.UnderscoresWorkWithOutArrays/* = SKIP
@@ -2945,7 +2950,6 @@
 // Failing GLSLTest_ES3 tests on WebGPU (both IR and AST)
 42267100 WGPU : GLSLTest_ES3.AlphaBlendNoAlphaChannelInSrcAndDst/* = SKIP
 42267100 WGPU : GLSLTest_ES3.ArrayLengthInVectorConstructor/* = SKIP
-42267100 WGPU : GLSLTest_ES3.CaseFallThroughAfterIf/* = SKIP
 42267100 WGPU : GLSLTest_ES3.DynamicWriteStaticReadVaryingArray/* = SKIP
 42267100 WGPU : GLSLTest_ES3.FlatVaryingUsedInFoldedTernary/* = SKIP
 42267100 WGPU : GLSLTest_ES3.GLVertexID*/* = SKIP
@@ -2957,12 +2961,9 @@
 42267100 WGPU : GLSLTest_ES3.MaxVaryingWithFeedbackAndGLline/* = SKIP
 42267100 WGPU : GLSLTest_ES3.MixedRowAndColumnMajorMatrices_*/* = SKIP
 42267100 WGPU : GLSLTest_ES3.NamelessUniformBlockTernary/* = SKIP
-42267100 WGPU : GLSLTest_ES3.NestedSwitchWithVariableDeclarationInside/* = SKIP
 42267100 WGPU : GLSLTest_ES3.NonStructMemberAsFunctionArgument/* = SKIP
 42267100 WGPU : GLSLTest_ES3.RowMajorMatrix_*/* = SKIP
 42267100 WGPU : GLSLTest_ES3.StructInInterfaceBlock/* = SKIP
-42267100 WGPU : GLSLTest_ES3.SwitchFallThroughCodeDuplication/* = SKIP
-42267100 WGPU : GLSLTest_ES3.SwitchWithVariableDeclarationInside/* = SKIP
 42267100 WGPU : GLSLTest_ES3.TextureLODShadowSamplerInDiscontinuousLoop/* = SKIP
 42267100 WGPU : GLSLTest_ES3.UniformBlock*/* = SKIP
 42267100 WGPU : GLSLTest_ES3.UnsuccessfulLinkFollowedByAnotherLink/* = SKIP

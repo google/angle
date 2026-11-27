@@ -24,6 +24,8 @@ pub mod rewrite_struct_samplers;
 pub mod scalarize_vec_and_mat_constructor_args;
 pub mod sort_uniforms;
 
+#[cfg(any(angle_enable_hlsl, angle_enable_wgsl))]
+pub mod remove_switch_fall_through;
 #[cfg(any(angle_enable_glsl, angle_enable_hlsl))]
 pub mod rewrite_texel_fetch_offset;
 

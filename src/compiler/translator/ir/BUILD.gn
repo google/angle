@@ -71,6 +71,10 @@ if (angle_enable_glsl || angle_enable_hlsl) {
   angle_translator_ir_sources +=
       [ "src/transform/rewrite_texel_fetch_offset.rs" ]
 }
+if (angle_enable_hlsl || angle_enable_wgpu) {
+  angle_translator_ir_sources +=
+      [ "src/transform/remove_switch_fall_through.rs" ]
+}
 if (angle_enable_msl) {
   angle_translator_ir_sources += [ "src/output/msl.rs" ]
 }
