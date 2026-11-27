@@ -29795,6 +29795,39 @@ void main()
     ASSERT_GL_NO_ERROR();
 }
 
+// Test a corner case with nested loops.  Regression test for a bug where the outer loop's continue
+// expression was replicated before the inner loop's |continue;|.
+TEST_P(GLSLTest_ES3, NestedLoopsContinueBug)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+out vec4 color;
+void main() {
+    float counter = 0.0;
+    int k = 0;
+    for (int i = 0, j = 0; i < 1; k = 0)
+    {
+        // Loop a few times, end in continue
+        for (; k < 4; ++k)
+        {
+            counter += 1.0;
+            continue;
+        }
+        color = vec4(counter / 8.0, float(j), 0.0, 1.0);
+
+        // End in break, the loop only runs once and `k = 0` is never executed.
+        break;
+    }
+
+    color.z = float(k) / 16.;
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(127, 0, 63, 255), 1);
+    ASSERT_GL_NO_ERROR();
+}
+
 }  // anonymous namespace
 
 ANGLE_INSTANTIATE_TEST_ES2_AND_ES3_AND_ES31_AND_ES32(
