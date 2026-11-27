@@ -3349,6 +3349,69 @@ TEST_P(TextureCubeTestES3, UpdateLevelZeroWhileBaseLevelIsOneWithPendingClears)
     }
 }
 
+// Test that redefining a face of a cubemap (non base level) and using the base level, then
+// restoring the face does not lose any data.
+TEST_P(TextureCubeTestES3, RedefineOneFaceOfLevelOneThenRestore)
+{
+    constexpr uint32_t kSize = 32;
+
+    const std::vector<GLColor> kCubeData0(kSize * kSize, GLColor::green);
+    const std::vector<GLColor> kCubeData1(kSize * kSize / 4, GLColor::blue);
+
+    // Create a mutable cube texture with two levels
+    GLTexture cube;
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
+    for (GLenum face = 0; face < 6; face++)
+    {
+        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, GL_RGBA, kSize, kSize, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, kCubeData0.data());
+        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, 1, GL_RGBA, kSize / 2, kSize / 2, 0,
+                     GL_RGBA, GL_UNSIGNED_BYTE, kCubeData1.data());
+    }
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, 1);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    // Initialize one face of level 0 via a framebuffer access.
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_NEGATIVE_X,
+                           cube, 0);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, kCubeData0[0]);
+    ASSERT_GL_NO_ERROR();
+
+    // Incompatibly redefine one face of level 1
+    const std::vector<GLColor> kCubeData2(kSize * kSize / 4, GLColor::red);
+    glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_Z, 1, GL_RGBA, kSize / 2 - 1, kSize / 2 - 1, 0,
+                 GL_RGBA, GL_UNSIGNED_BYTE, kCubeData1.data());
+
+    // Read pixels should work because base level is still complete.  This is done so that the
+    // texture is resynced.
+    EXPECT_PIXEL_COLOR_EQ(0, 0, kCubeData0[0]);
+    ASSERT_GL_NO_ERROR();
+
+    // Restore the redefined face.
+    const std::vector<GLColor> kCubeData3(kSize * kSize / 4, GLColor::yellow);
+    glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_Z, 1, GL_RGBA, kSize / 2, kSize / 2, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, kCubeData3.data());
+
+    // Verify all the faces
+    for (uint32_t i = 0; i < 6; ++i)
+    {
+        const GLenum face = GL_TEXTURE_CUBE_MAP_POSITIVE_X + i;
+
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, face, cube, 0);
+        EXPECT_PIXEL_COLOR_EQ(0, 0, kCubeData0[0]) << "Face: " << i;
+
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, face, cube, 1);
+        EXPECT_PIXEL_COLOR_EQ(
+            0, 0, face == GL_TEXTURE_CUBE_MAP_POSITIVE_Z ? kCubeData3[0] : kCubeData1[0])
+            << "Face: " << i;
+    }
+    ASSERT_GL_NO_ERROR();
+}
+
 // Test that glTexSubImage2D works properly when glTexStorage2DEXT has initialized the image with a
 // default color.
 TEST_P(Texture2DTest, TexStorage)

@@ -2053,7 +2053,7 @@ angle::Result TextureVk::copySubImageImplWithTransfer(ContextVk *contextVk,
             gl::OwnerImageIndex::Make2DArrayRange(level, baseLayer, layerCount);
         mImage->stageSubresourceUpdateFromImage(
             stagingImage.release(), stagingIndex, vk::LevelIndex(0), vk::LayerIndex(0),
-            dstOffsetModified, extents, VK_IMAGE_TYPE_2D, imageType);
+            dstOffsetModified, extents, VK_IMAGE_TYPE_2D, imageType, vk::ImageUpdateOrder::Append);
     }
 
     return angle::Result::Continue;
@@ -2237,7 +2237,7 @@ angle::Result TextureVk::copySubImageImplWithDraw(ContextVk *contextVk,
             gl::OwnerImageIndex::Make2DArrayRange(level, baseLayer, layerCount);
         mImage->stageSubresourceUpdateFromImage(
             stagingImage.release(), stagingIndex, vk::LevelIndex(0), vk::LayerIndex(0),
-            dstOffsetModified, extents, VK_IMAGE_TYPE_2D, imageType);
+            dstOffsetModified, extents, VK_IMAGE_TYPE_2D, imageType, vk::ImageUpdateOrder::Append);
     }
 
     return angle::Result::Continue;
@@ -3313,14 +3313,14 @@ angle::Result TextureVk::respecifyImageStorage(ContextVk *contextVk)
     }
 
     // Recreate the image to reflect new base or max levels.
-    // First, flush any pending updates so we have good data in the current mImage
-    if (mImage->hasStagedUpdatesInAllocatedLevels())
-    {
-        ANGLE_TRY(flushImageStagedUpdates(contextVk));
-    }
-
     if (!mOwnsImage)
     {
+        // First, flush any pending updates so we have good data in the current mImage
+        if (mImage->hasStagedUpdatesInAllocatedLevels())
+        {
+            ANGLE_TRY(flushImageStagedUpdates(contextVk));
+        }
+
         // Cache values needed for copy and stage operations
         const vk::Format &format  = getBaseLevelFormat(contextVk->getRenderer());
 
@@ -3385,6 +3385,9 @@ angle::Result TextureVk::respecifyImageStorage(ContextVk *contextVk)
         }
         else
         {
+            // Take the current image and stage it as updates to the new image.  The updates are
+            // _prepended_ to the existing staged updates so that whatever update has not been
+            // applied yet can override it.
             stageSelfAsSubresourceUpdates(contextVk);
         }
         // Release the current image so that it will be recreated with the correct number of mip

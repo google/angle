@@ -2286,6 +2286,12 @@ enum class ImageFormatReinterpretability
     Full,
 };
 
+enum class ImageUpdateOrder
+{
+    Prepend,
+    Append,
+};
+
 constexpr VkImageAspectFlagBits IMAGE_ASPECT_DEPTH_STENCIL =
     static_cast<VkImageAspectFlagBits>(VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT);
 
@@ -2716,7 +2722,8 @@ class ImageHelper final : public Resource, public angle::Subject
                                          const gl::Offset &destOffset,
                                          const gl::Extents &glExtents,
                                          const VkImageType srcImageType,
-                                         const VkImageType dstImageType);
+                                         const VkImageType dstImageType,
+                                         ImageUpdateOrder updateOrder);
 
     // Takes an image and stages a subresource update for each level of it, including its full
     // extent and all its layers, at the specified GL level.
@@ -3232,8 +3239,12 @@ class ImageHelper final : public Resource, public angle::Subject
 
     // Called from flushStagedUpdates, removes updates that are later superseded by another.  This
     // cannot be done at the time the updates were staged, as the image is not created (and thus the
-    // extents are not known).
-    void removeSupersededUpdates(ContextVk *contextVk, const gl::TexLevelMask skipLevels);
+    // extents are not known).  It is also only done for levels that are being flushed.  The levels
+    // outside the area being flushed are not necessarily tracked in skipLevels.
+    void removeSupersededUpdates(ContextVk *contextVk,
+                                 gl::OwnerLevel levelGLStart,
+                                 gl::OwnerLevel levelGLEnd,
+                                 const gl::TexLevelMask skipLevels);
 
     void initImageMemoryBarrierStruct(Renderer *renderer,
                                       VkImageAspectFlags aspectMask,

@@ -10178,7 +10178,8 @@ void ImageHelper::stageSubresourceUpdateFromImage(RefCounted<ImageHelper> *image
                                                   const gl::Offset &destOffset,
                                                   const gl::Extents &glExtents,
                                                   const VkImageType srcImageType,
-                                                  const VkImageType dstImageType)
+                                                  const VkImageType dstImageType,
+                                                  ImageUpdateOrder updateOrder)
 {
     const gl::OwnerLevel updateLevelGL  = index.getLevelIndex();
     VkImageAspectFlags imageAspectFlags = vk::GetFormatAspectFlags(image->get().getActualFormat());
@@ -10218,8 +10219,15 @@ void ImageHelper::stageSubresourceUpdateFromImage(RefCounted<ImageHelper> *image
     gl_vk::GetOffset(destOffset, &copyToImage.dstOffset);
     gl_vk::GetExtent(glExtents, &copyToImage.extent);
 
-    appendSubresourceUpdate(
-        updateLevelGL, SubresourceUpdate(image, copyToImage, image->get().getActualFormatID()));
+    SubresourceUpdate update(image, copyToImage, image->get().getActualFormatID());
+    if (updateOrder == ImageUpdateOrder::Prepend)
+    {
+        prependSubresourceUpdate(updateLevelGL, std::move(update));
+    }
+    else
+    {
+        appendSubresourceUpdate(updateLevelGL, std::move(update));
+    }
 }
 
 gl::OwnerImageIndex ImageHelper::getImageIndexForLevel(gl::OwnerLevel level)
@@ -10257,7 +10265,8 @@ void ImageHelper::stageSubresourceUpdatesFromAllImageLevels(RefCounted<ImageHelp
 
         stageSubresourceUpdateFromImage(image, index, levelVk, LayerIndex(0), gl::kOffsetZero,
                                         image->get().getLevelExtents(levelVk),
-                                        image->get().getType(), image->get().getType());
+                                        image->get().getType(), image->get().getType(),
+                                        ImageUpdateOrder::Append);
     }
 }
 
@@ -10595,9 +10604,11 @@ void ImageHelper::stageSelfAsSubresourceUpdates(
                     const gl::OwnerImageIndex index =
                         gl::OwnerImageIndex::Make2DArrayRange(levelGL, face, 1);
 
+                    // Prepend the update behind existing unapplied updates.
                     stageSubresourceUpdateFromImage(prevImage.get(), index, levelVk, face,
                                                     gl::kOffsetZero, getLevelExtents(levelVk),
-                                                    mImageType, mImageType);
+                                                    mImageType, mImageType,
+                                                    ImageUpdateOrder::Prepend);
                 }
             }
         }
@@ -10605,9 +10616,10 @@ void ImageHelper::stageSelfAsSubresourceUpdates(
         {
             const gl::OwnerImageIndex index = getImageIndexForLevel(levelGL);
 
+            // Prepend the update behind existing unapplied updates.
             stageSubresourceUpdateFromImage(prevImage.get(), index, levelVk, gl::OwnerLayer(0),
                                             gl::kOffsetZero, getLevelExtents(levelVk), mImageType,
-                                            mImageType);
+                                            mImageType, ImageUpdateOrder::Prepend);
         }
     }
 
@@ -11087,7 +11099,7 @@ angle::Result ImageHelper::flushStagedUpdates(ContextVk *contextVk,
     }
 
     const gl::TexLevelMask skipLevelsAnyFace = AggregateSkipLevelsAnyFaceSkipped(skipLevels);
-    removeSupersededUpdates(contextVk, skipLevelsAnyFace);
+    removeSupersededUpdates(contextVk, levelGLStart, levelGLEnd, skipLevelsAnyFace);
 
     // If a clear is requested and we know it was previously cleared with the same value, we drop
     // the clear.
@@ -11523,13 +11535,15 @@ void ImageHelper::pruneSupersededUpdatesForLevelImpl(ContextVk *contextVk,
     assertSubresourceUpdateRefCountsConsistent();
 }
 
-void ImageHelper::removeSupersededUpdates(ContextVk *contextVk, const gl::TexLevelMask skipLevels)
+void ImageHelper::removeSupersededUpdates(ContextVk *contextVk,
+                                          gl::OwnerLevel levelGLStart,
+                                          gl::OwnerLevel levelGLEnd,
+                                          const gl::TexLevelMask skipLevels)
 {
     assertSubresourceUpdateRefCountsConsistent();
 
-    for (LevelIndex levelVk(0); levelVk < LevelIndex(mLevelCount); ++levelVk)
+    for (gl::OwnerLevel levelGL = levelGLStart; levelGL < levelGLEnd; ++levelGL)
     {
-        gl::OwnerLevel levelGL                       = toGLLevel(levelVk);
         SubresourceUpdates *levelUpdates             = getLevelUpdates(levelGL);
         if (levelUpdates == nullptr || levelUpdates->size() == 0 || skipLevels.test(levelGL.get()))
         {
