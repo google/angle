@@ -5241,22 +5241,28 @@ void Context::clearBufferiv(GLenum buffer, GLint drawbuffer, const GLint *values
 
 void Context::clearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil)
 {
-    if (noopClearBuffer(buffer, drawbuffer))
-    {
-        return;
-    }
+    ASSERT(buffer == GL_DEPTH_STENCIL);
 
     Framebuffer *framebufferObject = mState.getDrawFramebuffer();
     ASSERT(framebufferObject);
 
     // If a buffer is not present, the clear has no effect
-    if (framebufferObject->getDepthAttachment() == nullptr &&
-        framebufferObject->getStencilAttachment() == nullptr)
+    const bool clearDepth   = framebufferObject->getDepthAttachment() != nullptr;
+    const bool clearStencil = framebufferObject->getStencilAttachment() != nullptr;
+
+    if (!clearDepth && !clearStencil)
+    {
+        return;
+    }
+    const GLenum clearBuffer =
+        clearDepth ? (clearStencil ? GL_DEPTH_STENCIL : GL_DEPTH) : GL_STENCIL;
+
+    if (noopClearBuffer(clearBuffer, drawbuffer))
     {
         return;
     }
 
-    ANGLE_CONTEXT_TRY(prepareForClearBuffer(buffer, drawbuffer));
+    ANGLE_CONTEXT_TRY(prepareForClearBuffer(clearBuffer, drawbuffer));
     ANGLE_CONTEXT_TRY(
         framebufferObject->clearBufferfi(this, buffer, drawbuffer, clamp01(depth), stencil));
 }
