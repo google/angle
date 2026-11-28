@@ -679,7 +679,7 @@ static_assert(kPackedColorBlendAttachmentStateSize == 4, "Size check failed");
 struct PackedColorBlendState final
 {
     std::array<uint8_t, gl::IMPLEMENTATION_MAX_DRAW_BUFFERS / 2> colorWriteMaskBits;
-    PackedColorBlendAttachmentState attachments[gl::IMPLEMENTATION_MAX_DRAW_BUFFERS];
+    std::array<PackedColorBlendAttachmentState, gl::IMPLEMENTATION_MAX_DRAW_BUFFERS> attachments;
 };
 
 constexpr size_t kPackedColorBlendStateSize = sizeof(PackedColorBlendState);

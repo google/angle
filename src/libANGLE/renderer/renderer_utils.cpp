@@ -28,6 +28,7 @@
 #include "libANGLE/renderer/Format.h"
 #include "platform/Feature.h"
 
+#include <array>
 #include <cctype>
 #include <cstring>
 #include <type_traits>
@@ -305,7 +306,7 @@ void CopyMatrix(uint8_t *target, const GLfloat *value)
     // The same applies to rows when `!IsDstColumnMajor`.
     constexpr int kDstFlatSize =
         GetFlattenedIndex<colsDst, rowsDst, IsDstColumnMajor>(colsSrc - 1, rowsSrc - 1) + 1;
-    DstComponent staging[kDstFlatSize] = {0};
+    std::array<DstComponent, kDstFlatSize> staging = {};
 
     for (int r = 0; r < rowsSrc; r++)
     {
@@ -325,7 +326,7 @@ void CopyMatrix(uint8_t *target, const GLfloat *value)
         }
     }
 
-    memcpy(target, staging, kDstFlatSize * sizeof(DstComponent));
+    memcpy(target, staging.data(), sizeof(staging));
 }
 
 // Copies `count` consecutive matrices from `value` to `target`.  See `CopyMatrix`.
