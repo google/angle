@@ -2394,6 +2394,332 @@ void main()
     }
 }
 
+class ReadPixelsPendingRenderTest : public ANGLETest<>
+{
+  protected:
+    static constexpr int kSize = 64;
+    // Exceeds PowerVR's default EOT hash miss threshold (8).
+    static constexpr int kIterations = 12;
+    static_assert((kSize * sizeof(uint16_t)) % 4 == 0,
+                  "kSize must be 4-byte aligned for default GL_PACK_ALIGNMENT RGB565 reads");
+
+    ReadPixelsPendingRenderTest()
+    {
+        setWindowWidth(kSize);
+        setWindowHeight(kSize);
+        setConfigRedBits(8);
+        setConfigGreenBits(8);
+        setConfigBlueBits(8);
+        setConfigAlphaBits(8);
+    }
+
+    template <size_t N>
+    void setupRGB565Framebuffer(GLFramebuffer &fbo, std::array<GLTexture, N> &textures)
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        std::array<GLenum, N> drawBuffers;
+        for (size_t i = 0; i < N; ++i)
+        {
+            const GLenum attachment = static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i);
+            glBindTexture(GL_TEXTURE_2D, textures[i]);
+            glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGB565, kSize, kSize);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, attachment, GL_TEXTURE_2D, textures[i], 0);
+            drawBuffers[i] = attachment;
+        }
+        if constexpr (N > 1)
+        {
+            glDrawBuffers(static_cast<GLsizei>(N), drawBuffers.data());
+        }
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+        glViewport(0, 0, kSize, kSize);
+    }
+
+    // GL_RGB / GL_UNSIGNED_SHORT_5_6_5 is valid in glReadPixels only when it matches
+    // GL_IMPLEMENTATION_COLOR_READ_FORMAT/TYPE (backends that emulate RGB565 as RGBA8 report
+    // GL_RGBA / GL_UNSIGNED_BYTE instead).
+    bool supportsRGB565ReadPixels()
+    {
+        GLint implFormat = 0;
+        GLint implType   = 0;
+        glGetIntegerv(GL_IMPLEMENTATION_COLOR_READ_FORMAT, &implFormat);
+        glGetIntegerv(GL_IMPLEMENTATION_COLOR_READ_TYPE, &implType);
+        EXPECT_GL_NO_ERROR();
+        return implFormat == GL_RGB && implType == GL_UNSIGNED_SHORT_5_6_5;
+    }
+
+    void runPBOReadLoopAndVerify(GLuint program,
+                                 const char *positionAttrib,
+                                 bool useRGB565Read,
+                                 uint16_t expectedRGB565,
+                                 const GLColor &expectedRGBA)
+    {
+        std::array<GLBuffer, kIterations> pbos;
+        const GLenum readFormat    = useRGB565Read ? GL_RGB : GL_RGBA;
+        const GLenum readType      = useRGB565Read ? GL_UNSIGNED_SHORT_5_6_5 : GL_UNSIGNED_BYTE;
+        const GLsizeiptr pixelSize = useRGB565Read ? sizeof(uint16_t) : sizeof(GLColor);
+        const GLsizeiptr bufSize   = kSize * kSize * pixelSize;
+
+        for (int i = 0; i < kIterations; ++i)
+        {
+            drawQuad(program, positionAttrib, 0.5f);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, pbos[i]);
+            glBufferData(GL_PIXEL_PACK_BUFFER, bufSize, nullptr, GL_STREAM_READ);
+            glReadPixels(0, 0, kSize, kSize, readFormat, readType, nullptr);
+            glFlush();
+        }
+        glFinish();
+
+        const void *mappedPtr = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, bufSize, GL_MAP_READ_BIT);
+        ASSERT_NE(nullptr, mappedPtr);
+        if (useRGB565Read)
+        {
+            const auto &mapped =
+                *static_cast<const std::array<uint16_t, kSize * kSize> *>(mappedPtr);
+            EXPECT_EQ(expectedRGB565, mapped.front());
+            EXPECT_EQ(expectedRGB565, mapped.back());
+        }
+        else
+        {
+            const auto &mapped =
+                *static_cast<const std::array<GLColor, kSize * kSize> *>(mappedPtr);
+            EXPECT_EQ(expectedRGBA, mapped.front());
+            EXPECT_EQ(expectedRGBA, mapped.back());
+        }
+        EXPECT_GL_TRUE(glUnmapBuffer(GL_PIXEL_PACK_BUFFER));
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    }
+
+    static constexpr char kMRTColorFS[] = R"(#version 300 es
+precision mediump float;
+uniform vec4 uColor;
+layout(location = 0) out vec4 color0;
+layout(location = 1) out vec4 color1;
+void main()
+{
+    color0 = uColor;
+    color1 = uColor;
+})";
+};
+
+// Regression test for PowerVR EOT program hash table use-after-free when glReadPixels into fresh
+// PBOs is merged into pending renders on an RGB565 MRT framebuffer followed by toggling GL_DITHER.
+TEST_P(ReadPixelsPendingRenderTest, MultiAttachmentRGB565PBOReadThenToggleDither)
+{
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kMRTColorFS);
+    glUseProgram(program);
+    const GLint colorLoc = glGetUniformLocation(program, "uColor");
+    ASSERT_NE(-1, colorLoc);
+
+    GLFramebuffer fbo;
+    std::array<GLTexture, 2> textures;
+    ASSERT_NO_FATAL_FAILURE(setupRGB565Framebuffer(fbo, textures));
+
+    // Draw and read back into distinct PBOs while the render is pending. On PowerVR, without
+    // flushing before glReadPixels, the driver merges the read-back into the pending render's EOT
+    // program and misses the EOT hash table on each new PBO address.
+    glUniform4f(colorLoc, 1.0f, 0.0f, 0.0f, 1.0f);
+    // Pure red in RGB565 is 0xF800.
+    ASSERT_NO_FATAL_FAILURE(runPBOReadLoopAndVerify(program, essl3_shaders::PositionAttrib(),
+                                                    supportsRGB565ReadPixels(), 0xF800u,
+                                                    GLColor::red));
+
+    // Toggle GL_DITHER and draw again to the same framebuffer after prior renders have completed.
+    glDisable(GL_DITHER);
+    glUniform4f(colorLoc, 0.0f, 0.0f, 1.0f, 1.0f);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    glFinish();
+
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::blue);
+    EXPECT_PIXEL_COLOR_EQ(kSize - 1, kSize - 1, GLColor::blue);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Same pattern on a single-attachment RGB565 user framebuffer (which does not use the MRT scratch
+// framebuffer readback path).
+TEST_P(ReadPixelsPendingRenderTest, SingleAttachmentRGB565PBOReadThenToggleDither)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision mediump float;
+uniform vec4 uColor;
+layout(location = 0) out vec4 color0;
+void main()
+{
+    color0 = uColor;
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    glUseProgram(program);
+    const GLint colorLoc = glGetUniformLocation(program, "uColor");
+    ASSERT_NE(-1, colorLoc);
+
+    GLFramebuffer fbo;
+    std::array<GLTexture, 1> textures;
+    ASSERT_NO_FATAL_FAILURE(setupRGB565Framebuffer(fbo, textures));
+
+    glUniform4f(colorLoc, 0.0f, 1.0f, 0.0f, 1.0f);
+    // Pure green in RGB565 is 0x07E0.
+    ASSERT_NO_FATAL_FAILURE(runPBOReadLoopAndVerify(program, essl3_shaders::PositionAttrib(),
+                                                    supportsRGB565ReadPixels(), 0x07E0u,
+                                                    GLColor::green));
+
+    glDisable(GL_DITHER);
+    glUniform4f(colorLoc, 1.0f, 0.0f, 0.0f, 1.0f);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    glFinish();
+
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
+    EXPECT_PIXEL_COLOR_EQ(kSize - 1, kSize - 1, GLColor::red);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Client-memory glReadPixels with varying read rectangles on an RGB565 MRT framebuffer followed by
+// toggling GL_DITHER.
+TEST_P(ReadPixelsPendingRenderTest, MultiAttachmentRGB565ClientMemReadThenToggleDither)
+{
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kMRTColorFS);
+    glUseProgram(program);
+    const GLint colorLoc = glGetUniformLocation(program, "uColor");
+    ASSERT_NE(-1, colorLoc);
+
+    GLFramebuffer fbo;
+    std::array<GLTexture, 2> textures;
+    ASSERT_NO_FATAL_FAILURE(setupRGB565Framebuffer(fbo, textures));
+
+    const bool useRGB565Read = supportsRGB565ReadPixels();
+    glUniform4f(colorLoc, 1.0f, 0.0f, 0.0f, 1.0f);
+
+    if (useRGB565Read)
+    {
+        std::vector<uint16_t> pixels(kSize * kSize, 0);
+        for (int i = 0; i < kIterations; ++i)
+        {
+            pixels[0] = 0;
+            drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+            glReadPixels(i, 0, kSize - i, kSize, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, pixels.data());
+            EXPECT_EQ(0xF800u, pixels[0]);
+        }
+    }
+    else
+    {
+        std::vector<GLColor> pixels(kSize * kSize, GLColor::transparentBlack);
+        for (int i = 0; i < kIterations; ++i)
+        {
+            pixels[0] = GLColor::transparentBlack;
+            drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+            glReadPixels(i, 0, kSize - i, kSize, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+            EXPECT_EQ(GLColor::red, pixels[0]);
+        }
+    }
+    glFinish();
+
+    glDisable(GL_DITHER);
+    glUniform4f(colorLoc, 0.0f, 0.0f, 1.0f, 1.0f);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    glFinish();
+
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::blue);
+    EXPECT_PIXEL_COLOR_EQ(kSize - 1, kSize - 1, GLColor::blue);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Exercise BlitGL::copySubTextureCPUReadback() via glCopyTextureCHROMIUM into a non-renderable
+// GL_LUMINANCE destination while rendering to an RGB565 user framebuffer is pending.
+TEST_P(ReadPixelsPendingRenderTest, CopyTextureCPUReadbackPendingRenderThenToggleDither)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_CHROMIUM_copy_texture"));
+
+    constexpr char kFS[] = R"(#version 300 es
+precision mediump float;
+uniform vec4 uColor;
+layout(location = 0) out vec4 color0;
+void main()
+{
+    color0 = uColor;
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    glUseProgram(program);
+    const GLint colorLoc = glGetUniformLocation(program, "uColor");
+    ASSERT_NE(-1, colorLoc);
+
+    GLFramebuffer fbo;
+    std::array<GLTexture, 1> textures;
+    ASSERT_NO_FATAL_FAILURE(setupRGB565Framebuffer(fbo, textures));
+
+    GLTexture dstTex;
+    glBindTexture(GL_TEXTURE_2D, dstTex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    glUniform4f(colorLoc, 1.0f, 0.0f, 0.0f, 1.0f);
+    for (int i = 0; i < kIterations; ++i)
+    {
+        drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+        glCopyTextureCHROMIUM(textures[0], 0, GL_TEXTURE_2D, dstTex, 0, GL_LUMINANCE,
+                              GL_UNSIGNED_BYTE, GL_TRUE, GL_FALSE, GL_FALSE);
+    }
+    ASSERT_GL_NO_ERROR();
+
+    // Sample the GL_LUMINANCE destination texture on the default framebuffer to verify the copy
+    // (R = 1.0 copied into luminance reads back as white).
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, kSize, kSize);
+    ANGLE_GL_PROGRAM(texProgram, essl1_shaders::vs::Texture2D(), essl1_shaders::fs::Texture2D());
+    glUseProgram(texProgram);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, dstTex);
+    drawQuad(texProgram, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::white);
+    EXPECT_PIXEL_COLOR_EQ(kSize - 1, kSize - 1, GLColor::white);
+
+    // Toggle GL_DITHER and draw again to the RGB565 user framebuffer.
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, kSize, kSize);
+    glUseProgram(program);
+    glDisable(GL_DITHER);
+    glUniform4f(colorLoc, 0.0f, 0.0f, 1.0f, 1.0f);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    glFinish();
+
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::blue);
+    EXPECT_PIXEL_COLOR_EQ(kSize - 1, kSize - 1, GLColor::blue);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Sanity check verifying that PBO readback + GL_DITHER toggle on an RGBA8 default framebuffer
+// continues to work cleanly when FlushBeforeUserFramebufferReadPixels is enabled.
+TEST_P(ReadPixelsPendingRenderTest, DefaultFramebufferPBOReadThenToggleDither)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision mediump float;
+uniform vec4 uColor;
+out vec4 color0;
+void main()
+{
+    color0 = uColor;
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    glUseProgram(program);
+    const GLint colorLoc = glGetUniformLocation(program, "uColor");
+    ASSERT_NE(-1, colorLoc);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, kSize, kSize);
+
+    glUniform4f(colorLoc, 1.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_NO_FATAL_FAILURE(
+        runPBOReadLoopAndVerify(program, essl3_shaders::PositionAttrib(), false, 0u, GLColor::red));
+
+    glDisable(GL_DITHER);
+    glUniform4f(colorLoc, 0.0f, 0.0f, 1.0f, 1.0f);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    glFinish();
+
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::blue);
+    ASSERT_GL_NO_ERROR();
+}
+
 }  // anonymous namespace
 
 // Use this to select which configurations (e.g. which renderer, which GLES major version) these
@@ -2436,3 +2762,13 @@ ANGLE_INSTANTIATE_TEST_ES3_AND(
     ReadPixelsMultipleColorAttachmentsTest,
     ES3_OPENGL().enable(Feature::ReadPixelsViaSingleAttachmentFramebuffer),
     ES3_OPENGLES().enable(Feature::ReadPixelsViaSingleAttachmentFramebuffer));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(ReadPixelsPendingRenderTest);
+ANGLE_INSTANTIATE_TEST_ES3_AND(
+    ReadPixelsPendingRenderTest,
+    ES3_OPENGL().enable(Feature::FlushBeforeUserFramebufferReadPixels),
+    ES3_OPENGLES().enable(Feature::FlushBeforeUserFramebufferReadPixels),
+    ES3_OPENGLES().disable(Feature::ReadPixelsViaSingleAttachmentFramebuffer),
+    ES3_OPENGLES()
+        .disable(Feature::ReadPixelsViaSingleAttachmentFramebuffer)
+        .disable(Feature::FlushBeforeDrawFramebufferChange));

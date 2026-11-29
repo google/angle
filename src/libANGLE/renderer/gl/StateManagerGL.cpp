@@ -2162,11 +2162,16 @@ void StateManagerGL::bindFramebufferNative(GLenum type, GLuint framebuffer)
     mFunctions->bindFramebuffer(type, framebuffer);
 }
 
+bool StateManagerGL::willFlushBeforeBindFramebuffer(GLenum type, GLuint framebuffer) const
+{
+    return type != GL_READ_FRAMEBUFFER && mState.framebuffers[angle::FramebufferBindingDraw] != 0 &&
+           mState.framebuffers[angle::FramebufferBindingDraw] != framebuffer &&
+           mFeatures.flushBeforeDrawFramebufferChange.enabled;
+}
+
 void StateManagerGL::bindFramebuffer(GLenum type, GLuint framebuffer)
 {
-    if (type != GL_READ_FRAMEBUFFER && mState.framebuffers[angle::FramebufferBindingDraw] != 0 &&
-        mState.framebuffers[angle::FramebufferBindingDraw] != framebuffer &&
-        mFeatures.flushBeforeDrawFramebufferChange.enabled)
+    if (willFlushBeforeBindFramebuffer(type, framebuffer))
     {
         // Flush pending rendering on the outgoing draw framebuffer while still bound.
         forcefullyFlush();

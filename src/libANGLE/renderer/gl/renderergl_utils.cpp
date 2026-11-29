@@ -2908,6 +2908,11 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     ANGLE_FEATURE_CONDITION(features, limitMaxVaryingVectorsTo15, isPowerVR);
     ANGLE_FEATURE_CONDITION(features, limitVertexOutputsAtLinkTime, isPowerVR);
 
+    // Force a flush before calling glReadPixels on a non-default framebuffer so IMG drivers do not
+    // merge the read-back into a pending render's end-of-tile program hash table.
+    // https://crbug.com/590097247
+    ANGLE_FEATURE_CONDITION(features, flushBeforeUserFramebufferReadPixels, isPowerVR);
+
     // Default to state validation disabled. It is extremely costly and should only be enabled
     // explicitly when debugging.
     ANGLE_FEATURE_CONDITION(features, validateState, false);

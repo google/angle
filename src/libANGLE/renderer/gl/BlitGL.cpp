@@ -1013,6 +1013,10 @@ angle::Result BlitGL::copySubTextureCPUReadback(const gl::Context *context,
     pack.alignment = 1;
     ANGLE_TRY(mStateManager->setPixelPackState(context, pack));
     ANGLE_TRY(mStateManager->setPixelPackBuffer(context, nullptr));
+    if (mFeatures.flushBeforeUserFramebufferReadPixels.enabled)
+    {
+        mStateManager->forcefullyFlush();
+    }
     ANGLE_GL_TRY_ALWAYS_CHECK(
         context, mFunctions->readPixels(readPixelsArea.x, readPixelsArea.y, readPixelsArea.width,
                                         readPixelsArea.height, readPixelsFormat, GL_UNSIGNED_BYTE,

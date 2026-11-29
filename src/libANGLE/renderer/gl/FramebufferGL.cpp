@@ -1097,24 +1097,40 @@ angle::Result FramebufferGL::readPixels(const gl::Context *context,
                     GL_INVALID_OPERATION);
     }
 
-    GLuint scratchFramebuffer = 0;
-    angle::Result result      = angle::Result::Continue;
-    if (features.readPixelsViaSingleAttachmentFramebuffer.enabled &&
+    const bool useScratchFramebuffer =
+        features.readPixelsViaSingleAttachmentFramebuffer.enabled &&
         readAttachment == mState.getReadAttachment() &&
-        (mState.getColorAttachmentsMask().count() > 1 || mState.getReadIndex() != 0))
+        (mState.getColorAttachmentsMask().count() > 1 || mState.getReadIndex() != 0);
+
+    GLuint scratchFramebuffer = 0;
+    if (useScratchFramebuffer)
+    {
+        functions->genFramebuffers(1, &scratchFramebuffer);
+    }
+
+    const GLenum targetBinding =
+        useScratchFramebuffer
+            ? GL_FRAMEBUFFER
+            : (stateManager->getHasSeparateFramebufferBindings() ? GL_READ_FRAMEBUFFER
+                                                                 : GL_FRAMEBUFFER);
+    const GLuint targetFramebuffer = useScratchFramebuffer ? scratchFramebuffer : mFramebufferID;
+
+    // Flush pending rendering on non-zero native framebuffers unless the upcoming bind will
+    // already flush via flushBeforeDrawFramebufferChange. Native framebuffer 0 is excluded
+    // because PowerVR does not destroy its EOT hash tables for the default framebuffer.
+    if (features.flushBeforeUserFramebufferReadPixels.enabled && mFramebufferID != 0 &&
+        !stateManager->willFlushBeforeBindFramebuffer(targetBinding, targetFramebuffer))
+    {
+        stateManager->forcefullyFlush();
+    }
+
+    stateManager->bindFramebuffer(targetBinding, targetFramebuffer);
+    angle::Result result = angle::Result::Continue;
+    if (useScratchFramebuffer)
     {
         // Read through a temporary framebuffer that has only the read attachment bound.
-        functions->genFramebuffers(1, &scratchFramebuffer);
-        stateManager->bindFramebuffer(GL_FRAMEBUFFER, scratchFramebuffer);
         result = BindFramebufferAttachment(context, functions, GL_COLOR_ATTACHMENT0, readAttachment,
                                            features);
-    }
-    else
-    {
-        GLenum framebufferTarget = stateManager->getHasSeparateFramebufferBindings()
-                                       ? GL_READ_FRAMEBUFFER
-                                       : GL_FRAMEBUFFER;
-        stateManager->bindFramebuffer(framebufferTarget, mFramebufferID);
     }
 
     if (result == angle::Result::Continue)

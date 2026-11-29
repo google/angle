@@ -205,6 +205,7 @@ enum class Feature
     FlushBeforeDeleteTextureIfCopiedTo,
     FlushBeforeDrawFramebufferChange,
     FlushBeforeGenerateMipmap,
+    FlushBeforeUserFramebufferReadPixels,
     FlushOnFramebufferChange,
     FlushQueriesBeforeDeletingOrUnbindingFbo,
     ForceAtomicValueResolution,

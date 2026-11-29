@@ -277,6 +277,9 @@ class StateManagerGL final : angle::NonCopyable
                           GLenum access,
                           GLenum format);
     void bindFramebuffer(GLenum type, GLuint framebuffer);
+    // Reports whether bindFramebuffer() will issue a pre-bind forcefullyFlush() via
+    // flushBeforeDrawFramebufferChange.
+    bool willFlushBeforeBindFramebuffer(GLenum type, GLuint framebuffer) const;
     void forcefullyFlush();
     void bindRenderbuffer(GLenum type, GLuint renderbuffer);
     void bindTransformFeedback(GLenum type, GLuint transformFeedback);

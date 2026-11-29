@@ -1207,6 +1207,16 @@
                 "GL_MAX_VARYING_COMPONENTS."
             ],
             "issue": "https://crbug.com/585791244"
+        },
+        {
+            "name": "flush_before_user_framebuffer_read_pixels",
+            "category": "Workarounds",
+            "description": [
+                "Force a flush before calling glReadPixels on a non-default framebuffer so ",
+                "PowerVR drivers do not merge the read-back into a pending render's end-of-tile ",
+                "program hash table."
+            ],
+            "issue": "https://crbug.com/590097247"
         }
     ]
 }

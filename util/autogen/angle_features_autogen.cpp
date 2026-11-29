@@ -205,6 +205,7 @@ constexpr PackedEnumMap<Feature, const char *> kFeatureNames = {{
     {Feature::FlushBeforeDeleteTextureIfCopiedTo, "flushBeforeDeleteTextureIfCopiedTo"},
     {Feature::FlushBeforeDrawFramebufferChange, "flushBeforeDrawFramebufferChange"},
     {Feature::FlushBeforeGenerateMipmap, "flushBeforeGenerateMipmap"},
+    {Feature::FlushBeforeUserFramebufferReadPixels, "flushBeforeUserFramebufferReadPixels"},
     {Feature::FlushOnFramebufferChange, "flushOnFramebufferChange"},
     {Feature::FlushQueriesBeforeDeletingOrUnbindingFbo, "flushQueriesBeforeDeletingOrUnbindingFbo"},
     {Feature::ForceAtomicValueResolution, "forceAtomicValueResolution"},
