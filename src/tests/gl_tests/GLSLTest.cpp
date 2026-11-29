@@ -32365,6 +32365,137 @@ void main()
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
     ASSERT_GL_NO_ERROR();
 }
+
+class GLSLTest_LimitVertexAttributes : public GLSLTest
+{};
+
+class GLSLTest_ES3_LimitVertexAttributes : public GLSLTest_ES3
+{};
+
+// Verify that when LimitVertexAttributesAtCompileTime is enabled, an ESSL 1.00 shader declaring 32
+// attributes (16 active + 16 inactive) compiles, links, and renders properly. crbug.com/589469016
+TEST_P(GLSLTest_LimitVertexAttributes, InactiveESSL100AttributesRender)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitVertexAttributesAtCompileTime));
+
+    GLint maxAttribs = 0;
+    glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &maxAttribs);
+    ANGLE_SKIP_TEST_IF(maxAttribs < 16);
+
+    std::ostringstream vsSource;
+    vsSource << "#version 100\n"
+                "attribute highp vec4 position;\n";
+    for (int i = 1; i < 16; ++i)
+    {
+        vsSource << "attribute highp float a" << i << ";\n";
+    }
+    for (int i = 0; i < 16; ++i)
+    {
+        vsSource << "attribute highp float b" << i << ";\n";
+    }
+    vsSource << "varying mediump vec4 v_color;\n"
+                "void main() {\n"
+                "    gl_Position = position;\n"
+                "    highp float sum = 0.0;\n";
+    for (int i = 1; i < 16; ++i)
+    {
+        vsSource << "    sum += a" << i << ";\n";
+    }
+    vsSource << "    if (0 != 0) {\n";
+    for (int i = 0; i < 16; ++i)
+    {
+        vsSource << "        sum += b" << i << ";\n";
+    }
+    vsSource << "    }\n"
+                "    v_color = (abs(sum - 15.0) < 0.01)\n"
+                "                  ? vec4(0.0, 1.0, 0.0, 1.0)\n"
+                "                  : vec4(1.0, 0.0, 0.0, 1.0);\n"
+                "}\n";
+
+    constexpr char kFS[] = R"(#version 100
+varying mediump vec4 v_color;
+void main() {
+    gl_FragColor = v_color;
+})";
+
+    ANGLE_GL_PROGRAM(program, vsSource.str().c_str(), kFS);
+    glUseProgram(program);
+
+    for (int i = 1; i < 16; ++i)
+    {
+        std::string activeName = "a" + std::to_string(i);
+        GLint loc              = glGetAttribLocation(program, activeName.c_str());
+        ASSERT_NE(-1, loc);
+        glDisableVertexAttribArray(loc);
+        glVertexAttrib1f(loc, 1.0f);
+    }
+
+    glClear(GL_COLOR_BUFFER_BIT);
+    drawQuad(program, "position", 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Verify ESSL 3.00 rendering with vector, matrix, and built-in vertex inputs, and link-time
+// failure preservation for MAX_VERTEX_ATTRIBS + 1 inputs when LimitVertexAttributesAtCompileTime
+// is enabled.
+TEST_P(GLSLTest_ES3_LimitVertexAttributes, RenderValidInputsAndPreserveLinkTimeCheck)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitVertexAttributesAtCompileTime));
+
+    constexpr char kVS[] = R"(#version 300 es
+layout(location = 0) in highp vec4 a_position;
+layout(location = 1) in highp vec4 a_color;
+layout(location = 2) in highp mat2 a_scale;
+out highp vec4 v_color;
+void main() {
+    highp float validId = (gl_VertexID >= 0) ? 1.0 : 0.0;
+    v_color = vec4(a_scale * a_color.xy * validId, a_color.zw);
+    gl_Position = a_position;
+})";
+
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+in highp vec4 v_color;
+out highp vec4 outColor;
+void main() {
+    outColor = v_color;
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+    glUseProgram(program);
+    glVertexAttrib4f(1, 0.0f, 0.5f, 0.0f, 1.0f);
+    // Column 0 = (1.0, 0.0), Column 1 = (0.0, 2.0) -> scales y from 0.5 to 1.0 (green).
+    glVertexAttrib2f(2, 1.0f, 0.0f);
+    glVertexAttrib2f(3, 0.0f, 2.0f);
+    drawQuad(program, "a_position", 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+    ASSERT_GL_NO_ERROR();
+
+    // Verify MAX_VERTEX_ATTRIBS + 1 still fails at link time.
+    GLint maxAttribs = 0;
+    glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &maxAttribs);
+    ASSERT_LE(maxAttribs + 1, 32);
+
+    std::ostringstream vsLinkFail;
+    vsLinkFail << "#version 300 es\n";
+    for (int i = 0; i < maxAttribs + 1; ++i)
+    {
+        vsLinkFail << "in highp float a" << i << ";\n";
+    }
+    vsLinkFail << "out highp vec4 v_color;\nvoid main() {\n    highp float sum = 0.0;\n";
+    for (int i = 0; i < maxAttribs + 1; ++i)
+    {
+        vsLinkFail << "    sum += a" << i << ";\n";
+    }
+    vsLinkFail << "    v_color = vec4(sum);\n    gl_Position = vec4(sum, 0.0, 0.0, 1.0);\n}\n";
+
+    GLuint linkFailProgram = CompileProgram(vsLinkFail.str().c_str(), kFS);
+    EXPECT_EQ(0u, linkFailProgram);
+    ASSERT_GL_NO_ERROR();
+}
 }  // anonymous namespace
 
 ANGLE_INSTANTIATE_TEST_ES2_AND_ES3_AND_ES31_AND_ES32(
@@ -32566,3 +32697,13 @@ ANGLE_INSTANTIATE_TEST(GLSLTest_ES3_PackUnpackEmulation,
 
 ANGLE_INSTANTIATE_TEST_ES2_AND(GLSLTestPassthrough,
                                ES2_OPENGLES().enable(Feature::ForcePassthroughShaders));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTest_LimitVertexAttributes);
+ANGLE_INSTANTIATE_TEST(GLSLTest_LimitVertexAttributes,
+                       ES2_OPENGL().enable(Feature::LimitVertexAttributesAtCompileTime),
+                       ES2_OPENGLES().enable(Feature::LimitVertexAttributesAtCompileTime));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTest_ES3_LimitVertexAttributes);
+ANGLE_INSTANTIATE_TEST(GLSLTest_ES3_LimitVertexAttributes,
+                       ES3_OPENGL().enable(Feature::LimitVertexAttributesAtCompileTime),
+                       ES3_OPENGLES().enable(Feature::LimitVertexAttributesAtCompileTime));

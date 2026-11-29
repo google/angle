@@ -2875,6 +2875,10 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     // member info maps, wrapping at 65536 entries. crbug.com/583945831
     ANGLE_FEATURE_CONDITION(features, limitShaderVariableFieldsAtCompileTime, isPowerVR);
 
+    // Some drivers have compilation issues when vertex shaders declare too many inputs.
+    // crbug.com/589469016
+    ANGLE_FEATURE_CONDITION(features, limitVertexAttributesAtCompileTime, isPowerVR);
+
     // crbug.com/529509587 -- IMG GLSL frontend OOB-writes during semantic analysis of a struct
     // constructor whose array-typed member receives a constant array-constructor argument with a
     // precision mismatch.  The workaround avoids all complex expressions, not just constant arrays

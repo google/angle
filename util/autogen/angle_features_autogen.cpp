@@ -277,6 +277,7 @@ constexpr PackedEnumMap<Feature, const char *> kFeatureNames = {{
     {Feature::LimitSampleCountTo2, "limitSampleCountTo2"},
     {Feature::LimitShaderVariableFieldsAtCompileTime, "limitShaderVariableFieldsAtCompileTime"},
     {Feature::LimitVaryingsAtCompileTime, "limitVaryingsAtCompileTime"},
+    {Feature::LimitVertexAttributesAtCompileTime, "limitVertexAttributesAtCompileTime"},
     {Feature::LimitVertexOutputsAtLinkTime, "limitVertexOutputsAtLinkTime"},
     {Feature::LimitWebglMaxTextureSizeTo4096, "limitWebglMaxTextureSizeTo4096"},
     {Feature::LimitWebglMaxTextureSizeTo8192, "limitWebglMaxTextureSizeTo8192"},

@@ -12825,6 +12825,270 @@ void main() {
                   "Too many declared shader input varying components for this device");
 }
 
+class GLSLValidationTest_LimitVertexAttributes : public GLSLValidationTest
+{};
+
+// Verify that ESSL 1.00 vertex shaders with up to 32 declared attribute locations compile, and
+// exceeding 32 locations (via scalar or matrix attributes) is rejected at compile time when
+// LimitVertexAttributesAtCompileTime is enabled.
+TEST_P(GLSLValidationTest_LimitVertexAttributes, TooManyDeclaredESSL100Attributes)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitVertexAttributesAtCompileTime));
+
+    constexpr int kMaxLocations = 32;
+
+    std::ostringstream vsValid;
+    vsValid << "#version 100\nattribute highp vec4 ";
+    for (int i = 0; i < kMaxLocations; ++i)
+    {
+        vsValid << (i > 0 ? ", " : "") << "a" << i;
+    }
+    vsValid << ";\nvoid main() { gl_Position = a0; }\n";
+    validateSuccess(GL_VERTEX_SHADER, vsValid.str().c_str());
+
+    std::ostringstream vsInvalidScalar;
+    for (int i = 0; i < kMaxLocations + 1; ++i)
+    {
+        vsInvalidScalar << "attribute highp float a" << i << ";\n";
+    }
+    vsInvalidScalar << "void main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); }\n";
+    validateError(GL_VERTEX_SHADER, vsInvalidScalar.str().c_str(),
+                  "Too many declared vertex shader inputs for this device");
+
+    std::ostringstream vsInvalidMat4;
+    for (int i = 0; i < 9; ++i)
+    {
+        vsInvalidMat4 << "attribute highp mat4 m" << i << ";\n";
+    }
+    vsInvalidMat4 << "void main() { gl_Position = m0[0]; }\n";
+    validateError(GL_VERTEX_SHADER, vsInvalidMat4.str().c_str(),
+                  "Too many declared vertex shader inputs for this device");
+}
+
+class GLSLValidationTest_ES3_LimitVertexAttributes : public GLSLValidationTest_ES3
+{};
+
+// Regression test for crbug.com/589469016.
+// Verify that ESSL 3.00 vertex shaders declaring up to 32 vertex input locations succeed at compile
+// time, while exceeding 32 locations (via single declarations, active inputs, multi-declarator
+// lists, or aliased explicit locations) is rejected at compile time, fragment shader inputs remain
+// unaffected, and invalid nested struct inputs reject in O(1) without recursive field expansion.
+TEST_P(GLSLValidationTest_ES3_LimitVertexAttributes, TooManyDeclaredVertexInputs)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitVertexAttributesAtCompileTime));
+
+    constexpr int kMaxLocations = 32;
+
+    std::ostringstream vsValid;
+    vsValid << "#version 300 es\n";
+    for (int i = 0; i < kMaxLocations; ++i)
+    {
+        vsValid << "in highp float a" << i << ";\n";
+    }
+    vsValid << "void main() { gl_Position = vec4(a0, 0.0, 0.0, 1.0); }\n";
+    validateSuccess(GL_VERTEX_SHADER, vsValid.str().c_str());
+
+    // 32 active vec4 vertex inputs (the compile-time cap) should compile cleanly.
+    std::ostringstream vsValidActiveVec4;
+    vsValidActiveVec4 << "#version 300 es\n";
+    for (int i = 0; i < kMaxLocations; ++i)
+    {
+        vsValidActiveVec4 << "in highp vec4 a" << i << ";\n";
+    }
+    vsValidActiveVec4 << "void main() {\n    highp vec4 sum = vec4(0.0);\n";
+    for (int i = 0; i < kMaxLocations; ++i)
+    {
+        vsValidActiveVec4 << "    sum += a" << i << ";\n";
+    }
+    vsValidActiveVec4 << "    gl_Position = sum;\n}\n";
+    validateSuccess(GL_VERTEX_SHADER, vsValidActiveVec4.str().c_str());
+
+    std::ostringstream vsBoundaryInvalid;
+    vsBoundaryInvalid << "#version 300 es\n";
+    for (int i = 0; i < kMaxLocations + 1; ++i)
+    {
+        vsBoundaryInvalid << "in highp float a" << i << ";\n";
+    }
+    vsBoundaryInvalid << "void main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); }\n";
+    validateError(GL_VERTEX_SHADER, vsBoundaryInvalid.str().c_str(),
+                  "Too many declared vertex shader inputs for this device");
+
+    std::ostringstream vsLargeActiveInvalid;
+    vsLargeActiveInvalid << "#version 300 es\n";
+    for (int i = 0; i < 256; ++i)
+    {
+        vsLargeActiveInvalid << "in highp float a" << i << ";\n";
+    }
+    vsLargeActiveInvalid << "void main() {\n    highp float sum = 0.0;\n";
+    for (int i = 0; i < 256; ++i)
+    {
+        vsLargeActiveInvalid << "    sum += a" << i << ";\n";
+    }
+    vsLargeActiveInvalid << "    gl_Position = vec4(sum, 0.0, 0.0, 1.0);\n}\n";
+    validateError(GL_VERTEX_SHADER, vsLargeActiveInvalid.str().c_str(),
+                  "Too many declared vertex shader inputs for this device");
+
+    std::ostringstream vsMultiDeclaratorInvalid;
+    vsMultiDeclaratorInvalid << "#version 300 es\nin highp float ";
+    for (int i = 0; i < kMaxLocations + 1; ++i)
+    {
+        vsMultiDeclaratorInvalid << (i > 0 ? ", " : "") << "a" << i;
+    }
+    vsMultiDeclaratorInvalid << ";\nvoid main() { gl_Position = vec4(a0, 0.0, 0.0, 1.0); }\n";
+    validateError(GL_VERTEX_SHADER, vsMultiDeclaratorInvalid.str().c_str(),
+                  "Too many declared vertex shader inputs for this device");
+
+    std::ostringstream vsAliasedLocationsInvalid;
+    vsAliasedLocationsInvalid << "#version 300 es\n";
+    for (int i = 0; i < kMaxLocations + 1; ++i)
+    {
+        vsAliasedLocationsInvalid << "layout(location = 0) in highp float a" << i << ";\n";
+    }
+    vsAliasedLocationsInvalid << "void main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); }\n";
+    validateError(GL_VERTEX_SHADER, vsAliasedLocationsInvalid.str().c_str(),
+                  "Too many declared vertex shader inputs for this device");
+
+    // Fragment shader input varyings should not be counted as vertex attributes.
+    std::ostringstream fsValid;
+    fsValid << "#version 300 es\nprecision highp float;\n";
+    for (int i = 0; i < kMaxLocations + 1; ++i)
+    {
+        fsValid << "in highp float v" << i << ";\n";
+    }
+    fsValid << "out highp vec4 fragColor;\nvoid main() { fragColor = vec4(v0, 0.0, 0.0, 1.0); }\n";
+    validateSuccess(GL_FRAGMENT_SHADER, fsValid.str().c_str());
+
+    // Deeply nested struct vertex inputs are disallowed and must reject in O(1) during error
+    // recovery without recursive struct field expansion.
+    std::ostringstream vsNestedStructInvalid;
+    vsNestedStructInvalid << "#version 300 es\nstruct S0 { highp vec4 a, b, c, d; };\n";
+    for (int i = 1; i <= 30; ++i)
+    {
+        vsNestedStructInvalid << "struct S" << i << " { S" << (i - 1) << " a, b, c, d; };\n";
+    }
+    vsNestedStructInvalid << "in S30 s;\nvoid main() { gl_Position = vec4(0.0); }\n";
+    validateError(GL_VERTEX_SHADER, vsNestedStructInvalid.str().c_str(),
+                  "cannot be used with a structure");
+}
+
+// Verify that matrix vertex inputs consume one location per column (e.g. 4 for mat4/mat4x2 and 3
+// for mat3x2) and built-in vertex inputs (gl_VertexID, gl_InstanceID) do not count against the cap.
+TEST_P(GLSLValidationTest_ES3_LimitVertexAttributes, MatrixAndBuiltInVertexInputs)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitVertexAttributesAtCompileTime));
+
+    // 8 * mat4 = 32 locations (at limit), plus built-in inputs gl_VertexID and gl_InstanceID.
+    std::ostringstream vsMat4Valid;
+    vsMat4Valid << "#version 300 es\n";
+    for (int i = 0; i < 8; ++i)
+    {
+        vsMat4Valid << "in highp mat4 m" << i << ";\n";
+    }
+    vsMat4Valid
+        << "void main() { gl_Position = m0[0] + vec4(float(gl_VertexID + gl_InstanceID)); }\n";
+    validateSuccess(GL_VERTEX_SHADER, vsMat4Valid.str().c_str());
+
+    // 8 * mat4 + 1 * float = 33 locations (exceeds limit).
+    std::ostringstream vsMat4PlusScalarInvalid;
+    vsMat4PlusScalarInvalid << "#version 300 es\n";
+    for (int i = 0; i < 8; ++i)
+    {
+        vsMat4PlusScalarInvalid << "in highp mat4 m" << i << ";\n";
+    }
+    vsMat4PlusScalarInvalid << "in highp float extra;\n";
+    vsMat4PlusScalarInvalid << "void main() { gl_Position = m0[0] + vec4(extra); }\n";
+    validateError(GL_VERTEX_SHADER, vsMat4PlusScalarInvalid.str().c_str(),
+                  "Too many declared vertex shader inputs for this device");
+
+    // 16 * mat4 = 64 locations (exceeds limit despite only 16 declared variables).
+    std::ostringstream vsManyMat4Invalid;
+    vsManyMat4Invalid << "#version 300 es\n";
+    for (int i = 0; i < 16; ++i)
+    {
+        vsManyMat4Invalid << "in highp mat4 m" << i << ";\n";
+    }
+    vsManyMat4Invalid << "void main() { gl_Position = m0[0]; }\n";
+    validateError(GL_VERTEX_SHADER, vsManyMat4Invalid.str().c_str(),
+                  "Too many declared vertex shader inputs for this device");
+
+    // Non-square mat4x2 has 4 columns -> 8 * 4 = 32 locations (at limit); adding 1 float exceeds;
+    // mat3x2 has 3 columns -> 11 * 3 = 33 locations (exceeds despite 22 rows).
+    std::ostringstream vsMat4x2Valid;
+    vsMat4x2Valid << "#version 300 es\n";
+    for (int i = 0; i < 8; ++i)
+    {
+        vsMat4x2Valid << "in highp mat4x2 m" << i << ";\n";
+    }
+    vsMat4x2Valid << "void main() { gl_Position = vec4(m0[0], 0.0, 1.0); }\n";
+    validateSuccess(GL_VERTEX_SHADER, vsMat4x2Valid.str().c_str());
+
+    std::ostringstream vsMat4x2Invalid;
+    vsMat4x2Invalid << "#version 300 es\n";
+    for (int i = 0; i < 8; ++i)
+    {
+        vsMat4x2Invalid << "in highp mat4x2 m" << i << ";\n";
+    }
+    vsMat4x2Invalid << "in highp float extra;\n";
+    vsMat4x2Invalid << "void main() { gl_Position = vec4(m0[0], extra, 1.0); }\n";
+    validateError(GL_VERTEX_SHADER, vsMat4x2Invalid.str().c_str(),
+                  "Too many declared vertex shader inputs for this device");
+
+    std::ostringstream vsMat3x2Invalid;
+    vsMat3x2Invalid << "#version 300 es\n";
+    for (int i = 0; i < 11; ++i)
+    {
+        vsMat3x2Invalid << "in highp mat3x2 m" << i << ";\n";
+    }
+    vsMat3x2Invalid << "void main() { gl_Position = vec4(m0[0], 0.0, 1.0); }\n";
+    validateError(GL_VERTEX_SHADER, vsMat3x2Invalid.str().c_str(),
+                  "Too many declared vertex shader inputs for this device");
+
+    // Non-square mat2x4 has 2 columns (4 rows) -> 16 * 2 = 32 locations (at limit); adding 1 float
+    // exceeds (distinguishes getCols() from getRows() or a hardcoded 4).
+    std::ostringstream vsMat2x4Valid;
+    vsMat2x4Valid << "#version 300 es\n";
+    for (int i = 0; i < 16; ++i)
+    {
+        vsMat2x4Valid << "in highp mat2x4 m" << i << ";\n";
+    }
+    vsMat2x4Valid << "void main() { gl_Position = m0[0]; }\n";
+    validateSuccess(GL_VERTEX_SHADER, vsMat2x4Valid.str().c_str());
+
+    std::ostringstream vsMat2x4Invalid;
+    vsMat2x4Invalid << "#version 300 es\n";
+    for (int i = 0; i < 16; ++i)
+    {
+        vsMat2x4Invalid << "in highp mat2x4 m" << i << ";\n";
+    }
+    vsMat2x4Invalid << "in highp float extra;\n";
+    vsMat2x4Invalid << "void main() { gl_Position = m0[0] + vec4(extra); }\n";
+    validateError(GL_VERTEX_SHADER, vsMat2x4Invalid.str().c_str(),
+                  "Too many declared vertex shader inputs for this device");
+}
+
+class GLSLValidationTest_ES3_LimitVertexAttributesDisabled : public GLSLValidationTest_ES3
+{};
+
+// Verify that when LimitVertexAttributesAtCompileTime is disabled, declaring more than 32 vertex
+// inputs is not rejected at compile time.
+TEST_P(GLSLValidationTest_ES3_LimitVertexAttributesDisabled, AllowsOver32VertexInputs)
+{
+    ANGLE_SKIP_TEST_IF(
+        getEGLWindow()->isFeatureEnabled(Feature::LimitVertexAttributesAtCompileTime));
+
+    std::ostringstream vsOver32;
+    vsOver32 << "#version 300 es\n";
+    for (int i = 0; i < 33; ++i)
+    {
+        vsOver32 << "in highp float a" << i << ";\n";
+    }
+    vsOver32 << "void main() { gl_Position = vec4(a0, 0.0, 0.0, 1.0); }\n";
+    validateSuccess(GL_VERTEX_SHADER, vsOver32.str().c_str());
+}
+
 class GLSLValidationTest_ES2_PixelLocalStorage : public GLSLValidationTest_ES3
 {
   public:
@@ -13909,6 +14173,21 @@ GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLValidationTest_ES31_LimitShade
 ANGLE_INSTANTIATE_TEST(GLSLValidationTest_ES31_LimitShaderVariableFields,
                        ES31_OPENGL().enable(Feature::LimitShaderVariableFieldsAtCompileTime),
                        ES31_OPENGLES().enable(Feature::LimitShaderVariableFieldsAtCompileTime));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLValidationTest_LimitVertexAttributes);
+ANGLE_INSTANTIATE_TEST(GLSLValidationTest_LimitVertexAttributes,
+                       ES2_OPENGL().enable(Feature::LimitVertexAttributesAtCompileTime),
+                       ES2_OPENGLES().enable(Feature::LimitVertexAttributesAtCompileTime));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLValidationTest_ES3_LimitVertexAttributes);
+ANGLE_INSTANTIATE_TEST(GLSLValidationTest_ES3_LimitVertexAttributes,
+                       ES3_OPENGL().enable(Feature::LimitVertexAttributesAtCompileTime),
+                       ES3_OPENGLES().enable(Feature::LimitVertexAttributesAtCompileTime));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLValidationTest_ES3_LimitVertexAttributesDisabled);
+ANGLE_INSTANTIATE_TEST(GLSLValidationTest_ES3_LimitVertexAttributesDisabled,
+                       ES3_OPENGL().disable(Feature::LimitVertexAttributesAtCompileTime),
+                       ES3_OPENGLES().disable(Feature::LimitVertexAttributesAtCompileTime));
 
 ANGLE_INSTANTIATE_TEST_ES2_AND(WebGLGLSLValidationExtensionDisableTest,
                                ES2_OPENGL().enable(Feature::AllowExtensionDisableAfterNonPpTokens));

@@ -954,6 +954,7 @@ TParseContext::TParseContext(TSymbolTable &symt,
       mMaxUniformBlocks(GetMaxUniformBlocksForShaderType(mShaderType, options, resources)),
       mNumUniformBlocks(0),
       mNumVaryingComponents(0),
+      mNumVertexAttributeLocations(0),
       mDeclaringFunction(false),
       mDeclaringMain(false),
       mMainFunction(nullptr),
@@ -2876,6 +2877,7 @@ bool TParseContext::declareVariable(const TSourceLoc &line,
         return false;
     }
     addAndCheckVaryings(**variable, line);
+    addAndCheckVertexAttributes(**variable, line);
 
     if (!checkIsNonVoid(line, identifier, type->getBasicType()))
     {
@@ -11832,6 +11834,46 @@ void TParseContext::addAndCheckVaryings(const TVariable &variable, const TSource
                 ? "Too many declared shader output varying components for this device"
                 : "Too many declared shader input varying components for this device";
         error(line, errorMessage, variable.name());
+    }
+}
+
+void TParseContext::addAndCheckVertexAttributes(const TVariable &variable, const TSourceLoc &line)
+{
+    if (mShaderType != GL_VERTEX_SHADER || !mCompileOptions.limitVertexAttributesAtCompileTime ||
+        variable.symbolType() == SymbolType::BuiltIn)
+    {
+        return;
+    }
+
+    const TType &type          = variable.getType();
+    const TQualifier qualifier = type.getQualifier();
+    if (qualifier != EvqAttribute && qualifier != EvqVertexIn)
+    {
+        return;
+    }
+
+    // Structs, interface blocks, and arrays are disallowed as vertex shader inputs by separate
+    // parse checks.
+    if (type.getStruct() != nullptr || type.isInterfaceBlock() || type.isArray())
+    {
+        return;
+    }
+
+    const unsigned int locations = type.isMatrix() ? static_cast<unsigned int>(type.getCols()) : 1u;
+    angle::CheckedNumeric<unsigned int> checkedNum = mNumVertexAttributeLocations;
+    checkedNum += locations;
+    mNumVertexAttributeLocations =
+        checkedNum.ValueOrDefault(std::numeric_limits<unsigned int>::max());
+
+    // Cap declared vertex attribute locations at a fixed limit of 32 (twice ANGLE's
+    // gl::MAX_VERTEX_ATTRIBS = 16, regardless of mResources.MaxVertexAttribs) so shaders
+    // declaring inactive attributes or ESSL 1.00 aliased attributes within 32 locations
+    // continue to pass compilation and defer standard checks to link time, while staying well below
+    // driver compiler vertex-input table limits.
+    constexpr unsigned int kMaxVertexAttributeLocations = 32;
+    if (mNumVertexAttributeLocations > kMaxVertexAttributeLocations)
+    {
+        error(line, "Too many declared vertex shader inputs for this device", variable.name());
     }
 }
 

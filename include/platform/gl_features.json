@@ -1033,6 +1033,15 @@
             "issue": "https://crbug.com/583945831"
         },
         {
+            "name": "limit_vertex_attributes_at_compile_time",
+            "category": "Workarounds",
+            "description": [
+                "Limit the number of declared vertex attribute locations at compile time to work ",
+                "around a PowerVR driver bug."
+            ],
+            "issue": "https://crbug.com/589469016"
+        },
+        {
             "name": "avoid_complex_expressions_in_struct_constructor",
             "category": "Workarounds",
             "description": [

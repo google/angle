@@ -285,6 +285,11 @@ std::shared_ptr<ShaderTranslateTask> ShaderGL::compile(const gl::Context *contex
         options->limitShaderVariableFieldsAtCompileTime = true;
     }
 
+    if (features.limitVertexAttributesAtCompileTime.enabled)
+    {
+        options->limitVertexAttributesAtCompileTime = true;
+    }
+
     if (features.forceHighpPrecision.enabled)
     {
         options->ignorePrecisionQualifiers = true;

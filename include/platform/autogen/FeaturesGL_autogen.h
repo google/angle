@@ -776,6 +776,12 @@ struct FeaturesGL : FeatureSetBase
         &members,
     };
 
+    FeatureInfo limitVertexAttributesAtCompileTime = {
+        "limitVertexAttributesAtCompileTime",
+        FeatureCategory::OpenGLWorkarounds,
+        &members,
+    };
+
     FeatureInfo avoidComplexExpressionsInStructConstructor = {
         "avoidComplexExpressionsInStructConstructor",
         FeatureCategory::OpenGLWorkarounds,

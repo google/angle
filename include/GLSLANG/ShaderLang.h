@@ -26,7 +26,7 @@
 
 // Version number for shader translation API.
 // It is incremented every time the API changes.
-#define ANGLE_SH_VERSION 445
+#define ANGLE_SH_VERSION 446
 
 enum ShShaderSpec
 {
@@ -521,6 +521,10 @@ struct ShCompileOptions
     // This flag makes the translator reject the shader if there are two identical symbols (variable
     // name, struct name, block name, etc) that are long (> 1022 characters).
     uint64_t rejectCollidingLongNames : 1;
+
+    // Limit the number of declared vertex attribute locations in vertex shaders to work around
+    // driver bugs.
+    uint64_t limitVertexAttributesAtCompileTime : 1;
 
     ShCompileOptionsMetal metal;
     ShPixelLocalStorageOptions pls;

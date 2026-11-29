@@ -277,6 +277,7 @@ enum class Feature
     LimitSampleCountTo2,
     LimitShaderVariableFieldsAtCompileTime,
     LimitVaryingsAtCompileTime,
+    LimitVertexAttributesAtCompileTime,
     LimitVertexOutputsAtLinkTime,
     LimitWebglMaxTextureSizeTo4096,
     LimitWebglMaxTextureSizeTo8192,
