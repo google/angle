@@ -908,6 +908,12 @@ struct FeaturesGL : FeatureSetBase
         &members,
     };
 
+    FeatureInfo transposeUniformMatricesOnCpu = {
+        "transposeUniformMatricesOnCpu",
+        FeatureCategory::OpenGLWorkarounds,
+        &members,
+    };
+
 };
 
 inline FeaturesGL::FeaturesGL()  = default;

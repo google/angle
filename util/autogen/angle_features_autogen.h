@@ -540,6 +540,7 @@ enum class Feature
     SyncDefaultVertexArraysToDefault,
     SyncGlobalPipelineCacheToBlobCache,
     SyncPipelineCacheToBlobCacheEveryFrame,
+    TransposeUniformMatricesOnCpu,
     UnbindFBOBeforeSwitchingContext,
     UncurrentEglSurfaceUponSurfaceDestroy,
     UnfoldShortCircuits,

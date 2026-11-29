@@ -7,7 +7,11 @@
 
 #include "libANGLE/renderer/gl/ProgramExecutableGL.h"
 
+#include "common/FastVector.h"
+#include "common/mathutil.h"
+#include "common/span.h"
 #include "common/string_utils.h"
+#include "common/unsafe_buffers.h"
 #include "libANGLE/Context.h"
 #include "libANGLE/Program.h"
 #include "libANGLE/Uniform.h"
@@ -15,11 +19,13 @@
 #include "libANGLE/renderer/gl/FunctionsGL.h"
 #include "libANGLE/renderer/gl/RendererGL.h"
 #include "libANGLE/renderer/gl/StateManagerGL.h"
+#include "platform/autogen/FeaturesGL_autogen.h"
 
 namespace rx
 {
 ProgramExecutableGL::ProgramExecutableGL(const gl::ProgramExecutable *executable)
     : ProgramExecutableImpl(executable),
+      mTransposeUniformMatricesOnCpu(false),
       mClipDistanceEnabledUniformLocation(-1),
       mClipOriginUniformLocation(-1),
       mMultiviewBaseViewLayerIndexUniformLocation(-1),
@@ -37,6 +43,7 @@ void ProgramExecutableGL::reset()
     mUniformRealLocationMap.clear();
     mUniformBlockRealLocationMap.clear();
 
+    mTransposeUniformMatricesOnCpu              = false;
     mClipDistanceEnabledUniformLocation         = -1;
     mClipOriginUniformLocation                  = -1;
     mMultiviewBaseViewLayerIndexUniformLocation = -1;
@@ -49,9 +56,10 @@ void ProgramExecutableGL::postLink(const FunctionsGL *functions,
 {
     // Cache the following so the executable is capable of making the appropriate GL calls without
     // having to involve ProgramGL.
-    mProgramID    = programID;
-    mFunctions    = functions;
-    mStateManager = stateManager;
+    mProgramID                     = programID;
+    mFunctions                     = functions;
+    mStateManager                  = stateManager;
+    mTransposeUniformMatricesOnCpu = features.transposeUniformMatricesOnCpu.enabled;
 
     // Query the uniform information
     ASSERT(mUniformRealLocationMap.empty());
@@ -305,20 +313,74 @@ void ProgramExecutableGL::setUniform4uiv(GLint location, GLsizei count, const GL
     }
 }
 
+template <size_t Cols, size_t Rows, typename ProgramUniformFunc, typename UniformFunc>
+void ProgramExecutableGL::setUniformMatrixfv(GLint location,
+                                             GLsizei count,
+                                             GLboolean transpose,
+                                             const GLfloat *value,
+                                             ProgramUniformFunc programUniformFunc,
+                                             UniformFunc uniformFunc)
+{
+    const GLint realLocation = uniLoc(location);
+    auto upload              = [this, realLocation, count, programUniformFunc, uniformFunc](
+                                   GLboolean uploadTranspose, const GLfloat *uploadValue) {
+        if (programUniformFunc != nullptr)
+        {
+            programUniformFunc(mProgramID, realLocation, count, uploadTranspose, uploadValue);
+        }
+        else
+        {
+            mStateManager->useProgram(mProgramID);
+            uniformFunc(realLocation, count, uploadTranspose, uploadValue);
+        }
+    };
+
+    if (transpose == GL_FALSE || !mTransposeUniformMatricesOnCpu)
+    {
+        upload(transpose != GL_FALSE ? GL_TRUE : GL_FALSE, value);
+        return;
+    }
+
+    if (count <= 0 || value == nullptr || realLocation == -1)
+    {
+        return;
+    }
+
+    constexpr size_t kMatrixComponents = Cols * Rows;
+    const size_t elementCount          = static_cast<size_t>(count);
+    const size_t totalComponents =
+        angle::base::CheckMul(elementCount, kMatrixComponents).ValueOrDie();
+
+    // SAFETY: ProgramExecutable::clampMatrixUniformCount bounds `count` to at most the
+    // caller-supplied count and remaining declared array elements, and the GLES API contract
+    // guarantees `value` holds at least `count * Cols * Rows` floats when `count > 0`.
+    const angle::Span<const GLfloat> src =
+        ANGLE_UNSAFE_BUFFERS(angle::Span<const GLfloat>(value, totalComponents));
+
+    // Inline storage for up to 128 floats (8 mat4s), spilling to heap for larger arrays.
+    angle::FastVector<GLfloat, 128> transposed(totalComponents);
+    for (size_t i = 0; i < elementCount; ++i)
+    {
+        const size_t base = i * kMatrixComponents;
+        for (size_t col = 0; col < Cols; ++col)
+        {
+            for (size_t row = 0; row < Rows; ++row)
+            {
+                transposed[base + col * Rows + row] = src[base + row * Cols + col];
+            }
+        }
+    }
+
+    upload(GL_FALSE, transposed.data());
+}
+
 void ProgramExecutableGL::setUniformMatrix2fv(GLint location,
                                               GLsizei count,
                                               GLboolean transpose,
                                               const GLfloat *value)
 {
-    if (mFunctions->programUniformMatrix2fv != nullptr)
-    {
-        mFunctions->programUniformMatrix2fv(mProgramID, uniLoc(location), count, transpose, value);
-    }
-    else
-    {
-        mStateManager->useProgram(mProgramID);
-        mFunctions->uniformMatrix2fv(uniLoc(location), count, transpose, value);
-    }
+    setUniformMatrixfv<2, 2>(location, count, transpose, value, mFunctions->programUniformMatrix2fv,
+                             mFunctions->uniformMatrix2fv);
 }
 
 void ProgramExecutableGL::setUniformMatrix3fv(GLint location,
@@ -326,15 +388,8 @@ void ProgramExecutableGL::setUniformMatrix3fv(GLint location,
                                               GLboolean transpose,
                                               const GLfloat *value)
 {
-    if (mFunctions->programUniformMatrix3fv != nullptr)
-    {
-        mFunctions->programUniformMatrix3fv(mProgramID, uniLoc(location), count, transpose, value);
-    }
-    else
-    {
-        mStateManager->useProgram(mProgramID);
-        mFunctions->uniformMatrix3fv(uniLoc(location), count, transpose, value);
-    }
+    setUniformMatrixfv<3, 3>(location, count, transpose, value, mFunctions->programUniformMatrix3fv,
+                             mFunctions->uniformMatrix3fv);
 }
 
 void ProgramExecutableGL::setUniformMatrix4fv(GLint location,
@@ -342,15 +397,8 @@ void ProgramExecutableGL::setUniformMatrix4fv(GLint location,
                                               GLboolean transpose,
                                               const GLfloat *value)
 {
-    if (mFunctions->programUniformMatrix4fv != nullptr)
-    {
-        mFunctions->programUniformMatrix4fv(mProgramID, uniLoc(location), count, transpose, value);
-    }
-    else
-    {
-        mStateManager->useProgram(mProgramID);
-        mFunctions->uniformMatrix4fv(uniLoc(location), count, transpose, value);
-    }
+    setUniformMatrixfv<4, 4>(location, count, transpose, value, mFunctions->programUniformMatrix4fv,
+                             mFunctions->uniformMatrix4fv);
 }
 
 void ProgramExecutableGL::setUniformMatrix2x3fv(GLint location,
@@ -358,16 +406,8 @@ void ProgramExecutableGL::setUniformMatrix2x3fv(GLint location,
                                                 GLboolean transpose,
                                                 const GLfloat *value)
 {
-    if (mFunctions->programUniformMatrix2x3fv != nullptr)
-    {
-        mFunctions->programUniformMatrix2x3fv(mProgramID, uniLoc(location), count, transpose,
-                                              value);
-    }
-    else
-    {
-        mStateManager->useProgram(mProgramID);
-        mFunctions->uniformMatrix2x3fv(uniLoc(location), count, transpose, value);
-    }
+    setUniformMatrixfv<2, 3>(location, count, transpose, value,
+                             mFunctions->programUniformMatrix2x3fv, mFunctions->uniformMatrix2x3fv);
 }
 
 void ProgramExecutableGL::setUniformMatrix3x2fv(GLint location,
@@ -375,16 +415,8 @@ void ProgramExecutableGL::setUniformMatrix3x2fv(GLint location,
                                                 GLboolean transpose,
                                                 const GLfloat *value)
 {
-    if (mFunctions->programUniformMatrix3x2fv != nullptr)
-    {
-        mFunctions->programUniformMatrix3x2fv(mProgramID, uniLoc(location), count, transpose,
-                                              value);
-    }
-    else
-    {
-        mStateManager->useProgram(mProgramID);
-        mFunctions->uniformMatrix3x2fv(uniLoc(location), count, transpose, value);
-    }
+    setUniformMatrixfv<3, 2>(location, count, transpose, value,
+                             mFunctions->programUniformMatrix3x2fv, mFunctions->uniformMatrix3x2fv);
 }
 
 void ProgramExecutableGL::setUniformMatrix2x4fv(GLint location,
@@ -392,16 +424,8 @@ void ProgramExecutableGL::setUniformMatrix2x4fv(GLint location,
                                                 GLboolean transpose,
                                                 const GLfloat *value)
 {
-    if (mFunctions->programUniformMatrix2x4fv != nullptr)
-    {
-        mFunctions->programUniformMatrix2x4fv(mProgramID, uniLoc(location), count, transpose,
-                                              value);
-    }
-    else
-    {
-        mStateManager->useProgram(mProgramID);
-        mFunctions->uniformMatrix2x4fv(uniLoc(location), count, transpose, value);
-    }
+    setUniformMatrixfv<2, 4>(location, count, transpose, value,
+                             mFunctions->programUniformMatrix2x4fv, mFunctions->uniformMatrix2x4fv);
 }
 
 void ProgramExecutableGL::setUniformMatrix4x2fv(GLint location,
@@ -409,16 +433,8 @@ void ProgramExecutableGL::setUniformMatrix4x2fv(GLint location,
                                                 GLboolean transpose,
                                                 const GLfloat *value)
 {
-    if (mFunctions->programUniformMatrix4x2fv != nullptr)
-    {
-        mFunctions->programUniformMatrix4x2fv(mProgramID, uniLoc(location), count, transpose,
-                                              value);
-    }
-    else
-    {
-        mStateManager->useProgram(mProgramID);
-        mFunctions->uniformMatrix4x2fv(uniLoc(location), count, transpose, value);
-    }
+    setUniformMatrixfv<4, 2>(location, count, transpose, value,
+                             mFunctions->programUniformMatrix4x2fv, mFunctions->uniformMatrix4x2fv);
 }
 
 void ProgramExecutableGL::setUniformMatrix3x4fv(GLint location,
@@ -426,16 +442,8 @@ void ProgramExecutableGL::setUniformMatrix3x4fv(GLint location,
                                                 GLboolean transpose,
                                                 const GLfloat *value)
 {
-    if (mFunctions->programUniformMatrix3x4fv != nullptr)
-    {
-        mFunctions->programUniformMatrix3x4fv(mProgramID, uniLoc(location), count, transpose,
-                                              value);
-    }
-    else
-    {
-        mStateManager->useProgram(mProgramID);
-        mFunctions->uniformMatrix3x4fv(uniLoc(location), count, transpose, value);
-    }
+    setUniformMatrixfv<3, 4>(location, count, transpose, value,
+                             mFunctions->programUniformMatrix3x4fv, mFunctions->uniformMatrix3x4fv);
 }
 
 void ProgramExecutableGL::setUniformMatrix4x3fv(GLint location,
@@ -443,16 +451,8 @@ void ProgramExecutableGL::setUniformMatrix4x3fv(GLint location,
                                                 GLboolean transpose,
                                                 const GLfloat *value)
 {
-    if (mFunctions->programUniformMatrix4x3fv != nullptr)
-    {
-        mFunctions->programUniformMatrix4x3fv(mProgramID, uniLoc(location), count, transpose,
-                                              value);
-    }
-    else
-    {
-        mStateManager->useProgram(mProgramID);
-        mFunctions->uniformMatrix4x3fv(uniLoc(location), count, transpose, value);
-    }
+    setUniformMatrixfv<4, 3>(location, count, transpose, value,
+                             mFunctions->programUniformMatrix4x3fv, mFunctions->uniformMatrix4x3fv);
 }
 
 void ProgramExecutableGL::getUniformfv(const gl::Context *context,

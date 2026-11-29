@@ -105,11 +105,21 @@ class ProgramExecutableGL : public ProgramExecutableImpl
     // Helper function, makes it simpler to type.
     GLint uniLoc(GLint glLocation) const { return mUniformRealLocationMap[glLocation]; }
 
+    template <size_t Cols, size_t Rows, typename ProgramUniformFunc, typename UniformFunc>
+    void setUniformMatrixfv(GLint location,
+                            GLsizei count,
+                            GLboolean transpose,
+                            const GLfloat *value,
+                            ProgramUniformFunc programUniformFunc,
+                            UniformFunc uniformFunc);
+
     void setUniformBlockBinding(GLuint uniformBlockIndex, GLuint uniformBlockBinding);
     void reapplyUBOBindings();
 
     std::vector<GLint> mUniformRealLocationMap;
     std::vector<GLuint> mUniformBlockRealLocationMap;
+
+    bool mTransposeUniformMatricesOnCpu;
 
     GLint mClipDistanceEnabledUniformLocation;
 

@@ -1227,6 +1227,14 @@
                 "and lowp."
             ],
             "issue": "https://crbug.com/587572772"
+        },
+        {
+            "name": "transpose_uniform_matrices_on_cpu",
+            "category": "Workarounds",
+            "description": [
+                "Transpose uniform matrices on the CPU and pass GL_FALSE to the driver."
+            ],
+            "issue": "https://crbug.com/590378716"
         }
     ]
 }

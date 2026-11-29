@@ -2917,6 +2917,11 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     // lowp.  https://crbug.com/587572772, https://crbug.com/587377038
     ANGLE_FEATURE_CONDITION(features, forceHighpPrecision, isPowerVR);
 
+    // Transpose uniform matrices on the CPU and pass GL_FALSE to avoid driver issues when
+    // uploading transposed uniform matrix arrays on PowerVR.
+    // https://crbug.com/590378716
+    ANGLE_FEATURE_CONDITION(features, transposeUniformMatricesOnCpu, isPowerVR);
+
     // Default to state validation disabled. It is extremely costly and should only be enabled
     // explicitly when debugging.
     ANGLE_FEATURE_CONDITION(features, validateState, false);
