@@ -456,10 +456,7 @@ angle::Result BlitGL::copyImageToLUMAWorkaroundTexture(const gl::Context *contex
         readType = GL_UNSIGNED_BYTE;
     }
 
-    gl::PixelUnpackState unpack;
-    ANGLE_TRY(mStateManager->setPixelUnpackState(context, unpack));
-    ANGLE_TRY(mStateManager->setPixelUnpackBuffer(
-        context, context->getState().getTargetBuffer(gl::BufferBinding::PixelUnpack)));
+    ASSERT(mStateManager->getBufferID(gl::BufferBinding::PixelUnpack) == 0);
     ANGLE_GL_TRY_ALWAYS_CHECK(
         context,
         mFunctions->texImage2D(ToGLenum(target), static_cast<GLint>(level), internalFormat,
@@ -538,6 +535,7 @@ angle::Result BlitGL::copySubImageToLUMAWorkaroundTexture(const gl::Context *con
     // Make a temporary framebuffer using the second scratch texture to render the swizzled result
     // to.
     mStateManager->bindTexture(gl::TextureType::_2D, mScratchTextures[1]);
+    ASSERT(mStateManager->getBufferID(gl::BufferBinding::PixelUnpack) == 0);
     ANGLE_GL_TRY_ALWAYS_CHECK(
         context, mFunctions->texImage2D(GL_TEXTURE_2D, 0, copyTexImageFormat.internalFormat,
                                         sourceArea.width, sourceArea.height, 0,
@@ -962,6 +960,7 @@ angle::Result BlitGL::copySubTextureCPUReadback(const gl::Context *context,
 
         gl::TextureType scratchTextureType = gl::TextureType::_2D;
         mStateManager->bindTexture(scratchTextureType, mScratchTextures[0]);
+        ASSERT(mStateManager->getBufferID(gl::BufferBinding::PixelUnpack) == 0);
         ANGLE_GL_TRY_ALWAYS_CHECK(
             context,
             mFunctions->texImage2D(ToGLenum(scratchTextureType), 0, texImageFormat.internalFormat,
@@ -1048,7 +1047,7 @@ angle::Result BlitGL::copySubTextureCPUReadback(const gl::Context *context,
     gl::PixelUnpackState unpack;
     unpack.alignment = 1;
     ANGLE_TRY(mStateManager->setPixelUnpackState(context, unpack));
-    ANGLE_TRY(mStateManager->setPixelUnpackBuffer(context, nullptr));
+    ASSERT(mStateManager->getBufferID(gl::BufferBinding::PixelUnpack) == 0);
 
     nativegl::TexSubImageFormat texSubImageFormat =
         nativegl::GetTexSubImageFormat(mFunctions, mFeatures, destFormat, destType);
@@ -1474,7 +1473,7 @@ angle::Result BlitGL::generateMipmap(const gl::Context *context,
     // Copy source to an intermediate texture.
     GLuint intermediateTexture = mScratchTextures[0];
     mStateManager->bindTexture(sourceType, intermediateTexture);
-    mStateManager->bindBuffer(gl::BufferBinding::PixelUnpack, 0, context->isHardenedContext());
+    ASSERT(mStateManager->getBufferID(gl::BufferBinding::PixelUnpack) == 0);
     ANGLE_GL_TRY(context, mFunctions->texParameteri(ToGLenum(sourceTarget), GL_TEXTURE_MIN_FILTER,
                                                     GL_NEAREST));
     ANGLE_GL_TRY(context, mFunctions->texParameteri(ToGLenum(sourceTarget), GL_TEXTURE_MAG_FILTER,
@@ -1644,9 +1643,7 @@ angle::Result BlitGL::orphanScratchTextures(const gl::Context *context)
     for (auto texture : mScratchTextures)
     {
         mStateManager->bindTexture(gl::TextureType::_2D, texture);
-        gl::PixelUnpackState unpack;
-        ANGLE_TRY(mStateManager->setPixelUnpackState(context, unpack));
-        ANGLE_TRY(mStateManager->setPixelUnpackBuffer(context, nullptr));
+        ASSERT(mStateManager->getBufferID(gl::BufferBinding::PixelUnpack) == 0);
         if (mFunctions->isAtLeastGL(gl::Version(3, 3)))
         {
             constexpr GLint swizzle[4] = {GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA};

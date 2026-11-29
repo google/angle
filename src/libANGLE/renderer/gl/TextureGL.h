@@ -372,6 +372,7 @@ class TextureGL : public TextureImpl
                                                       GLenum nativeFormat,
                                                       GLenum nativeType,
                                                       const gl::PixelUnpackState &unpack,
+                                                      const gl::Buffer *unpackBuffer,
                                                       const uint8_t *pixels);
     angle::Result setCompressedSubImageHelper(const gl::Context *context,
                                               const NativeLevelTarget &nlt,
@@ -382,7 +383,7 @@ class TextureGL : public TextureImpl
                                               const gl::InternalFormat &originalInternalFormatInfo,
                                               GLenum compressedSubImageFormat,
                                               const gl::PixelUnpackState &unpack,
-                                              bool hasUnpackBuffer,
+                                              const gl::Buffer *unpackBuffer,
                                               size_t imageSize,
                                               const uint8_t *pixels);
 
@@ -430,7 +431,6 @@ class TextureGL : public TextureImpl
                                  const gl::PixelUnpackState &unpack,
                                  const gl::Buffer *unpackBuffer,
                                  const uint8_t *pixels);
-    // This changes the current pixel unpack state that will have to be reapplied.
     angle::Result reserveTexImageToBeFilled(const gl::Context *context,
                                             gl::TextureTarget target,
                                             size_t level,

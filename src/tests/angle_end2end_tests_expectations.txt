@@ -581,6 +581,9 @@
 42262492 NVIDIA GLES : LinkAndRelinkVertexOutputLimitTest.EnforcesDeclaredVaryingLimitInESSL1/* = SKIP
 42262492 NVIDIA GLES : LinkAndRelinkVertexOutputLimitTestES3.Declared*VaryingLimit/* = SKIP
 42262492 NVIDIA GLES : LinkAndRelinkVertexOutputLimitTestES3.PreservesInstalledExecutableAcrossFailedDeclaredVaryingRelink/* = SKIP
+// NVIDIA OpenGL/GLES drops PBO uploads to non-zero mip levels performed before level 0 is defined.
+587095755 NVIDIA OPENGL : Texture2DTestES3_SetZeroLevelBeforeGenerateMipmap.UploadNonZeroLevelFromPboWithUnsetLevelZero/* = SKIP
+587095755 NVIDIA GLES : Texture2DTestES3_SetZeroLevelBeforeGenerateMipmap.UploadNonZeroLevelFromPboWithUnsetLevelZero/* = SKIP
 
 // Failing on NVidia OpenGL
 549916890 NVIDIA OPENGL : Texture2DArrayIncreaseLayersTestES3.CompressedDescendingMipRespecification/* = SKIP
@@ -839,6 +842,8 @@
 42261135 WIN D3D11 : GLSLTest.InvertedDepthRange/* = SKIP
 // FXC (D3DCompile) is superlinear on thousands of branches inside dynamic loops.
 580898635 WIN D3D11 : GLSLValidationTest_ES3.TooManyControlFlowMergeBranches/* = SKIP
+// TextureD3D_2D::copySubTexture does not support CPU-copying from TextureD3D_External into SRGB.
+587095755 WIN D3D11 : CopyTextureTestES3.CopySubTextureExternalToSRGBWithBoundPbo/* = SKIP
 
 // Android
 42264624 ANDROID GLES : GLSLTest_ES3.InitGlobalComplexConstant/* = SKIP

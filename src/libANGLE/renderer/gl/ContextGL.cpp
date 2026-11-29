@@ -1136,8 +1136,8 @@ angle::Result ContextGL::getDepthInitPBO(const gl::Context *context,
 
     if (requestedSize > pbo.size)
     {
-        stateManager->bindBuffer(gl::BufferBinding::PixelUnpack, pbo.bufferID,
-                                 context->isHardenedContext());
+        ScopedBindPixelUnpackBuffer scopedUnpackBuffer(stateManager, pbo.bufferID,
+                                                       context->isHardenedContext());
 
         functions->bufferData(GL_PIXEL_UNPACK_BUFFER, requestedSize, nullptr, GL_STATIC_DRAW);
         GLubyte *mapPointer = static_cast<GLubyte *>(

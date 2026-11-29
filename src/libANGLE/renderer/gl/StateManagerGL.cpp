@@ -862,7 +862,9 @@ std::optional<gl::state::DirtyBitType> GetBufferBindingDirtyBit(gl::BufferBindin
         case gl::BufferBinding::PixelPack:
             return gl::state::DIRTY_BIT_PACK_BUFFER_BINDING;
         case gl::BufferBinding::PixelUnpack:
-            return gl::state::DIRTY_BIT_UNPACK_BUFFER_BINDING;
+            // Native GL_PIXEL_UNPACK_BUFFER is kept unbound by default and only bound within
+            // ScopedBindPixelUnpackBuffer scopes.
+            return std::nullopt;
         case gl::BufferBinding::ShaderStorage:
             return gl::state::DIRTY_BIT_SHADER_STORAGE_BUFFER_BINDING;
         case gl::BufferBinding::Texture:
@@ -2091,19 +2093,6 @@ angle::Result StateManagerGL::setPixelUnpackState(const gl::Context *context,
 
     mState.unpackState = unpack;
     mLocalDirtyBits.set(gl::state::DIRTY_BIT_UNPACK_STATE);
-
-    return angle::Result::Continue;
-}
-
-angle::Result StateManagerGL::setPixelUnpackBuffer(const gl::Context *context,
-                                                   const gl::Buffer *pixelBuffer)
-{
-    GLuint bufferID = 0;
-    if (pixelBuffer != nullptr)
-    {
-        bufferID = GetImplAs<BufferGL>(pixelBuffer)->getBufferID();
-    }
-    bindBuffer(gl::BufferBinding::PixelUnpack, bufferID, context->isHardenedContext());
 
     return angle::Result::Continue;
 }
@@ -3796,8 +3785,8 @@ angle::Result StateManagerGL::syncState(const gl::Context *context,
                 ANGLE_TRY(setPixelUnpackState(context, state.getUnpackState()));
                 break;
             case gl::state::DIRTY_BIT_UNPACK_BUFFER_BINDING:
-                ANGLE_TRY(setPixelUnpackBuffer(
-                    context, state.getTargetBuffer(gl::BufferBinding::PixelUnpack)));
+                // Native GL_PIXEL_UNPACK_BUFFER is kept unbound by default and only bound within
+                // ScopedBindPixelUnpackBuffer scopes.
                 break;
             case gl::state::DIRTY_BIT_PACK_STATE:
                 ANGLE_TRY(setPixelPackState(context, state.getPackState()));
@@ -4784,6 +4773,11 @@ angle::Result StateManagerGL::syncFromNativeContext(const gl::Context *context,
     // state is correct.
     mState = *outNativeContextState;
 
+    // Native GL_PIXEL_UNPACK_BUFFER is kept unbound outside ScopedBindPixelUnpackBuffer scopes.
+    // Unbind any external PBO binding while preserving it in outNativeContextState for
+    // restoreNativeContext().
+    bindBuffer(gl::BufferBinding::PixelUnpack, 0, context ? context->isHardenedContext() : false);
+
     double delta = platform->currentTime(platform) - startTime;
     int us       = static_cast<int>(delta * 1000000.0);
     ANGLE_HISTOGRAM_COUNTS("GPU.ANGLE.SyncFromNativeContextMicroseconds", us);
@@ -4835,6 +4829,29 @@ GLuint StateManagerGL::ensurePlaceholderFramebuffer()
     mFunctions->bindRenderbuffer(GL_RENDERBUFFER, mState.renderbuffer);
 
     return mPlaceholderFbo;
+}
+
+ScopedBindPixelUnpackBuffer::ScopedBindPixelUnpackBuffer(StateManagerGL *stateManager,
+                                                         GLuint bufferID,
+                                                         bool isHardenedContext)
+    : mStateManager(stateManager),
+      mPreviousBuffer(stateManager->getBufferID(gl::BufferBinding::PixelUnpack)),
+      mIsHardenedContext(isHardenedContext)
+{
+    mStateManager->bindBuffer(gl::BufferBinding::PixelUnpack, bufferID, mIsHardenedContext);
+}
+
+ScopedBindPixelUnpackBuffer::ScopedBindPixelUnpackBuffer(const gl::Context *context,
+                                                         const gl::Buffer *pixelBuffer)
+    : ScopedBindPixelUnpackBuffer(
+          GetImplAs<ContextGL>(context)->getStateManager(),
+          pixelBuffer != nullptr ? GetImplAs<BufferGL>(pixelBuffer)->getBufferID() : 0,
+          context->isHardenedContext())
+{}
+
+ScopedBindPixelUnpackBuffer::~ScopedBindPixelUnpackBuffer()
+{
+    mStateManager->bindBuffer(gl::BufferBinding::PixelUnpack, mPreviousBuffer, mIsHardenedContext);
 }
 
 }  // namespace rx

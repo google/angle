@@ -355,7 +355,6 @@ class StateManagerGL final : angle::NonCopyable
 
     angle::Result setPixelUnpackState(const gl::Context *context,
                                       const gl::PixelUnpackState &unpack);
-    angle::Result setPixelUnpackBuffer(const gl::Context *context, const gl::Buffer *pixelBuffer);
     angle::Result setPixelPackState(const gl::Context *context, const gl::PixelPackState &pack);
     angle::Result setPixelPackBuffer(const gl::Context *context, const gl::Buffer *pixelBuffer);
 
@@ -544,6 +543,24 @@ class StateManagerGL final : angle::NonCopyable
     size_t mDeferredBufferDeletionsTotalSize = 0;
     bool mDeferredBufferDeletionsNeedFinish  = false;
     angle::HashSet<GLuint> mElementArrayBuffers;
+};
+
+// Temporarily binds a native GL_PIXEL_UNPACK_BUFFER for the duration of a PBO upload or map
+// operation, restoring the previous binding (normally 0) on scope exit so native
+// GL_PIXEL_UNPACK_BUFFER never remains bound across unrelated GL calls.
+class ScopedBindPixelUnpackBuffer final : angle::NonCopyable
+{
+  public:
+    ScopedBindPixelUnpackBuffer(StateManagerGL *stateManager,
+                                GLuint bufferID,
+                                bool isHardenedContext);
+    ScopedBindPixelUnpackBuffer(const gl::Context *context, const gl::Buffer *pixelBuffer);
+    ~ScopedBindPixelUnpackBuffer();
+
+  private:
+    StateManagerGL *const mStateManager;
+    const GLuint mPreviousBuffer;
+    const bool mIsHardenedContext;
 };
 
 }  // namespace rx

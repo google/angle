@@ -31813,6 +31813,85 @@ TEST_P(Texture2DTestES3_NPOTClientDataTexture, PboNonZeroOffset)
     EXPECT_PIXEL_RECT_EQ(0, 0, kWidth, kHeight, GLColor::green);
 }
 
+class Texture2DTestES3_SetZeroLevelBeforeGenerateMipmap : public Texture2DTestES3
+{};
+
+// Verify that uploading a non-zero mip level from a PBO while level 0 is undefined unbinds the
+// pixel unpack buffer before allocating the placeholder 1x1 level 0 under
+// SetZeroLevelBeforeGenerateMipmap, and preserves client PBO/unpack state afterward.
+TEST_P(Texture2DTestES3_SetZeroLevelBeforeGenerateMipmap,
+       UploadNonZeroLevelFromPboWithUnsetLevelZero)
+{
+    // 1. Upload a 0x0 level 1 image with a 2-byte PBO (smaller than a 1x1 RGBA8 pixel).
+    const std::array<uint8_t, 2> kTinyPbo = {0, 0};
+    GLBuffer tinyPbo;
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, tinyPbo);
+    glBufferData(GL_PIXEL_UNPACK_BUFFER, sizeof(kTinyPbo), kTinyPbo.data(), GL_STATIC_DRAW);
+
+    GLTexture emptyLevel1Tex;
+    glBindTexture(GL_TEXTURE_2D, emptyLevel1Tex);
+    glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 0, 0, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    ASSERT_GL_NO_ERROR();
+
+    // 2. Upload a 1x1 level 1 image from a PBO with custom unpack state, then verify client PBO
+    // binding and unpack subrect remain intact for a follow-up upload. Include a trailing row of
+    // padding pixels so ShouldApplyLastRowPaddingWorkaround stays false on NVIDIA/Apple and the
+    // upload takes TextureGL::setImageHelper directly with a live unpackBuffer.
+    const std::array<GLColor, 6> kPboPixels = {
+        GLColor::blue, GLColor::red,   GLColor::yellow,
+        GLColor::cyan, GLColor::green, GLColor::magenta,
+    };
+    GLBuffer pbo;
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, pbo);
+    glBufferData(GL_PIXEL_UNPACK_BUFFER, sizeof(kPboPixels), kPboPixels.data(), GL_STATIC_DRAW);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 2);
+    glPixelStorei(GL_UNPACK_SKIP_PIXELS, 1);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS, 1);
+
+    GLTexture level1Tex;
+    glBindTexture(GL_TEXTURE_2D, level1Tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 1);
+    glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    ASSERT_GL_NO_ERROR();
+
+    GLTexture followUpTex;
+    glBindTexture(GL_TEXTURE_2D, followUpTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    ASSERT_GL_NO_ERROR();
+
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+
+    const std::array<GLColor, 4> kLevel0Pixels = {
+        GLColor::red,
+        GLColor::red,
+        GLColor::red,
+        GLColor::red,
+    };
+    glBindTexture(GL_TEXTURE_2D, level1Tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 kLevel0Pixels.data());
+    ASSERT_GL_NO_ERROR();
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, getWindowWidth(), getWindowHeight());
+    glBindTexture(GL_TEXTURE_2D, level1Tex);
+    drawQuad(mProgram, "position", 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::cyan);
+
+    GLFramebuffer checkFbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, checkFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, followUpTex, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::cyan);
+}
+
 // Test that robust init via nullptr-upload to texture after invalidating an image with emulated
 // alpha works.
 TEST_P(Texture2DTestES3RobustInit, InvalidateEmulatedAlphaThenInitViaEmptyUpload)
@@ -33199,6 +33278,11 @@ ANGLE_INSTANTIATE_TEST_ES3_AND(
     Texture2DTestES3_NPOTClientDataTexture,
     ES3_OPENGL().enable(Feature::UseTexSubImageForClientDataNpotUploads),
     ES3_OPENGLES().enable(Feature::UseTexSubImageForClientDataNpotUploads));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(Texture2DTestES3_SetZeroLevelBeforeGenerateMipmap);
+ANGLE_INSTANTIATE_TEST_ES3_AND(Texture2DTestES3_SetZeroLevelBeforeGenerateMipmap,
+                               ES3_OPENGL().enable(Feature::SetZeroLevelBeforeGenerateMipmap),
+                               ES3_OPENGLES().enable(Feature::SetZeroLevelBeforeGenerateMipmap));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(ASTCCompressedWithBaseLevelTest);
 ANGLE_INSTANTIATE_TEST_ES3_AND(ASTCCompressedWithBaseLevelTest,
