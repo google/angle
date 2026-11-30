@@ -891,7 +891,7 @@ ANGLE_INLINE void ContextVk::onRenderPassFinished(RenderPassClosureReason reason
         mRenderPassCommandBuffer = nullptr;
 
         // Restart at subpass 0.
-        mGraphicsPipelineDesc->resetSubpass(&mGraphicsPipelineTransition);
+        mGraphicsPipelineDesc->resetSubpass();
     }
 
     mGraphicsDirtyBits.set(DIRTY_BIT_RENDER_PASS);
@@ -906,7 +906,6 @@ ContextVk::ContextVk(const gl::State &state, gl::ErrorSet *errorSet, vk::Rendere
       mRenderPassCommandBuffer(nullptr),
       mCurrentPipelineLayout(nullptr),
       mCurrentGraphicsPipeline(nullptr),
-      mCurrentGraphicsPipelineShaders(nullptr),
       mCurrentComputePipeline(nullptr),
       mCurrentDrawMode(gl::PrimitiveMode::Unused1),
       mCurrentRasterizationSamples(0),
@@ -1887,7 +1886,7 @@ angle::Result ContextVk::setupDraw(const gl::Context *context,
             for (size_t attribIndex : strideDirtyAttribMask)
             {
                 mGraphicsPipelineDesc->updateVertexInputWithStride(
-                    this, &mGraphicsPipelineTransition, static_cast<uint32_t>(attribIndex),
+                    this, static_cast<uint32_t>(attribIndex),
                     vertexArrayVk->getCurrentArrayBufferStride(attribIndex));
             }
             invalidateCurrentGraphicsPipeline();
@@ -2446,11 +2445,6 @@ angle::Result ContextVk::createGraphicsPipeline()
     // Wait for any warm up task if necessary
     executableVk->waitForGraphicsPostLinkTasks(this, *mGraphicsPipelineDesc);
 
-    vk::PipelineCacheAccess pipelineCache;
-    ANGLE_TRY(mRenderer->getPipelineCache(this, &pipelineCache));
-
-    vk::PipelineHelper *oldGraphicsPipeline = mCurrentGraphicsPipeline;
-
     // Attempt to use an existing pipeline.
     const vk::GraphicsPipelineDesc *descPtr = nullptr;
     ANGLE_TRY(executableVk->getGraphicsPipeline(this, vk::GraphicsPipelineSubset::Complete,
@@ -2468,6 +2462,10 @@ angle::Result ContextVk::createGraphicsPipeline()
     {
         // Not found in cache
         ASSERT(descPtr == nullptr);
+
+        vk::PipelineCacheAccess pipelineCache;
+        ANGLE_TRY(mRenderer->getPipelineCache(this, &pipelineCache));
+
         if (!getFeatures().supportsGraphicsPipelineLibrary.enabled)
         {
             ANGLE_TRY(executableVk->createGraphicsPipeline(
@@ -2476,64 +2474,25 @@ angle::Result ContextVk::createGraphicsPipeline()
         }
         else
         {
-            const vk::GraphicsPipelineTransitionBits kShadersTransitionBitsMask =
-                vk::GetGraphicsPipelineTransitionBitsMask(vk::GraphicsPipelineSubset::Shaders);
-
-            // Recreate the Shaders subset if necessary
-            const vk::GraphicsPipelineTransitionBits shadersTransitionBits =
-                mGraphicsPipelineLibraryTransition & kShadersTransitionBitsMask;
-            if (mCurrentGraphicsPipelineShaders == nullptr || shadersTransitionBits.any())
+            // Retrieve or create the Shaders subset
+            const vk::GraphicsPipelineDesc *shadersDescPtr = nullptr;
+            vk::PipelineHelper *shadersPipeline            = nullptr;
+            ANGLE_TRY(executableVk->getGraphicsPipeline(this, vk::GraphicsPipelineSubset::Shaders,
+                                                        *mGraphicsPipelineDesc, &shadersDescPtr,
+                                                        &shadersPipeline));
+            if (shadersDescPtr == nullptr)
             {
-                bool shouldRecreatePipeline = true;
-                if (mCurrentGraphicsPipelineShaders != nullptr)
-                {
-                    ASSERT(mCurrentGraphicsPipelineShaders->valid());
-                    shouldRecreatePipeline = !mCurrentGraphicsPipelineShaders->findTransition(
-                        shadersTransitionBits, *mGraphicsPipelineDesc,
-                        &mCurrentGraphicsPipelineShaders);
-                }
-
-                if (shouldRecreatePipeline)
-                {
-                    vk::PipelineHelper *oldGraphicsPipelineShaders =
-                        mCurrentGraphicsPipelineShaders;
-
-                    const vk::GraphicsPipelineDesc *shadersDescPtr = nullptr;
-                    ANGLE_TRY(executableVk->getGraphicsPipeline(
-                        this, vk::GraphicsPipelineSubset::Shaders, *mGraphicsPipelineDesc,
-                        &shadersDescPtr, &mCurrentGraphicsPipelineShaders));
-                    if (shadersDescPtr == nullptr)
-                    {
-                        ANGLE_TRY(executableVk->createGraphicsPipeline(
-                            this, vk::GraphicsPipelineSubset::Shaders, &pipelineCache,
-                            PipelineSource::Draw, *mGraphicsPipelineDesc, &shadersDescPtr,
-                            &mCurrentGraphicsPipelineShaders));
-                    }
-                    if (oldGraphicsPipelineShaders)
-                    {
-                        oldGraphicsPipelineShaders->addTransition(
-                            shadersTransitionBits, shadersDescPtr, mCurrentGraphicsPipelineShaders);
-                    }
-                }
+                ANGLE_TRY(executableVk->createGraphicsPipeline(
+                    this, vk::GraphicsPipelineSubset::Shaders, &pipelineCache, PipelineSource::Draw,
+                    *mGraphicsPipelineDesc, &shadersDescPtr, &shadersPipeline));
             }
 
             // Link the shaders subset into a complete pipeline that includes vertex input and
             // fragment output subsets.
             ANGLE_TRY(executableVk->createLinkedGraphicsPipeline(
-                this, &pipelineCache, *mGraphicsPipelineDesc, mCurrentGraphicsPipelineShaders,
-                &descPtr, &mCurrentGraphicsPipeline));
-
-            // Reset the transition bits for pipeline libraries, they are only made to be up-to-date
-            // here.
-            mGraphicsPipelineLibraryTransition.reset();
+                this, &pipelineCache, *mGraphicsPipelineDesc, shadersPipeline, &descPtr,
+                &mCurrentGraphicsPipeline));
         }
-    }
-
-    // Maintain the transition cache
-    if (oldGraphicsPipeline)
-    {
-        oldGraphicsPipeline->addTransition(mGraphicsPipelineTransition, descPtr,
-                                           mCurrentGraphicsPipeline);
     }
 
     return angle::Result::Continue;
@@ -2546,30 +2505,7 @@ angle::Result ContextVk::handleDirtyGraphicsPipelineDesc(DirtyBits::Iterator *di
                                             ? mCurrentGraphicsPipeline->getPipeline().getHandle()
                                             : VK_NULL_HANDLE;
 
-    // Accumulate transition bits for the sake of pipeline libraries.  If a cache is hit in this
-    // path, |mGraphicsPipelineTransition| is reset while the partial pipelines are left stale.  A
-    // future partial library recreation would need to know the bits that have changed since.
-    mGraphicsPipelineLibraryTransition |= mGraphicsPipelineTransition;
-
-    // Recreate the pipeline if necessary.
-    bool shouldRecreatePipeline =
-        mCurrentGraphicsPipeline == nullptr || mGraphicsPipelineTransition.any();
-
-    // If one can be found in the transition cache, recover it.
-    if (mCurrentGraphicsPipeline != nullptr && mGraphicsPipelineTransition.any())
-    {
-        ASSERT(mCurrentGraphicsPipeline->valid());
-        shouldRecreatePipeline = !mCurrentGraphicsPipeline->findTransition(
-            mGraphicsPipelineTransition, *mGraphicsPipelineDesc, &mCurrentGraphicsPipeline);
-    }
-
-    // Otherwise either retrieve the pipeline from the cache, or create a new one.
-    if (shouldRecreatePipeline)
-    {
-        ANGLE_TRY(createGraphicsPipeline());
-    }
-
-    mGraphicsPipelineTransition.reset();
+    ANGLE_TRY(createGraphicsPipeline());
 
     // Update the queue serial for the pipeline object.
     ASSERT(mCurrentGraphicsPipeline && mCurrentGraphicsPipeline->valid());
@@ -5170,8 +5106,7 @@ void ContextVk::updateColorMasks()
     {
         FramebufferVk *framebufferVk = vk::GetImpl(mState.getDrawFramebuffer());
         mGraphicsPipelineDesc->updateColorWriteMasks(
-            &mGraphicsPipelineTransition, mClearColorMasks,
-            framebufferVk->getEmulatedAlphaAttachmentMask(),
+            mClearColorMasks, framebufferVk->getEmulatedAlphaAttachmentMask(),
             framebufferVk->getState().getEnabledDrawBuffers());
 
         // This function may be called outside of ContextVk::syncState, and so invalidates the
@@ -5206,8 +5141,7 @@ void ContextVk::updateMissingAttachments()
     }
     mMissingOutputsMask = missingOutputsMask;
 
-    mGraphicsPipelineDesc->updateMissingOutputsMask(&mGraphicsPipelineTransition,
-                                                    mMissingOutputsMask);
+    mGraphicsPipelineDesc->updateMissingOutputsMask(mMissingOutputsMask);
 
     // Handle missing depth/stencil attachment input.  If gl_LastFragDepth/StencilARM is used by the
     // shader but there is no depth/stencil attachment, the shader is changed not to read from the
@@ -5236,8 +5170,7 @@ void ContextVk::updateBlendEnabled()
         // Filter out blend for disabled attachments.  If advanced blend is enabled, Vulkan
         // forbids blend from being specified on the other attachments (same as GL, but GL
         // ignores blend on disabled attachments).
-        mGraphicsPipelineDesc->updateBlendEnabled(&mGraphicsPipelineTransition,
-                                                  enabledBlend & framebufferMask);
+        mGraphicsPipelineDesc->updateBlendEnabled(enabledBlend & framebufferMask);
     }
 }
 
@@ -5264,8 +5197,7 @@ void ContextVk::updateBlendFuncsAndEquationsOnFramebufferChange()
     else
     {
         mGraphicsPipelineDesc->resetBlendFuncsAndEquations(
-            &mGraphicsPipelineTransition, mState.getBlendStateExt(), previousAttachmentsMask,
-            newAttachmentsMask);
+            mState.getBlendStateExt(), previousAttachmentsMask, newAttachmentsMask);
 
         // This function may be called outside of ContextVk::syncState, and so invalidates the
         // graphics pipeline.
@@ -5282,7 +5214,7 @@ void ContextVk::updateSampleMaskWithRasterizationSamples(const uint32_t rasteriz
     else
     {
         const uint32_t mask = DeriveSampleMask(mState, rasterizationSamples);
-        mGraphicsPipelineDesc->updateSampleMask(&mGraphicsPipelineTransition, 0, mask);
+        mGraphicsPipelineDesc->updateSampleMask(0, mask);
     }
 }
 
@@ -5298,7 +5230,6 @@ void ContextVk::updateAlphaToCoverageWithRasterizationSamples(const uint32_t ras
         // rendering does not include 1. This is true in the Vulkan backend,
         // where 1x multisampling is disallowed.
         mGraphicsPipelineDesc->updateAlphaToCoverageEnable(
-            &mGraphicsPipelineTransition,
             mState.isSampleAlphaToCoverageEnabled() && rasterizationSamples > 1);
     }
 }
@@ -5391,8 +5322,8 @@ void ContextVk::updateFrontFace()
     }
     else
     {
-        mGraphicsPipelineDesc->updateFrontFace(
-            &mGraphicsPipelineTransition, mState.getRasterizerState(), isYFlipEnabledForDrawFBO());
+        mGraphicsPipelineDesc->updateFrontFace(mState.getRasterizerState(),
+                                               isYFlipEnabledForDrawFBO());
     }
 }
 
@@ -5435,7 +5366,7 @@ ANGLE_INLINE void ContextVk::updateTopology(gl::PrimitiveMode mode)
     }
 
     invalidateCurrentGraphicsPipeline();
-    mGraphicsPipelineDesc->updateTopology(&mGraphicsPipelineTransition, pipelineTopology);
+    mGraphicsPipelineDesc->updateTopology(pipelineTopology);
 }
 
 void ContextVk::updateDepthRange(float nearPlane, float farPlane)
@@ -5502,8 +5433,7 @@ void ContextVk::updateDepthTestEnabled(const gl::State &glState)
     }
     else
     {
-        mGraphicsPipelineDesc->updateDepthTestEnabled(&mGraphicsPipelineTransition,
-                                                      depthStencilState, drawFramebuffer);
+        mGraphicsPipelineDesc->updateDepthTestEnabled(depthStencilState, drawFramebuffer);
     }
 }
 
@@ -5518,8 +5448,7 @@ void ContextVk::updateDepthWriteEnabled(const gl::State &glState)
     }
     else
     {
-        mGraphicsPipelineDesc->updateDepthWriteEnabled(&mGraphicsPipelineTransition,
-                                                       depthStencilState, drawFramebuffer);
+        mGraphicsPipelineDesc->updateDepthWriteEnabled(depthStencilState, drawFramebuffer);
     }
 }
 
@@ -5531,8 +5460,7 @@ void ContextVk::updateDepthFunc(const gl::State &glState)
     }
     else
     {
-        mGraphicsPipelineDesc->updateDepthFunc(&mGraphicsPipelineTransition,
-                                               glState.getDepthStencilState());
+        mGraphicsPipelineDesc->updateDepthFunc(glState.getDepthStencilState());
     }
 }
 
@@ -5547,8 +5475,7 @@ void ContextVk::updateStencilTestEnabled(const gl::State &glState)
     }
     else
     {
-        mGraphicsPipelineDesc->updateStencilTestEnabled(&mGraphicsPipelineTransition,
-                                                        depthStencilState, drawFramebuffer);
+        mGraphicsPipelineDesc->updateStencilTestEnabled(depthStencilState, drawFramebuffer);
     }
 }
 
@@ -5573,8 +5500,7 @@ void ContextVk::updateSampleShadingWithRasterizationSamples(const uint32_t raste
         }
     }
 
-    mGraphicsPipelineDesc->updateSampleShading(&mGraphicsPipelineTransition, sampleShadingEnable,
-                                               minSampleShading);
+    mGraphicsPipelineDesc->updateSampleShading(sampleShadingEnable, minSampleShading);
 }
 
 // If the target is switched between a single-sampled and multisample, the dependency related to the
@@ -5591,8 +5517,7 @@ void ContextVk::updateRasterizationSamples(const uint32_t rasterizationSamples)
     // of the render pass.
     if (!mRenderer->getFeatures().supportsRasterizationSamplesDynamicState.enabled)
     {
-        mGraphicsPipelineDesc->updateRasterizationSamples(&mGraphicsPipelineTransition,
-                                                          rasterizationSamples);
+        mGraphicsPipelineDesc->updateRasterizationSamples(rasterizationSamples);
     }
     mCurrentRasterizationSamples = rasterizationSamples;
 }
@@ -5620,9 +5545,8 @@ void ContextVk::updateRasterizerDiscardEnabled(bool isPrimitivesGeneratedQueryAc
     {
         const bool isRasterizerDiscardEnabled = mState.isRasterizerDiscardEnabled();
 
-        mGraphicsPipelineDesc->updateRasterizerDiscardEnabled(
-            &mGraphicsPipelineTransition,
-            isRasterizerDiscardEnabled && !isEmulatingRasterizerDiscard);
+        mGraphicsPipelineDesc->updateRasterizerDiscardEnabled(isRasterizerDiscardEnabled &&
+                                                              !isEmulatingRasterizerDiscard);
 
         invalidateCurrentGraphicsPipeline();
     }
@@ -5647,8 +5571,7 @@ void ContextVk::updateBlendFuncs()
     else
     {
         mGraphicsPipelineDesc->updateBlendFuncs(
-            &mGraphicsPipelineTransition, mState.getBlendStateExt(),
-            getDrawFramebuffer()->getState().getColorAttachmentsMask());
+            mState.getBlendStateExt(), getDrawFramebuffer()->getState().getColorAttachmentsMask());
     }
 }
 
@@ -5664,8 +5587,7 @@ void ContextVk::updateBlendEquations(const gl::ProgramExecutable *executable)
     else
     {
         mGraphicsPipelineDesc->updateBlendEquations(
-            &mGraphicsPipelineTransition, mState.getBlendStateExt(),
-            getDrawFramebuffer()->getState().getColorAttachmentsMask());
+            mState.getBlendStateExt(), getDrawFramebuffer()->getState().getColorAttachmentsMask());
     }
     updateAdvancedBlendEquations(executable);
 }
@@ -5724,9 +5646,8 @@ void ContextVk::updateDither()
         {
             const vk::FramebufferFetchMode framebufferFetchMode =
                 vk::GetProgramFramebufferFetchMode(mState.getProgramExecutable());
-            mGraphicsPipelineDesc->updateRenderPassDesc(&mGraphicsPipelineTransition, getFeatures(),
-                                                        framebufferVk->getRenderPassDesc(),
-                                                        framebufferFetchMode);
+            mGraphicsPipelineDesc->updateRenderPassDesc(
+                getFeatures(), framebufferVk->getRenderPassDesc(), framebufferFetchMode);
             invalidateCurrentGraphicsPipeline();
         }
     }
@@ -5798,8 +5719,7 @@ void ContextVk::updateDither()
 
     if (ditherControl != mGraphicsPipelineDesc->getEmulatedDitherControl())
     {
-        mGraphicsPipelineDesc->updateEmulatedDitherControl(&mGraphicsPipelineTransition,
-                                                           ditherControl);
+        mGraphicsPipelineDesc->updateEmulatedDitherControl(ditherControl);
         invalidateCurrentGraphicsPipeline();
     }
 }
@@ -5818,8 +5738,8 @@ void ContextVk::updateStencilWriteWorkaround()
     const bool programHasDiscard        = mState.getProgramExecutable()->hasDiscard();
     const bool isAlphaToCoverageEnabled = mState.isSampleAlphaToCoverageEnabled();
 
-    mGraphicsPipelineDesc->updateNonZeroStencilWriteMaskWorkaround(
-        &mGraphicsPipelineTransition, programHasDiscard || isAlphaToCoverageEnabled);
+    mGraphicsPipelineDesc->updateNonZeroStencilWriteMaskWorkaround(programHasDiscard ||
+                                                                   isAlphaToCoverageEnabled);
 }
 
 angle::Result ContextVk::invalidateProgramExecutableHelper(const gl::Context *context)
@@ -5880,11 +5800,7 @@ angle::Result ContextVk::invalidateProgramExecutableHelper(const gl::Context *co
         if (getFeatures().preferDynamicRendering.enabled)
         {
             // Update the framebuffer fetch mode on the pipeline desc directly.  This is an inherent
-            // property of the executable. Even if the bit is placed in RenderPassDesc because of
-            // the non-dynamic-rendering path, updating it without affecting the transition bits is
-            // valid because there cannot be a transition link between pipelines of different
-            // programs.  This is attested by the fact that |resetCurrentGraphicsPipeline| above
-            // sets |mCurrentGraphicsPipeline| to nullptr.
+            // property of the executable.
             mGraphicsPipelineDesc->setRenderPassFramebufferFetchMode(framebufferFetchMode);
 
             if (hasColorFramebufferFetch)
@@ -5939,8 +5855,7 @@ angle::Result ContextVk::invalidateProgramExecutableHelper(const gl::Context *co
         updateStencilWriteWorkaround();
 
         mGraphicsPipelineDesc->updateVertexShaderComponentTypes(
-            &mGraphicsPipelineTransition, executable->getNonBuiltinAttribLocationsMask(),
-            executable->getAttributesTypeMask());
+            executable->getNonBuiltinAttribLocationsMask(), executable->getAttributesTypeMask());
 
         updateMissingAttachments();
     }
@@ -6038,8 +5953,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 }
                 else
                 {
-                    mGraphicsPipelineDesc->updateStencilFrontFuncs(&mGraphicsPipelineTransition,
-                                                                   glState.getDepthStencilState());
+                    mGraphicsPipelineDesc->updateStencilFrontFuncs(glState.getDepthStencilState());
                 }
                 mGraphicsDirtyBits.set(DIRTY_BIT_DYNAMIC_STENCIL_COMPARE_MASK);
                 mGraphicsDirtyBits.set(DIRTY_BIT_DYNAMIC_STENCIL_REFERENCE);
@@ -6052,8 +5966,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 }
                 else
                 {
-                    mGraphicsPipelineDesc->updateStencilBackFuncs(&mGraphicsPipelineTransition,
-                                                                  glState.getDepthStencilState());
+                    mGraphicsPipelineDesc->updateStencilBackFuncs(glState.getDepthStencilState());
                 }
                 mGraphicsDirtyBits.set(DIRTY_BIT_DYNAMIC_STENCIL_COMPARE_MASK);
                 mGraphicsDirtyBits.set(DIRTY_BIT_DYNAMIC_STENCIL_REFERENCE);
@@ -6066,8 +5979,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 }
                 else
                 {
-                    mGraphicsPipelineDesc->updateStencilFrontOps(&mGraphicsPipelineTransition,
-                                                                 glState.getDepthStencilState());
+                    mGraphicsPipelineDesc->updateStencilFrontOps(glState.getDepthStencilState());
                 }
                 onDepthStencilAccessChange();
                 break;
@@ -6078,8 +5990,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 }
                 else
                 {
-                    mGraphicsPipelineDesc->updateStencilBackOps(&mGraphicsPipelineTransition,
-                                                                glState.getDepthStencilState());
+                    mGraphicsPipelineDesc->updateStencilBackOps(glState.getDepthStencilState());
                 }
                 onDepthStencilAccessChange();
                 break;
@@ -6096,8 +6007,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 }
                 else
                 {
-                    mGraphicsPipelineDesc->updateCullMode(&mGraphicsPipelineTransition,
-                                                          glState.getRasterizerState());
+                    mGraphicsPipelineDesc->updateCullMode(glState.getRasterizerState());
                 }
                 break;
             case gl::state::DIRTY_BIT_FRONT_FACE:
@@ -6111,7 +6021,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 else
                 {
                     mGraphicsPipelineDesc->updatePolygonOffsetEnabled(
-                        &mGraphicsPipelineTransition, glState.isPolygonOffsetEnabled());
+                        glState.isPolygonOffsetEnabled());
                 }
                 break;
             case gl::state::DIRTY_BIT_POLYGON_OFFSET:
@@ -6133,7 +6043,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 else
                 {
                     mGraphicsPipelineDesc->updatePrimitiveRestartEnabled(
-                        &mGraphicsPipelineTransition, glState.isPrimitiveRestartEnabled());
+                        glState.isPrimitiveRestartEnabled());
                 }
                 // Additionally set the index buffer dirty if conversion from uint8 might have been
                 // necessary.  Otherwise if primitive restart is enabled and the index buffer is
@@ -6451,7 +6361,6 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 else
                 {
                     mGraphicsPipelineDesc->updateAlphaToOneEnable(
-                        &mGraphicsPipelineTransition,
                         glState.isMultisamplingEnabled() && glState.isSampleAlphaToOneEnabled());
                 }
                 break;
@@ -6488,7 +6397,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                     else
                     {
                         mGraphicsPipelineDesc->updateDepthClipControl(
-                            &mGraphicsPipelineTransition, !glState.isClipDepthModeZeroToOne());
+                            !glState.isClipDepthModeZeroToOne());
                     }
                 }
                 else
@@ -6521,7 +6430,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                             else
                             {
                                 mGraphicsPipelineDesc->updateDepthClampEnabled(
-                                    &mGraphicsPipelineTransition, glState.isDepthClampEnabled());
+                                    glState.isDepthClampEnabled());
                             }
                             break;
                         case gl::state::EXTENDED_DIRTY_BIT_MIPMAP_GENERATION_HINT:
@@ -6533,8 +6442,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                             }
                             else
                             {
-                                mGraphicsPipelineDesc->updatePolygonMode(
-                                    &mGraphicsPipelineTransition, glState.getPolygonMode());
+                                mGraphicsPipelineDesc->updatePolygonMode(glState.getPolygonMode());
                             }
                             // When polygon mode is changed, depth bias might need to be toggled.
                             static_assert(
@@ -6553,7 +6461,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                             else
                             {
                                 mGraphicsPipelineDesc->updatePolygonOffsetEnabled(
-                                    &mGraphicsPipelineTransition, glState.isPolygonOffsetEnabled());
+                                    glState.isPolygonOffsetEnabled());
                             }
                             break;
                         case gl::state::EXTENDED_DIRTY_BIT_SHADER_DERIVATIVE_HINT:
@@ -6566,7 +6474,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                             else
                             {
                                 mGraphicsPipelineDesc->updateLogicOpEnabled(
-                                    &mGraphicsPipelineTransition, glState.isLogicOpEnabled());
+                                    glState.isLogicOpEnabled());
                             }
                             break;
                         case gl::state::EXTENDED_DIRTY_BIT_LOGIC_OP:
@@ -6577,7 +6485,6 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                             else
                             {
                                 mGraphicsPipelineDesc->updateLogicOp(
-                                    &mGraphicsPipelineTransition,
                                     gl_vk::GetLogicOp(gl::ToGLenum(glState.getLogicOp())));
                             }
                             break;
@@ -6604,8 +6511,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 }
                 else
                 {
-                    mGraphicsPipelineDesc->updatePatchVertices(&mGraphicsPipelineTransition,
-                                                               glState.getPatchVertices());
+                    mGraphicsPipelineDesc->updatePatchVertices(glState.getPatchVertices());
                 }
                 break;
             default:
@@ -7077,8 +6983,7 @@ void ContextVk::onDrawFramebufferRenderPassDescChange(FramebufferVk *framebuffer
 
     const vk::FramebufferFetchMode framebufferFetchMode =
         vk::GetProgramFramebufferFetchMode(mState.getProgramExecutable());
-    mGraphicsPipelineDesc->updateRenderPassDesc(&mGraphicsPipelineTransition, getFeatures(),
-                                                framebufferVk->getRenderPassDesc(),
+    mGraphicsPipelineDesc->updateRenderPassDesc(getFeatures(), framebufferVk->getRenderPassDesc(),
                                                 framebufferFetchMode);
 
     if (renderPassDescChangedOut)
@@ -8588,7 +8493,7 @@ angle::Result ContextVk::startNextSubpass()
     ASSERT(hasActiveRenderPass());
 
     // The graphics pipelines are bound to a subpass, so update the subpass as well.
-    mGraphicsPipelineDesc->nextSubpass(&mGraphicsPipelineTransition);
+    mGraphicsPipelineDesc->nextSubpass();
 
     return mRenderPassCommands->nextSubpass(this, &mRenderPassCommandBuffer);
 }
@@ -9811,8 +9716,8 @@ angle::Result ContextVk::onVertexArrayChange(const gl::AttributesMask dirtyAttri
             ASSERT(divisor <= mRenderer->getMaxVertexAttribDivisor());
 
             mGraphicsPipelineDesc->updateVertexInput(
-                this, &mGraphicsPipelineTransition, static_cast<uint32_t>(attribIndex),
-                staticStride, divisor, vertexArray.getCurrentArrayBufferFormatID(attribIndex),
+                this, static_cast<uint32_t>(attribIndex), staticStride, divisor,
+                vertexArray.getCurrentArrayBufferFormatID(attribIndex),
                 vertexArray.getCurrentArrayBufferRelativeOffset(attribIndex));
         }
     }

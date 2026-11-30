@@ -87,11 +87,6 @@ VkAttachmentStoreOp ConvertRenderPassStoreOpToVkStoreOp(RenderPassStoreOp storeO
                                               : static_cast<VkAttachmentStoreOp>(storeOp);
 }
 
-constexpr size_t TransitionBits(size_t size)
-{
-    return size / kGraphicsPipelineDirtyBitBytes;
-}
-
 constexpr size_t kPipelineShadersDescOffset = 0;
 constexpr size_t kPipelineShadersDescSize =
     kGraphicsPipelineShadersStateSize + kGraphicsPipelineSharedNonVertexInputStateSize;
@@ -104,19 +99,14 @@ constexpr size_t kPipelineVertexInputDescOffset =
     kGraphicsPipelineShadersStateSize + kPipelineFragmentOutputDescSize;
 constexpr size_t kPipelineVertexInputDescSize = kGraphicsPipelineVertexInputStateSize;
 
-static_assert(kPipelineShadersDescOffset % kGraphicsPipelineDirtyBitBytes == 0);
-static_assert(kPipelineShadersDescSize % kGraphicsPipelineDirtyBitBytes == 0);
+static_assert(kPipelineShadersDescOffset % angle::kHashKeyAlignmentSize == 0);
+static_assert(kPipelineShadersDescSize % angle::kHashKeyAlignmentSize == 0);
 
-static_assert(kPipelineFragmentOutputDescOffset % kGraphicsPipelineDirtyBitBytes == 0);
-static_assert(kPipelineFragmentOutputDescSize % kGraphicsPipelineDirtyBitBytes == 0);
+static_assert(kPipelineFragmentOutputDescOffset % angle::kHashKeyAlignmentSize == 0);
+static_assert(kPipelineFragmentOutputDescSize % angle::kHashKeyAlignmentSize == 0);
 
-static_assert(kPipelineVertexInputDescOffset % kGraphicsPipelineDirtyBitBytes == 0);
-static_assert(kPipelineVertexInputDescSize % kGraphicsPipelineDirtyBitBytes == 0);
-
-constexpr GraphicsPipelineTransitionBits kPipelineShadersTransitionBitsMask =
-    GraphicsPipelineTransitionBits::Mask(TransitionBits(kPipelineShadersDescSize) +
-                                         TransitionBits(kPipelineShadersDescOffset)) &
-    ~GraphicsPipelineTransitionBits::Mask(TransitionBits(kPipelineShadersDescOffset));
+static_assert(kPipelineVertexInputDescOffset % angle::kHashKeyAlignmentSize == 0);
+static_assert(kPipelineVertexInputDescSize % angle::kHashKeyAlignmentSize == 0);
 
 bool GraphicsPipelineHasVertexInput(GraphicsPipelineSubset subset)
 {
@@ -1615,25 +1605,6 @@ DestT Int4Array_Get(const uint8_t *arrayBytes, uint32_t arrayIndex)
     }
 }
 
-// When converting a byte number to a transition bit index we can shift instead of divide.
-constexpr size_t kTransitionByteShift = gl::log2(kGraphicsPipelineDirtyBitBytes);
-
-// When converting a number of bits offset to a transition bit index we can also shift.
-constexpr size_t kBitsPerByte        = 8;
-constexpr size_t kTransitionBitShift = kTransitionByteShift + gl::log2(kBitsPerByte);
-
-// Helper macro to map from a PipelineDesc struct and field to a dirty bit index.
-// Uses the 'offsetof' macro to compute the offset 'Member' within the PipelineDesc.
-// We can optimize the dirty bit setting by computing the shifted dirty bit at compile time instead
-// of calling "set".
-#define ANGLE_GET_TRANSITION_BIT(Member) \
-    (offsetof(GraphicsPipelineDesc, Member) >> kTransitionByteShift)
-
-// Indexed dirty bits cannot be entirely computed at compile time since the index is passed to
-// the update function.
-#define ANGLE_GET_INDEXED_TRANSITION_BIT(Member, Index, BitWidth) \
-    (((BitWidth * Index) >> kTransitionBitShift) + ANGLE_GET_TRANSITION_BIT(Member))
-
 constexpr std::array kDescriptorTypeNameMap = {
     "sampler",
     "combined image sampler",
@@ -1650,8 +1621,7 @@ constexpr std::array kDescriptorTypeNameMap = {
 
 // Helpers for creating a readable dump of the graphics pipeline graph.  Each program generates a
 // group of nodes.  The group's description is the common state among all nodes.  Each node contains
-// the diff with the shared state.  Arrows between nodes indicate the GraphicsPipelineTransitionBits
-// that have caused the transition.  State that is 0 is not output for brevity.
+// the diff with the shared state.  State that is 0 is not output for brevity.
 enum class PipelineState
 {
     VertexAttribFormat,
@@ -2514,9 +2484,6 @@ void DumpPipelineCacheGraph(
     std::ostream &out = context->getRenderer()->getPipelineCacheGraphStream();
 
     static std::atomic<uint32_t> sCacheSerial(0);
-    angle::HashMap<GraphicsPipelineDesc, uint32_t, Hash,
-                   typename GraphicsPipelineCacheTypeHelper<Hash>::KeyEqual>
-        descToId;
 
     uint32_t cacheSerial = sCacheSerial.fetch_add(1);
     uint32_t descId      = 0;
@@ -2553,8 +2520,6 @@ void DumpPipelineCacheGraph(
     descId = 0;
     for (const auto &descAndPipeline : cache)
     {
-        const GraphicsPipelineDesc &desc = descAndPipeline.first;
-
         const char *style        = "";
         const char *feedbackDesc = "";
         switch (descAndPipeline.second.getCacheLookUpFeedback())
@@ -2610,27 +2575,7 @@ void DumpPipelineCacheGraph(
         OutputAllPipelineState(context, out, pipelines[descId], kSubset, nodeState, false);
         out << "\"]" << style << ";\n";
 
-        descToId[desc] = descId++;
-    }
-    for (const auto &descAndPipeline : cache)
-    {
-        const GraphicsPipelineDesc &desc     = descAndPipeline.first;
-        const PipelineHelper &pipelineHelper = descAndPipeline.second;
-        const std::vector<GraphicsPipelineTransition> &transitions =
-            pipelineHelper.getTransitions();
-
-        for (const GraphicsPipelineTransition &transition : transitions)
-        {
-#if defined(ANGLE_IS_64_BIT_CPU)
-            const uint64_t transitionBits = transition.bits.bits();
-#else
-            const uint64_t transitionBits =
-                static_cast<uint64_t>(transition.bits.bits(1)) << 32 | transition.bits.bits(0);
-#endif
-            out << "  p" << subsetTag << cacheSerial << "_" << descToId[desc] << " -> p"
-                << subsetTag << cacheSerial << "_" << descToId[*transition.desc] << " [label=\"'0x"
-                << std::hex << transitionBits << std::dec << "'\"];\n";
-        }
+        descId++;
     }
     out << " }\n";
 }
@@ -2708,21 +2653,6 @@ CacheLookUpFeedback GetCacheLookUpFeedbackForPipelineSource(const PipelineSource
     ASSERT(feedback != CacheLookUpFeedback::InvalidEnum);
 
     return feedback;
-}
-
-GraphicsPipelineTransitionBits GetGraphicsPipelineTransitionBitsMask(GraphicsPipelineSubset subset)
-{
-    if (subset == GraphicsPipelineSubset::Shaders)
-    {
-        return kPipelineShadersTransitionBitsMask;
-    }
-
-    ASSERT(subset == GraphicsPipelineSubset::Complete);
-
-    GraphicsPipelineTransitionBits allBits;
-    allBits.set();
-
-    return allBits;
 }
 
 // RenderPassDesc implementation.
@@ -4262,18 +4192,13 @@ void GraphicsPipelineDesc::initializePipelineFragmentOutputState(
 }
 
 void GraphicsPipelineDesc::updateVertexInputWithStride(ContextVk *contextVk,
-                                                       GraphicsPipelineTransitionBits *transition,
                                                        uint32_t attribIndex,
                                                        GLuint stride)
 {
     SetBitField(mVertexInput.vertex.strides[attribIndex], stride);
-    transition->set(
-        ANGLE_GET_INDEXED_TRANSITION_BIT(mVertexInput.vertex.strides, attribIndex,
-                                         sizeof(mVertexInput.vertex.strides[0]) * kBitsPerByte));
 }
 
 void GraphicsPipelineDesc::updateVertexInput(ContextVk *contextVk,
-                                             GraphicsPipelineTransitionBits *transition,
                                              uint32_t attribIndex,
                                              GLuint stride,
                                              GLuint divisor,
@@ -4292,18 +4217,9 @@ void GraphicsPipelineDesc::updateVertexInput(ContextVk *contextVk,
     SetBitField(packedAttrib.format, format);
     SetBitField(packedAttrib.offset, relativeOffset);
 
-    constexpr size_t kAttribBits = kPackedAttribDescSize * kBitsPerByte;
-    const size_t kBit =
-        ANGLE_GET_INDEXED_TRANSITION_BIT(mVertexInput.vertex.attribs, attribIndex, kAttribBits);
-
-    // Each attribute is 4 bytes, so only one transition bit needs to be set.
-    static_assert(kPackedAttribDescSize == kGraphicsPipelineDirtyBitBytes,
-                  "Adjust transition bits");
-    transition->set(kBit);
-
     if (!contextVk->getFeatures().useVertexInputBindingStrideDynamicState.enabled)
     {
-        updateVertexInputWithStride(contextVk, transition, attribIndex, stride);
+        updateVertexInputWithStride(contextVk, attribIndex, stride);
     }
 }
 
@@ -4320,7 +4236,6 @@ void GraphicsPipelineDesc::setVertexShaderComponentTypes(gl::AttributesMask acti
 }
 
 void GraphicsPipelineDesc::updateVertexShaderComponentTypes(
-    GraphicsPipelineTransitionBits *transition,
     gl::AttributesMask activeAttribLocations,
     gl::ComponentTypeMask componentTypeMask)
 {
@@ -4329,7 +4244,6 @@ void GraphicsPipelineDesc::updateVertexShaderComponentTypes(
     {
         SetBitField(mVertexInput.inputAssembly.bits.programActiveAttributeLocations,
                     activeAttribLocations.bits());
-        transition->set(ANGLE_GET_TRANSITION_BIT(mVertexInput.inputAssembly.bits));
     }
 
     const gl::ComponentTypeMask activeComponentTypeMask =
@@ -4338,7 +4252,6 @@ void GraphicsPipelineDesc::updateVertexShaderComponentTypes(
     if (mVertexInput.vertex.shaderAttribComponentType != activeComponentTypeMask.bits())
     {
         SetBitField(mVertexInput.vertex.shaderAttribComponentType, activeComponentTypeMask.bits());
-        transition->set(ANGLE_GET_TRANSITION_BIT(mVertexInput.vertex.shaderAttribComponentType));
     }
 }
 
@@ -4348,57 +4261,42 @@ void GraphicsPipelineDesc::setTopology(gl::PrimitiveMode drawMode)
     SetBitField(mVertexInput.inputAssembly.bits.topology, vkTopology);
 }
 
-void GraphicsPipelineDesc::updateTopology(GraphicsPipelineTransitionBits *transition,
-                                          gl::PrimitiveMode drawMode)
+void GraphicsPipelineDesc::updateTopology(gl::PrimitiveMode drawMode)
 {
     setTopology(drawMode);
-    transition->set(ANGLE_GET_TRANSITION_BIT(mVertexInput.inputAssembly.bits));
 }
 
-void GraphicsPipelineDesc::updateDepthClipControl(GraphicsPipelineTransitionBits *transition,
-                                                  bool negativeOneToOne)
+void GraphicsPipelineDesc::updateDepthClipControl(bool negativeOneToOne)
 {
     SetBitField(mShaders.shaders.bits.viewportNegativeOneToOne, negativeOneToOne);
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
 }
 
-void GraphicsPipelineDesc::updatePrimitiveRestartEnabled(GraphicsPipelineTransitionBits *transition,
-                                                         bool primitiveRestartEnabled)
+void GraphicsPipelineDesc::updatePrimitiveRestartEnabled(bool primitiveRestartEnabled)
 {
     mVertexInput.inputAssembly.bits.primitiveRestartEnable =
         static_cast<uint16_t>(primitiveRestartEnabled);
-    transition->set(ANGLE_GET_TRANSITION_BIT(mVertexInput.inputAssembly.bits));
 }
 
-void GraphicsPipelineDesc::updatePolygonMode(GraphicsPipelineTransitionBits *transition,
-                                             gl::PolygonMode polygonMode)
+void GraphicsPipelineDesc::updatePolygonMode(gl::PolygonMode polygonMode)
 {
     mShaders.shaders.bits.polygonMode = gl_vk::GetPolygonMode(polygonMode);
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
 }
 
-void GraphicsPipelineDesc::updateCullMode(GraphicsPipelineTransitionBits *transition,
-                                          const gl::RasterizerState &rasterState)
+void GraphicsPipelineDesc::updateCullMode(const gl::RasterizerState &rasterState)
 {
     SetBitField(mShaders.shaders.bits.cullMode, gl_vk::GetCullMode(rasterState));
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
 }
 
-void GraphicsPipelineDesc::updateFrontFace(GraphicsPipelineTransitionBits *transition,
-                                           const gl::RasterizerState &rasterState,
+void GraphicsPipelineDesc::updateFrontFace(const gl::RasterizerState &rasterState,
                                            bool invertFrontFace)
 {
     SetBitField(mShaders.shaders.bits.frontFace,
                 gl_vk::GetFrontFace(rasterState.frontFace, invertFrontFace));
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
 }
 
-void GraphicsPipelineDesc::updateRasterizerDiscardEnabled(
-    GraphicsPipelineTransitionBits *transition,
-    bool rasterizerDiscardEnabled)
+void GraphicsPipelineDesc::updateRasterizerDiscardEnabled(bool rasterizerDiscardEnabled)
 {
     mShaders.shaders.bits.rasterizerDiscardEnable = static_cast<uint32_t>(rasterizerDiscardEnabled);
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
 }
 
 void GraphicsPipelineDesc::setRasterizationSamples(uint32_t rasterizationSamples)
@@ -4407,40 +4305,28 @@ void GraphicsPipelineDesc::setRasterizationSamples(uint32_t rasterizationSamples
     mSharedNonVertexInput.multisample.bits.rasterizationSamplesMinusOne = rasterizationSamples - 1;
 }
 
-void GraphicsPipelineDesc::updateRasterizationSamples(GraphicsPipelineTransitionBits *transition,
-                                                      uint32_t rasterizationSamples)
+void GraphicsPipelineDesc::updateRasterizationSamples(uint32_t rasterizationSamples)
 {
     setRasterizationSamples(rasterizationSamples);
-    transition->set(ANGLE_GET_TRANSITION_BIT(mSharedNonVertexInput.multisample.bits));
 }
 
-void GraphicsPipelineDesc::updateAlphaToCoverageEnable(GraphicsPipelineTransitionBits *transition,
-                                                       bool enable)
+void GraphicsPipelineDesc::updateAlphaToCoverageEnable(bool enable)
 {
     mSharedNonVertexInput.multisample.bits.alphaToCoverageEnable = enable;
-    transition->set(ANGLE_GET_TRANSITION_BIT(mSharedNonVertexInput.multisample.bits));
 }
 
-void GraphicsPipelineDesc::updateAlphaToOneEnable(GraphicsPipelineTransitionBits *transition,
-                                                  bool enable)
+void GraphicsPipelineDesc::updateAlphaToOneEnable(bool enable)
 {
     mSharedNonVertexInput.multisample.bits.alphaToOneEnable = enable;
-    transition->set(ANGLE_GET_TRANSITION_BIT(mSharedNonVertexInput.multisample.bits));
 }
 
-void GraphicsPipelineDesc::updateSampleMask(GraphicsPipelineTransitionBits *transition,
-                                            uint32_t maskNumber,
-                                            uint32_t mask)
+void GraphicsPipelineDesc::updateSampleMask(uint32_t maskNumber, uint32_t mask)
 {
     ASSERT(maskNumber == 0);
     SetBitField(mSharedNonVertexInput.multisample.bits.sampleMask, mask);
-
-    transition->set(ANGLE_GET_TRANSITION_BIT(mSharedNonVertexInput.multisample.bits));
 }
 
-void GraphicsPipelineDesc::updateSampleShading(GraphicsPipelineTransitionBits *transition,
-                                               bool enable,
-                                               float value)
+void GraphicsPipelineDesc::updateSampleShading(bool enable, float value)
 {
     mSharedNonVertexInput.multisample.bits.sampleShadingEnable = enable;
     if (enable)
@@ -4452,23 +4338,16 @@ void GraphicsPipelineDesc::updateSampleShading(GraphicsPipelineTransitionBits *t
     {
         mSharedNonVertexInput.multisample.bits.minSampleShading = kMinSampleShadingScale;
     }
-
-    transition->set(ANGLE_GET_TRANSITION_BIT(mSharedNonVertexInput.multisample.bits));
 }
 
-void GraphicsPipelineDesc::updateBlendEnabled(GraphicsPipelineTransitionBits *transition,
-                                              gl::DrawBufferMask blendEnabledMask)
+void GraphicsPipelineDesc::updateBlendEnabled(gl::DrawBufferMask blendEnabledMask)
 {
     SetBitField(mFragmentOutput.blendMaskAndLogic.bits.blendEnableMask, blendEnabledMask.bits());
-    transition->set(ANGLE_GET_TRANSITION_BIT(mFragmentOutput.blendMaskAndLogic.bits));
 }
 
-void GraphicsPipelineDesc::updateBlendEquations(GraphicsPipelineTransitionBits *transition,
-                                                const gl::BlendStateExt &blendStateExt,
+void GraphicsPipelineDesc::updateBlendEquations(const gl::BlendStateExt &blendStateExt,
                                                 gl::DrawBufferMask attachmentMask)
 {
-    constexpr size_t kSizeBits = sizeof(PackedColorBlendAttachmentState) * 8;
-
     for (size_t attachmentIndex : attachmentMask)
     {
         PackedColorBlendAttachmentState &blendAttachmentState =
@@ -4477,16 +4356,12 @@ void GraphicsPipelineDesc::updateBlendEquations(GraphicsPipelineTransitionBits *
             PackGLBlendOp(blendStateExt.getEquationColorIndexed(attachmentIndex));
         blendAttachmentState.alphaBlendOp =
             PackGLBlendOp(blendStateExt.getEquationAlphaIndexed(attachmentIndex));
-        transition->set(ANGLE_GET_INDEXED_TRANSITION_BIT(mFragmentOutput.blend.attachments,
-                                                         attachmentIndex, kSizeBits));
     }
 }
 
-void GraphicsPipelineDesc::updateBlendFuncs(GraphicsPipelineTransitionBits *transition,
-                                            const gl::BlendStateExt &blendStateExt,
+void GraphicsPipelineDesc::updateBlendFuncs(const gl::BlendStateExt &blendStateExt,
                                             gl::DrawBufferMask attachmentMask)
 {
-    constexpr size_t kSizeBits = sizeof(PackedColorBlendAttachmentState) * 8;
     for (size_t attachmentIndex : attachmentMask)
     {
         PackedColorBlendAttachmentState &blendAttachmentState =
@@ -4499,13 +4374,10 @@ void GraphicsPipelineDesc::updateBlendFuncs(GraphicsPipelineTransitionBits *tran
             PackGLBlendFactor(blendStateExt.getSrcAlphaIndexed(attachmentIndex));
         blendAttachmentState.dstAlphaBlendFactor =
             PackGLBlendFactor(blendStateExt.getDstAlphaIndexed(attachmentIndex));
-        transition->set(ANGLE_GET_INDEXED_TRANSITION_BIT(mFragmentOutput.blend.attachments,
-                                                         attachmentIndex, kSizeBits));
     }
 }
 
-void GraphicsPipelineDesc::resetBlendFuncsAndEquations(GraphicsPipelineTransitionBits *transition,
-                                                       const gl::BlendStateExt &blendStateExt,
+void GraphicsPipelineDesc::resetBlendFuncsAndEquations(const gl::BlendStateExt &blendStateExt,
                                                        gl::DrawBufferMask previousAttachmentsMask,
                                                        gl::DrawBufferMask newAttachmentsMask)
 {
@@ -4515,7 +4387,6 @@ void GraphicsPipelineDesc::resetBlendFuncsAndEquations(GraphicsPipelineTransitio
     const gl::DrawBufferMask attachmentsToClear = previousAttachmentsMask & ~newAttachmentsMask;
     // We also need to restore blend funcs and equations for attachments in N that are not in P.
     const gl::DrawBufferMask attachmentsToAdd = newAttachmentsMask & ~previousAttachmentsMask;
-    constexpr size_t kSizeBits                = sizeof(PackedColorBlendAttachmentState) * 8;
 
     for (size_t attachmentIndex : attachmentsToClear)
     {
@@ -4528,15 +4399,12 @@ void GraphicsPipelineDesc::resetBlendFuncsAndEquations(GraphicsPipelineTransitio
         blendAttachmentState.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
         blendAttachmentState.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         blendAttachmentState.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
-
-        transition->set(ANGLE_GET_INDEXED_TRANSITION_BIT(mFragmentOutput.blend.attachments,
-                                                         attachmentIndex, kSizeBits));
     }
 
     if (attachmentsToAdd.any())
     {
-        updateBlendFuncs(transition, blendStateExt, attachmentsToAdd);
-        updateBlendEquations(transition, blendStateExt, attachmentsToAdd);
+        updateBlendFuncs(blendStateExt, attachmentsToAdd);
+        updateBlendEquations(blendStateExt, attachmentsToAdd);
     }
 }
 
@@ -4567,44 +4435,30 @@ void GraphicsPipelineDesc::setSingleColorWriteMask(uint32_t colorIndexGL,
 }
 
 void GraphicsPipelineDesc::updateColorWriteMasks(
-    GraphicsPipelineTransitionBits *transition,
     gl::BlendStateExt::ColorMaskStorage::Type colorMasks,
     const gl::DrawBufferMask &alphaMask,
     const gl::DrawBufferMask &enabledDrawBuffers)
 {
     setColorWriteMasks(colorMasks, alphaMask, enabledDrawBuffers);
-
-    for (size_t colorIndexGL = 0; colorIndexGL < gl::IMPLEMENTATION_MAX_DRAW_BUFFERS;
-         colorIndexGL++)
-    {
-        transition->set(ANGLE_GET_INDEXED_TRANSITION_BIT(mFragmentOutput.blend.colorWriteMaskBits,
-                                                         colorIndexGL, 4));
-    }
 }
 
-void GraphicsPipelineDesc::updateMissingOutputsMask(GraphicsPipelineTransitionBits *transition,
-                                                    gl::DrawBufferMask missingOutputsMask)
+void GraphicsPipelineDesc::updateMissingOutputsMask(gl::DrawBufferMask missingOutputsMask)
 {
     if (mFragmentOutput.blendMaskAndLogic.bits.missingOutputsMask != missingOutputsMask.bits())
     {
         SetBitField(mFragmentOutput.blendMaskAndLogic.bits.missingOutputsMask,
                     missingOutputsMask.bits());
-        transition->set(ANGLE_GET_TRANSITION_BIT(mFragmentOutput.blendMaskAndLogic.bits));
     }
 }
 
-void GraphicsPipelineDesc::updateLogicOpEnabled(GraphicsPipelineTransitionBits *transition,
-                                                bool enable)
+void GraphicsPipelineDesc::updateLogicOpEnabled(bool enable)
 {
     mFragmentOutput.blendMaskAndLogic.bits.logicOpEnable = enable;
-    transition->set(ANGLE_GET_TRANSITION_BIT(mFragmentOutput.blendMaskAndLogic.bits));
 }
 
-void GraphicsPipelineDesc::updateLogicOp(GraphicsPipelineTransitionBits *transition,
-                                         VkLogicOp logicOp)
+void GraphicsPipelineDesc::updateLogicOp(VkLogicOp logicOp)
 {
     SetBitField(mFragmentOutput.blendMaskAndLogic.bits.logicOp, logicOp);
-    transition->set(ANGLE_GET_TRANSITION_BIT(mFragmentOutput.blendMaskAndLogic.bits));
 }
 
 void GraphicsPipelineDesc::setDepthTestEnabled(bool enabled)
@@ -4660,32 +4514,25 @@ void GraphicsPipelineDesc::setStencilBackOps(VkStencilOp failOp,
     SetBitField(mShaders.shaders.back.depthFail, depthFailOp);
 }
 
-void GraphicsPipelineDesc::updateDepthTestEnabled(GraphicsPipelineTransitionBits *transition,
-                                                  const gl::DepthStencilState &depthStencilState,
+void GraphicsPipelineDesc::updateDepthTestEnabled(const gl::DepthStencilState &depthStencilState,
                                                   const gl::Framebuffer *drawFramebuffer)
 {
     // Only enable the depth test if the draw framebuffer has a depth buffer.  It's possible that
     // we're emulating a stencil-only buffer with a depth-stencil buffer
     setDepthTestEnabled(depthStencilState.depthTest && drawFramebuffer->hasDepth());
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
 }
 
-void GraphicsPipelineDesc::updateDepthFunc(GraphicsPipelineTransitionBits *transition,
-                                           const gl::DepthStencilState &depthStencilState)
+void GraphicsPipelineDesc::updateDepthFunc(const gl::DepthStencilState &depthStencilState)
 {
     setDepthFunc(gl_vk::GetCompareOp(depthStencilState.depthFunc));
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
 }
 
-void GraphicsPipelineDesc::updateDepthClampEnabled(GraphicsPipelineTransitionBits *transition,
-                                                   bool enabled)
+void GraphicsPipelineDesc::updateDepthClampEnabled(bool enabled)
 {
     setDepthClampEnabled(enabled);
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
 }
 
-void GraphicsPipelineDesc::updateDepthWriteEnabled(GraphicsPipelineTransitionBits *transition,
-                                                   const gl::DepthStencilState &depthStencilState,
+void GraphicsPipelineDesc::updateDepthWriteEnabled(const gl::DepthStencilState &depthStencilState,
                                                    const gl::Framebuffer *drawFramebuffer)
 {
     // Don't write to depth buffers that should not exist
@@ -4694,57 +4541,44 @@ void GraphicsPipelineDesc::updateDepthWriteEnabled(GraphicsPipelineTransitionBit
     if (static_cast<bool>(mShaders.shaders.bits.depthWrite) != depthWriteEnabled)
     {
         setDepthWriteEnabled(depthWriteEnabled);
-        transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
     }
 }
 
-void GraphicsPipelineDesc::updateStencilTestEnabled(GraphicsPipelineTransitionBits *transition,
-                                                    const gl::DepthStencilState &depthStencilState,
+void GraphicsPipelineDesc::updateStencilTestEnabled(const gl::DepthStencilState &depthStencilState,
                                                     const gl::Framebuffer *drawFramebuffer)
 {
     // Only enable the stencil test if the draw framebuffer has a stencil buffer.  It's possible
     // that we're emulating a depth-only buffer with a depth-stencil buffer
     setStencilTestEnabled(depthStencilState.stencilTest && drawFramebuffer->hasStencil());
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
 }
 
-void GraphicsPipelineDesc::updateStencilFrontFuncs(GraphicsPipelineTransitionBits *transition,
-                                                   const gl::DepthStencilState &depthStencilState)
+void GraphicsPipelineDesc::updateStencilFrontFuncs(const gl::DepthStencilState &depthStencilState)
 {
     setStencilFrontFuncs(gl_vk::GetCompareOp(depthStencilState.stencilFunc));
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.front));
 }
 
-void GraphicsPipelineDesc::updateStencilBackFuncs(GraphicsPipelineTransitionBits *transition,
-                                                  const gl::DepthStencilState &depthStencilState)
+void GraphicsPipelineDesc::updateStencilBackFuncs(const gl::DepthStencilState &depthStencilState)
 {
     setStencilBackFuncs(gl_vk::GetCompareOp(depthStencilState.stencilBackFunc));
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.back));
 }
 
-void GraphicsPipelineDesc::updateStencilFrontOps(GraphicsPipelineTransitionBits *transition,
-                                                 const gl::DepthStencilState &depthStencilState)
+void GraphicsPipelineDesc::updateStencilFrontOps(const gl::DepthStencilState &depthStencilState)
 {
     setStencilFrontOps(gl_vk::GetStencilOp(depthStencilState.stencilFail),
                        gl_vk::GetStencilOp(depthStencilState.stencilPassDepthPass),
                        gl_vk::GetStencilOp(depthStencilState.stencilPassDepthFail));
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.front));
 }
 
-void GraphicsPipelineDesc::updateStencilBackOps(GraphicsPipelineTransitionBits *transition,
-                                                const gl::DepthStencilState &depthStencilState)
+void GraphicsPipelineDesc::updateStencilBackOps(const gl::DepthStencilState &depthStencilState)
 {
     setStencilBackOps(gl_vk::GetStencilOp(depthStencilState.stencilBackFail),
                       gl_vk::GetStencilOp(depthStencilState.stencilBackPassDepthPass),
                       gl_vk::GetStencilOp(depthStencilState.stencilBackPassDepthFail));
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.back));
 }
 
-void GraphicsPipelineDesc::updatePolygonOffsetEnabled(GraphicsPipelineTransitionBits *transition,
-                                                      bool enabled)
+void GraphicsPipelineDesc::updatePolygonOffsetEnabled(bool enabled)
 {
     mShaders.shaders.bits.depthBiasEnable = enabled;
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
 }
 
 void GraphicsPipelineDesc::setRenderPassDesc(const RenderPassDesc &renderPassDesc)
@@ -4752,31 +4586,27 @@ void GraphicsPipelineDesc::setRenderPassDesc(const RenderPassDesc &renderPassDes
     mSharedNonVertexInput.renderPass = renderPassDesc;
 }
 
-void GraphicsPipelineDesc::updateSubpass(GraphicsPipelineTransitionBits *transition,
-                                         uint32_t subpass)
+void GraphicsPipelineDesc::updateSubpass(uint32_t subpass)
 {
     if (mSharedNonVertexInput.multisample.bits.subpass != subpass)
     {
         SetBitField(mSharedNonVertexInput.multisample.bits.subpass, subpass);
-        transition->set(ANGLE_GET_TRANSITION_BIT(mSharedNonVertexInput.multisample.bits));
     }
 }
 
-void GraphicsPipelineDesc::updatePatchVertices(GraphicsPipelineTransitionBits *transition,
-                                               GLuint value)
+void GraphicsPipelineDesc::updatePatchVertices(GLuint value)
 {
     SetBitField(mShaders.shaders.bits.patchVertices, value);
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
 }
 
-void GraphicsPipelineDesc::resetSubpass(GraphicsPipelineTransitionBits *transition)
+void GraphicsPipelineDesc::resetSubpass()
 {
-    updateSubpass(transition, 0);
+    updateSubpass(0);
 }
 
-void GraphicsPipelineDesc::nextSubpass(GraphicsPipelineTransitionBits *transition)
+void GraphicsPipelineDesc::nextSubpass()
 {
-    updateSubpass(transition, mSharedNonVertexInput.multisample.bits.subpass + 1);
+    updateSubpass(mSharedNonVertexInput.multisample.bits.subpass + 1);
 }
 
 void GraphicsPipelineDesc::setSubpass(uint32_t subpass)
@@ -4789,26 +4619,20 @@ uint32_t GraphicsPipelineDesc::getSubpass() const
     return mSharedNonVertexInput.multisample.bits.subpass;
 }
 
-void GraphicsPipelineDesc::updateEmulatedDitherControl(GraphicsPipelineTransitionBits *transition,
-                                                       uint16_t value)
+void GraphicsPipelineDesc::updateEmulatedDitherControl(uint16_t value)
 {
     // Make sure we don't waste time resetting this to zero in the common no-dither case.
     ASSERT(value != 0 || mShaders.shaders.emulatedDitherControl != 0);
 
     mShaders.shaders.emulatedDitherControl = value;
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.emulatedDitherControl));
 }
 
-void GraphicsPipelineDesc::updateNonZeroStencilWriteMaskWorkaround(
-    GraphicsPipelineTransitionBits *transition,
-    bool enabled)
+void GraphicsPipelineDesc::updateNonZeroStencilWriteMaskWorkaround(bool enabled)
 {
     mShaders.shaders.bits.nonZeroStencilWriteMaskWorkaround = enabled;
-    transition->set(ANGLE_GET_TRANSITION_BIT(mShaders.shaders.bits));
 }
 
-void GraphicsPipelineDesc::updateRenderPassDesc(GraphicsPipelineTransitionBits *transition,
-                                                const angle::FeaturesVk &features,
+void GraphicsPipelineDesc::updateRenderPassDesc(const angle::FeaturesVk &features,
                                                 const RenderPassDesc &renderPassDesc,
                                                 FramebufferFetchMode framebufferFetchMode)
 {
@@ -4820,15 +4644,6 @@ void GraphicsPipelineDesc::updateRenderPassDesc(GraphicsPipelineTransitionBits *
     if (features.preferDynamicRendering.enabled)
     {
         setRenderPassFramebufferFetchMode(framebufferFetchMode);
-    }
-
-    // The RenderPass is a special case where it spans multiple bits but has no member.
-    constexpr size_t kFirstBit =
-        offsetof(GraphicsPipelineDesc, mSharedNonVertexInput.renderPass) >> kTransitionByteShift;
-    constexpr size_t kBitCount = kRenderPassDescSize >> kTransitionByteShift;
-    for (size_t bit = 0; bit < kBitCount; ++bit)
-    {
-        transition->set(kFirstBit + bit);
     }
 }
 
@@ -5147,10 +4962,7 @@ WaitableMonolithicPipelineCreationTask::~WaitableMonolithicPipelineCreationTask(
 }
 
 // PipelineHelper implementation.
-PipelineHelper::PipelineHelper()
-{
-    mTransitions.reserve(8);
-}
+PipelineHelper::PipelineHelper() = default;
 
 PipelineHelper::~PipelineHelper() = default;
 
@@ -5242,13 +5054,6 @@ angle::Result PipelineHelper::getPreferredPipeline(ContextVk *contextVk,
     *pipelineOut = &mPipeline;
 
     return angle::Result::Continue;
-}
-
-void PipelineHelper::addTransition(GraphicsPipelineTransitionBits bits,
-                                   const GraphicsPipelineDesc *desc,
-                                   PipelineHelper *pipeline)
-{
-    mTransitions.emplace_back(bits, desc, pipeline);
 }
 
 void PipelineHelper::setLinkedLibraryReferences(vk::PipelineHelper *shadersPipeline)

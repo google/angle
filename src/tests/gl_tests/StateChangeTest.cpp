@@ -15306,37 +15306,21 @@ void main()
     EXPECT_PIXEL_RECT_EQ(0, 0, w / 2 - 1, h / 2 - 1, GLColor::blue);
 }
 
-// Test for a bug with the VK_EXT_graphics_pipeline_library implementation in a scenario such as
-// this:
+// Test that fragment output state is not lost with the VK_EXT_graphics_pipeline_library
+// implementation when pipelines are retrieved from cache, in a scenario such as this:
 //
 // - Use blend function A, draw  <-- a new pipeline is created
-// - Use blend function B, draw  <-- a new pipeline is created,
-//                                   new transition from A to B
+// - Use blend function B, draw  <-- a new pipeline is created
 // - Switch to program 2
 // - Use blend function A, draw  <-- a new pipeline is created
 // - Switch to program 1
-// -                       draw  <-- the first pipeline is retrieved from cache,
-//                                   new transition from B to A
-// - Use blend function B, draw  <-- the second pipeline is retrieved from transition
+// -                       draw  <-- the first pipeline is retrieved from cache
+// - Use blend function B, draw  <-- the second pipeline is retrieved from cache
 // - Switch to program 3
 // -                       draw  <-- a new pipeline is created
 //
-// With graphics pipeline library, the fragment output partial pipeline changes as follows:
-//
-// - Use blend function A, draw  <-- a new fragment output pipeline is created
-// - Use blend function B, draw  <-- a new fragment output pipeline is created,
-//                                   new transition from A to B
-// - Switch to program 2
-// - Use blend function A, draw  <-- the first fragment output pipeline is retrieved from cache
-// - Switch to program 1
-// -                       draw  <-- the first monolithic pipeline is retrieved from cache
-// - Use blend function B, draw  <-- the second monolithic pipeline is retrieved from transition
-// - Switch to program 3
-// -                       draw  <-- the second fragment output pipeline is retrieved from cache
-//
-// The bug was that the dirty blend state was discarded when the monolithic pipeline was retrieved
-// through the transition graph, and the last draw call used a stale fragment output pipeline (from
-// the last draw call with function A)
+// The last draw call must use blend function B, even though the previous pipelines of program 1
+// were retrieved from cache instead of being created with the changed blend state.
 //
 TEST_P(StateChangeTestES3, FragmentOutputStateChangeAfterCachedPipelineTransition)
 {
@@ -15395,7 +15379,7 @@ void main()
     drawQuad(drawColor, essl1_shaders::PositionAttrib(), 0.5f);
     // Framebuffer color is now (0.25, 0, 0.25, 0.25+0.25*0.25)
 
-    // Change to the second fragment output state, so it's retrieved through the transition graph.
+    // Change to the second fragment output state, so the second pipeline is retrieved from cache.
     glBlendFunc(GL_ONE, GL_ONE);
     glUniform4f(colorUniformLocation, 0, 0, 0.5, 0.25 - 0.25 * 0.25);
     drawQuad(drawColor, essl1_shaders::PositionAttrib(), 0.5f);

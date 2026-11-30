@@ -1941,7 +1941,7 @@ void DumpPipelineCacheGraph(Renderer *renderer, const std::ostringstream &graph)
     filename += std::to_string(sContextIndex.fetch_add(1));
     filename += ".dump";
 
-    INFO() << "Dumping pipeline cache transition graph to: \"" << filename << "\"";
+    INFO() << "Dumping pipeline cache graph to: \"" << filename << "\"";
 
     std::ofstream out = std::ofstream(filename, std::ofstream::binary);
     if (!out.is_open())

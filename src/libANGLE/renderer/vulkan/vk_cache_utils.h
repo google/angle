@@ -750,17 +750,6 @@ constexpr size_t kGraphicsPipelineDescSumOfSizes =
     kGraphicsPipelineVertexInputStateSize + kGraphicsPipelineShadersStateSize +
     kGraphicsPipelineSharedNonVertexInputStateSize + kGraphicsPipelineFragmentOutputStateSize;
 
-// Number of dirty bits in the dirty bit set.
-constexpr size_t kGraphicsPipelineDirtyBitBytes = 4;
-constexpr static size_t kNumGraphicsPipelineDirtyBits =
-    kGraphicsPipelineDescSumOfSizes / kGraphicsPipelineDirtyBitBytes;
-static_assert(kNumGraphicsPipelineDirtyBits <= 64, "Too many pipeline dirty bits");
-
-// Set of dirty bits. Each bit represents kGraphicsPipelineDirtyBitBytes in the desc.
-using GraphicsPipelineTransitionBits = angle::BitSet<kNumGraphicsPipelineDirtyBits>;
-
-GraphicsPipelineTransitionBits GetGraphicsPipelineTransitionBitsMask(GraphicsPipelineSubset subset);
-
 // Disable padding warnings for a few helper structs that aggregate Vulkan state objects.  These are
 // not used as hash keys, they just simplify passing them around to functions.
 ANGLE_DISABLE_STRUCT_PADDING_WARNINGS
@@ -909,10 +898,7 @@ struct GraphicsPipelineShadersInfo final
 angle::FormatID PatchVertexAttribComponentType(angle::FormatID format,
                                                gl::ComponentType vsInputType);
 
-// State changes are applied through the update methods. Each update method can also have a
-// sibling method that applies the update without marking a state transition. The non-transition
-// update methods are used for internal shader pipelines. Not every non-transition update method
-// is implemented yet as not every state is used in internal shaders.
+// State changes are applied through the update methods.
 class GraphicsPipelineDesc final
 {
   public:
@@ -933,13 +919,6 @@ class GraphicsPipelineDesc final
                       PipelineRobustness contextRobustness,
                       PipelineProtectedAccess contextProtectedAccess);
 
-    // For custom comparisons.
-    template <typename T>
-    const T *getPtr() const
-    {
-        return reinterpret_cast<const T *>(this);
-    }
-
     VkResult initializePipeline(ErrorContext *context,
                                 PipelineCacheAccess *pipelineCache,
                                 GraphicsPipelineSubset subset,
@@ -952,60 +931,46 @@ class GraphicsPipelineDesc final
 
     // Vertex input state. For ES 3.1 this should be separated into binding and attribute.
     void updateVertexInput(ContextVk *contextVk,
-                           GraphicsPipelineTransitionBits *transition,
                            uint32_t attribIndex,
                            GLuint stride,
                            GLuint divisor,
                            angle::FormatID format,
                            GLuint relativeOffset);
-    void updateVertexInputWithStride(ContextVk *contextVk,
-                                     GraphicsPipelineTransitionBits *transition,
-                                     uint32_t attribIndex,
-                                     GLuint stride);
+    void updateVertexInputWithStride(ContextVk *contextVk, uint32_t attribIndex, GLuint stride);
 
     void setVertexShaderComponentTypes(gl::AttributesMask activeAttribLocations,
                                        gl::ComponentTypeMask componentTypeMask);
-    void updateVertexShaderComponentTypes(GraphicsPipelineTransitionBits *transition,
-                                          gl::AttributesMask activeAttribLocations,
+    void updateVertexShaderComponentTypes(gl::AttributesMask activeAttribLocations,
                                           gl::ComponentTypeMask componentTypeMask);
 
     // Input assembly info
     void setTopology(gl::PrimitiveMode drawMode);
-    void updateTopology(GraphicsPipelineTransitionBits *transition, gl::PrimitiveMode drawMode);
-    void updatePrimitiveRestartEnabled(GraphicsPipelineTransitionBits *transition,
-                                       bool primitiveRestartEnabled);
+    void updateTopology(gl::PrimitiveMode drawMode);
+    void updatePrimitiveRestartEnabled(bool primitiveRestartEnabled);
 
     // Viewport states
-    void updateDepthClipControl(GraphicsPipelineTransitionBits *transition, bool negativeOneToOne);
+    void updateDepthClipControl(bool negativeOneToOne);
 
     // Raster states
-    void updatePolygonMode(GraphicsPipelineTransitionBits *transition, gl::PolygonMode polygonMode);
-    void updateCullMode(GraphicsPipelineTransitionBits *transition,
-                        const gl::RasterizerState &rasterState);
-    void updateFrontFace(GraphicsPipelineTransitionBits *transition,
-                         const gl::RasterizerState &rasterState,
-                         bool invertFrontFace);
-    void updateRasterizerDiscardEnabled(GraphicsPipelineTransitionBits *transition,
-                                        bool rasterizerDiscardEnabled);
+    void updatePolygonMode(gl::PolygonMode polygonMode);
+    void updateCullMode(const gl::RasterizerState &rasterState);
+    void updateFrontFace(const gl::RasterizerState &rasterState, bool invertFrontFace);
+    void updateRasterizerDiscardEnabled(bool rasterizerDiscardEnabled);
 
     // Multisample states
     void setRasterizationSamples(uint32_t rasterizationSamples);
-    void updateRasterizationSamples(GraphicsPipelineTransitionBits *transition,
-                                    uint32_t rasterizationSamples);
-    void updateAlphaToCoverageEnable(GraphicsPipelineTransitionBits *transition, bool enable);
-    void updateAlphaToOneEnable(GraphicsPipelineTransitionBits *transition, bool enable);
-    void updateSampleMask(GraphicsPipelineTransitionBits *transition,
-                          uint32_t maskNumber,
-                          uint32_t mask);
+    void updateRasterizationSamples(uint32_t rasterizationSamples);
+    void updateAlphaToCoverageEnable(bool enable);
+    void updateAlphaToOneEnable(bool enable);
+    void updateSampleMask(uint32_t maskNumber, uint32_t mask);
 
-    void updateSampleShading(GraphicsPipelineTransitionBits *transition, bool enable, float value);
+    void updateSampleShading(bool enable, float value);
 
     // RenderPass description.
     const RenderPassDesc &getRenderPassDesc() const { return mSharedNonVertexInput.renderPass; }
 
     void setRenderPassDesc(const RenderPassDesc &renderPassDesc);
-    void updateRenderPassDesc(GraphicsPipelineTransitionBits *transition,
-                              const angle::FeaturesVk &features,
+    void updateRenderPassDesc(const angle::FeaturesVk &features,
                               const RenderPassDesc &renderPassDesc,
                               FramebufferFetchMode framebufferFetchMode);
     void setRenderPassSampleCount(GLint samples);
@@ -1028,32 +993,26 @@ class GraphicsPipelineDesc final
     void setRenderPassColorAttachmentFormat(size_t colorIndexGL, angle::FormatID formatID);
 
     // Blend states
-    void updateBlendEnabled(GraphicsPipelineTransitionBits *transition,
-                            gl::DrawBufferMask blendEnabledMask);
-    void updateBlendFuncs(GraphicsPipelineTransitionBits *transition,
-                          const gl::BlendStateExt &blendStateExt,
+    void updateBlendEnabled(gl::DrawBufferMask blendEnabledMask);
+    void updateBlendFuncs(const gl::BlendStateExt &blendStateExt,
                           gl::DrawBufferMask attachmentMask);
-    void updateBlendEquations(GraphicsPipelineTransitionBits *transition,
-                              const gl::BlendStateExt &blendStateExt,
+    void updateBlendEquations(const gl::BlendStateExt &blendStateExt,
                               gl::DrawBufferMask attachmentMask);
-    void resetBlendFuncsAndEquations(GraphicsPipelineTransitionBits *transition,
-                                     const gl::BlendStateExt &blendStateExt,
+    void resetBlendFuncsAndEquations(const gl::BlendStateExt &blendStateExt,
                                      gl::DrawBufferMask previousAttachmentsMask,
                                      gl::DrawBufferMask newAttachmentsMask);
     void setColorWriteMasks(gl::BlendStateExt::ColorMaskStorage::Type colorMasks,
                             const gl::DrawBufferMask &alphaMask,
                             const gl::DrawBufferMask &enabledDrawBuffers);
     void setSingleColorWriteMask(uint32_t colorIndexGL, VkColorComponentFlags colorComponentFlags);
-    void updateColorWriteMasks(GraphicsPipelineTransitionBits *transition,
-                               gl::BlendStateExt::ColorMaskStorage::Type colorMasks,
+    void updateColorWriteMasks(gl::BlendStateExt::ColorMaskStorage::Type colorMasks,
                                const gl::DrawBufferMask &alphaMask,
                                const gl::DrawBufferMask &enabledDrawBuffers);
-    void updateMissingOutputsMask(GraphicsPipelineTransitionBits *transition,
-                                  gl::DrawBufferMask missingOutputsMask);
+    void updateMissingOutputsMask(gl::DrawBufferMask missingOutputsMask);
 
     // Logic op
-    void updateLogicOpEnabled(GraphicsPipelineTransitionBits *transition, bool enable);
-    void updateLogicOp(GraphicsPipelineTransitionBits *transition, VkLogicOp logicOp);
+    void updateLogicOpEnabled(bool enable);
+    void updateLogicOp(VkLogicOp logicOp);
 
     // Depth/stencil states.
     void setDepthTestEnabled(bool enabled);
@@ -1067,40 +1026,32 @@ class GraphicsPipelineDesc final
     void setStencilBackOps(VkStencilOp failOp, VkStencilOp passOp, VkStencilOp depthFailOp);
     void setStencilFrontWriteMask(uint8_t mask);
     void setStencilBackWriteMask(uint8_t mask);
-    void updateDepthTestEnabled(GraphicsPipelineTransitionBits *transition,
-                                const gl::DepthStencilState &depthStencilState,
+    void updateDepthTestEnabled(const gl::DepthStencilState &depthStencilState,
                                 const gl::Framebuffer *drawFramebuffer);
-    void updateDepthFunc(GraphicsPipelineTransitionBits *transition,
-                         const gl::DepthStencilState &depthStencilState);
-    void updateDepthClampEnabled(GraphicsPipelineTransitionBits *transition, bool enabled);
-    void updateDepthWriteEnabled(GraphicsPipelineTransitionBits *transition,
-                                 const gl::DepthStencilState &depthStencilState,
+    void updateDepthFunc(const gl::DepthStencilState &depthStencilState);
+    void updateDepthClampEnabled(bool enabled);
+    void updateDepthWriteEnabled(const gl::DepthStencilState &depthStencilState,
                                  const gl::Framebuffer *drawFramebuffer);
-    void updateStencilTestEnabled(GraphicsPipelineTransitionBits *transition,
-                                  const gl::DepthStencilState &depthStencilState,
+    void updateStencilTestEnabled(const gl::DepthStencilState &depthStencilState,
                                   const gl::Framebuffer *drawFramebuffer);
-    void updateStencilFrontFuncs(GraphicsPipelineTransitionBits *transition,
-                                 const gl::DepthStencilState &depthStencilState);
-    void updateStencilBackFuncs(GraphicsPipelineTransitionBits *transition,
-                                const gl::DepthStencilState &depthStencilState);
-    void updateStencilFrontOps(GraphicsPipelineTransitionBits *transition,
-                               const gl::DepthStencilState &depthStencilState);
-    void updateStencilBackOps(GraphicsPipelineTransitionBits *transition,
-                              const gl::DepthStencilState &depthStencilState);
+    void updateStencilFrontFuncs(const gl::DepthStencilState &depthStencilState);
+    void updateStencilBackFuncs(const gl::DepthStencilState &depthStencilState);
+    void updateStencilFrontOps(const gl::DepthStencilState &depthStencilState);
+    void updateStencilBackOps(const gl::DepthStencilState &depthStencilState);
 
     // Depth offset.
-    void updatePolygonOffsetEnabled(GraphicsPipelineTransitionBits *transition, bool enabled);
+    void updatePolygonOffsetEnabled(bool enabled);
 
     // Tessellation
-    void updatePatchVertices(GraphicsPipelineTransitionBits *transition, GLuint value);
+    void updatePatchVertices(GLuint value);
 
     // Subpass
-    void resetSubpass(GraphicsPipelineTransitionBits *transition);
-    void nextSubpass(GraphicsPipelineTransitionBits *transition);
+    void resetSubpass();
+    void nextSubpass();
     void setSubpass(uint32_t subpass);
     uint32_t getSubpass() const;
 
-    void updateEmulatedDitherControl(GraphicsPipelineTransitionBits *transition, uint16_t value);
+    void updateEmulatedDitherControl(uint16_t value);
     uint32_t getEmulatedDitherControl() const { return mShaders.shaders.emulatedDitherControl; }
 
     bool isLegacyDitherEnabled() const
@@ -1108,8 +1059,7 @@ class GraphicsPipelineDesc final
         return mSharedNonVertexInput.renderPass.isLegacyDitherEnabled();
     }
 
-    void updateNonZeroStencilWriteMaskWorkaround(GraphicsPipelineTransitionBits *transition,
-                                                 bool enabled);
+    void updateNonZeroStencilWriteMaskWorkaround(bool enabled);
 
     void setSupportsDynamicStateForTest(bool supports)
     {
@@ -1145,7 +1095,7 @@ class GraphicsPipelineDesc final
     }
 
   private:
-    void updateSubpass(GraphicsPipelineTransitionBits *transition, uint32_t subpass);
+    void updateSubpass(uint32_t subpass);
 
     const void *getPipelineSubsetMemory(GraphicsPipelineSubset subset, size_t *sizeOut) const;
 
@@ -1449,61 +1399,6 @@ static_assert(sizeof(SamplerDesc) == 56, "Unexpected SamplerDesc size");
 // Disable warnings about struct padding.
 ANGLE_DISABLE_STRUCT_PADDING_WARNINGS
 
-struct GraphicsPipelineTransition
-{
-    GraphicsPipelineTransition();
-    GraphicsPipelineTransition(const GraphicsPipelineTransition &other);
-    GraphicsPipelineTransition(GraphicsPipelineTransitionBits bits,
-                               const GraphicsPipelineDesc *desc,
-                               PipelineHelper *pipeline);
-
-    GraphicsPipelineTransitionBits bits;
-    const GraphicsPipelineDesc *desc;
-    PipelineHelper *target;
-};
-
-ANGLE_INLINE GraphicsPipelineTransition::GraphicsPipelineTransition() = default;
-
-ANGLE_INLINE GraphicsPipelineTransition::GraphicsPipelineTransition(
-    const GraphicsPipelineTransition &other) = default;
-
-ANGLE_INLINE GraphicsPipelineTransition::GraphicsPipelineTransition(
-    GraphicsPipelineTransitionBits bits,
-    const GraphicsPipelineDesc *desc,
-    PipelineHelper *pipeline)
-    : bits(bits), desc(desc), target(pipeline)
-{}
-
-ANGLE_INLINE bool GraphicsPipelineTransitionMatch(GraphicsPipelineTransitionBits bitsA,
-                                                  GraphicsPipelineTransitionBits bitsB,
-                                                  const GraphicsPipelineDesc &descA,
-                                                  const GraphicsPipelineDesc &descB)
-{
-    if (bitsA != bitsB)
-        return false;
-
-    // We currently mask over 4 bytes of the pipeline description with each dirty bit.
-    // We could consider using 8 bytes and a mask of 32 bits. This would make some parts
-    // of the code faster. The for loop below would scan over twice as many bits per iteration.
-    // But there may be more collisions between the same dirty bit masks leading to different
-    // transitions. Thus there may be additional cost when applications use many transitions.
-    // We should revisit this in the future and investigate using different bit widths.
-    static_assert(sizeof(uint32_t) == kGraphicsPipelineDirtyBitBytes, "Size mismatch");
-
-    const uint32_t *rawPtrA = descA.getPtr<uint32_t>();
-    const uint32_t *rawPtrB = descB.getPtr<uint32_t>();
-
-    for (size_t dirtyBit : bitsA)
-    {
-        if (ANGLE_UNSAFE_TODO(rawPtrA[dirtyBit] != rawPtrB[dirtyBit]))
-        {
-            return false;
-        }
-    }
-
-    return true;
-}
-
 // A class that encapsulates the vk::PipelineCache and associated mutex.  The mutex may be nullptr
 // if synchronization is not necessary.
 class PipelineCacheAccess
@@ -1639,29 +1534,6 @@ class PipelineHelper final : public Resource
     // pipeline released.
     angle::Result getPreferredPipeline(ContextVk *contextVk, const Pipeline **pipelineOut);
 
-    ANGLE_INLINE bool findTransition(GraphicsPipelineTransitionBits bits,
-                                     const GraphicsPipelineDesc &desc,
-                                     PipelineHelper **pipelineOut) const
-    {
-        // Search could be improved using sorting or hashing.
-        for (const GraphicsPipelineTransition &transition : mTransitions)
-        {
-            if (GraphicsPipelineTransitionMatch(transition.bits, bits, *transition.desc, desc))
-            {
-                *pipelineOut = transition.target;
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    void addTransition(GraphicsPipelineTransitionBits bits,
-                       const GraphicsPipelineDesc *desc,
-                       PipelineHelper *pipeline);
-
-    const std::vector<GraphicsPipelineTransition> &getTransitions() const { return mTransitions; }
-
     void setComputePipeline(Pipeline &&pipeline, CacheLookUpFeedback feedback)
     {
         ASSERT(!mPipeline.valid());
@@ -1684,7 +1556,6 @@ class PipelineHelper final : public Resource
   private:
     void reset();
 
-    std::vector<GraphicsPipelineTransition> mTransitions;
     Pipeline mPipeline;
     CacheLookUpFeedback mCacheLookUpFeedback           = CacheLookUpFeedback::None;
     CacheLookUpFeedback mMonolithicCacheLookUpFeedback = CacheLookUpFeedback::None;
