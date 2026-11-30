@@ -235,6 +235,7 @@ vars = {
   'checkout_angle_restricted_trace_car_chase': 'checkout_angle_restricted_traces',
   'checkout_angle_restricted_trace_car_parking_multiplayer': 'checkout_extra_traces',
   'checkout_angle_restricted_trace_car_race_3d': 'checkout_extra_traces',
+  'checkout_angle_restricted_trace_carnival_tycoon': 'checkout_angle_restricted_traces',
   'checkout_angle_restricted_trace_carrom_pool_disc_game': 'checkout_extra_traces',
   'checkout_angle_restricted_trace_cash_frenzy_casino_slots': 'checkout_extra_traces',
   'checkout_angle_restricted_trace_cashman_casino': 'checkout_extra_traces',
@@ -392,10 +393,11 @@ vars = {
   'checkout_angle_restricted_trace_love_and_deepspace': 'checkout_extra_traces',
   'checkout_angle_restricted_trace_ludo_king': 'checkout_extra_traces',
   'checkout_angle_restricted_trace_lumino_city': 'checkout_extra_traces',
-  'checkout_angle_restricted_trace_mafia_city': 'checkout_angle_restricted_traces',
+  'checkout_angle_restricted_trace_mafia_city': 'checkout_extra_traces',
   'checkout_angle_restricted_trace_magic_rush_heroes': 'checkout_extra_traces',
+  'checkout_angle_restricted_trace_magic_the_gathering_arena': 'checkout_angle_restricted_traces',
   'checkout_angle_restricted_trace_magic_tiles_3': 'checkout_extra_traces',
-  'checkout_angle_restricted_trace_magicabin': 'checkout_angle_restricted_traces',
+  'checkout_angle_restricted_trace_magicabin': 'checkout_extra_traces',
   'checkout_angle_restricted_trace_manhattan_10': 'checkout_extra_traces',
   'checkout_angle_restricted_trace_manhattan_31': 'checkout_angle_restricted_traces',
   'checkout_angle_restricted_trace_mario_kart_tour': 'checkout_extra_traces',
@@ -2277,6 +2279,16 @@ deps = {
       'dep_type': 'cipd',
       'condition': 'checkout_angle_restricted_trace_car_race_3d',
   },
+  'src/tests/restricted_traces/carnival_tycoon': {
+      'packages': [
+        {
+            'package': 'angle/traces/carnival_tycoon',
+            'version': 'version:2',
+        },
+      ],
+      'dep_type': 'cipd',
+      'condition': 'checkout_angle_restricted_trace_carnival_tycoon',
+  },
   'src/tests/restricted_traces/carrom_pool_disc_game': {
       'packages': [
         {
@@ -3866,6 +3878,16 @@ deps = {
       ],
       'dep_type': 'cipd',
       'condition': 'checkout_angle_restricted_trace_magic_rush_heroes',
+  },
+  'src/tests/restricted_traces/magic_the_gathering_arena': {
+      'packages': [
+        {
+            'package': 'angle/traces/magic_the_gathering_arena',
+            'version': 'version:2',
+        },
+      ],
+      'dep_type': 'cipd',
+      'condition': 'checkout_angle_restricted_trace_magic_the_gathering_arena',
   },
   'src/tests/restricted_traces/magic_tiles_3': {
       'packages': [
