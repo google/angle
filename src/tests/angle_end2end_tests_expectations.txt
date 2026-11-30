@@ -3204,6 +3204,7 @@
 // Untriaged failures on Pixel 10 / GLES
 349994211 IR PIXEL10 GLES : GLSLTest_ES31.StructArraySamplerWithShortCircuitedSideEffectInIndex/* = SKIP
 349994211 IR PIXEL10 GLES : GLSLTest.ConstantFoldedConstantsRetainPrecision/* = SKIP
+349994211 IR PIXEL10 GLES : EmitWhileAsForWithLatchTest.NestedForSwitchWhileContinueVectorOut/* = SKIP
 
 // ClipCullDistance related IR failures on Vulkan
 42264006 IR VULKAN : ClipCullDistanceTest.*GeometryShader/* = SKIP
