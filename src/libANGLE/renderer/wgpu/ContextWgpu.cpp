@@ -1412,13 +1412,14 @@ angle::Result ContextWgpu::handleDirtyViewport(DirtyBits::Iterator *dirtyBitsIte
 
     // This clamping should be done by the front end. WebGPU requires values in this range.
     ASSERT(depthMin >= 0 && depthMin <= 1);
-    ASSERT(depthMin >= 0 && depthMin <= 1);
+    ASSERT(depthMax >= 0 && depthMax <= 1);
 
     // WebGPU requires that the maxDepth is at least minDepth. WebGL requires the same but core GL
-    // ES does not.
+    // ES does not. Swap an inverted depth range here; the vertex shader compensates by flipping
+    // gl_Position.z when the driver uniform depth range has near > far.
     if (depthMin > depthMax)
     {
-        UNIMPLEMENTED();
+        std::swap(depthMin, depthMax);
     }
 
     bool isDefaultViewport = (clampedViewport == framebufferRect) && depthMin == 0 && depthMax == 1;

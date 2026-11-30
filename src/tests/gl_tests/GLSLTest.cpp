@@ -3393,6 +3393,65 @@ void main()
     EXPECT_GL_NO_ERROR();
 }
 
+// Test an inverted depth range (near > far), which GLES allows but WebGPU viewports do not.  The
+// window-space depth is output as color through gl_FragCoord.z (red = z, blue = 1 - z), and is
+// also checked against the depth test.
+TEST_P(GLSLTest, InvertedDepthRange)
+{
+    constexpr char kFS[] = R"(precision mediump float;
+void main()
+{
+    gl_FragColor = vec4(gl_FragCoord.z, 0.0, 1.0 - gl_FragCoord.z, 1.0);
+})";
+
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+
+    GLTexture color;
+    glBindTexture(GL_TEXTURE_2D, color);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, getWindowWidth(), getWindowHeight(), 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, nullptr);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
+
+    GLRenderbuffer depth;
+    glBindRenderbuffer(GL_RENDERBUFFER, depth);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, getWindowWidth(),
+                          getWindowHeight());
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Passthrough(), kFS);
+
+    const int x = getWindowWidth() / 2;
+    const int y = getWindowHeight() / 2;
+
+    // Window depth = near + (far - near) * (z_ndc + 1) / 2.
+    glDepthRangef(0.75f, 0.25f);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClearDepthf(0.5f);
+
+    // NDC z = -0.5 -> window depth 0.625.
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    drawQuad(program, essl1_shaders::PositionAttrib(), -0.5f);
+    EXPECT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_NEAR(x, y, GLColor(159, 0, 96, 255), 2);
+
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+
+    // NDC z = 0.5 -> window depth 0.375 < 0.5 -> passes the depth test.
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_NEAR(x, y, GLColor(96, 0, 159, 255), 2);
+
+    // NDC z = -0.5 -> window depth 0.625 > 0.5 -> fails the depth test.
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    drawQuad(program, essl1_shaders::PositionAttrib(), -0.5f);
+    EXPECT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(x, y, GLColor::black);
+}
+
 // Test that gl_DepthRange is not stored as a uniform location. Since uniforms
 // beginning with "gl_" are filtered out by our validation logic, we must
 // bypass the validation to test the behaviour of the implementation.
@@ -3416,6 +3475,63 @@ void main()
     drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
 
     EXPECT_GL_NO_ERROR();
+}
+
+// Test that gl_DepthRange works in both vertex and fragment shaders and updates with glDepthRangef.
+// The left half outputs the vertex shader's gl_DepthRange and the right half outputs the fragment
+// shader's, encoding diff as diff * 0.5 + 0.5 so negative diff values are distinguishable from 0.
+TEST_P(GLSLTest, DepthRangeInShader)
+{
+    constexpr char kVS[] = R"(attribute vec4 a_position;
+varying vec4 v_depthRange;
+varying float v_posX;
+void main()
+{
+    v_depthRange = vec4(gl_DepthRange.near, gl_DepthRange.far, gl_DepthRange.diff * 0.5 + 0.5, 1.0);
+    v_posX = a_position.x;
+    gl_Position = a_position;
+})";
+    constexpr char kFS[] = R"(precision mediump float;
+varying vec4 v_depthRange;
+varying float v_posX;
+void main()
+{
+    if (v_posX < 0.0)
+    {
+        gl_FragColor = v_depthRange;
+    }
+    else
+    {
+        gl_FragColor =
+            vec4(gl_DepthRange.near, gl_DepthRange.far, gl_DepthRange.diff * 0.5 + 0.5, 1.0);
+    }
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+    glUseProgram(program);
+
+    const int leftX  = getWindowWidth() / 4;
+    const int rightX = 3 * getWindowWidth() / 4;
+    const int midY   = getWindowHeight() / 2;
+
+    glDepthRangef(0.0f, 1.0f);
+    drawQuad(program, "a_position", 0.5f);
+    EXPECT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(leftX, midY, GLColor(0, 255, 255, 255));
+    EXPECT_PIXEL_COLOR_EQ(rightX, midY, GLColor(0, 255, 255, 255));
+
+    glDepthRangef(0.25f, 0.75f);
+    drawQuad(program, "a_position", 0.5f);
+    EXPECT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_NEAR(leftX, midY, GLColor(64, 191, 191, 255), 2);
+    EXPECT_PIXEL_COLOR_NEAR(rightX, midY, GLColor(64, 191, 191, 255), 2);
+
+    // Inverted depth range: diff = -0.5 encodes to 0.25 (~64).
+    glDepthRangef(0.75f, 0.25f);
+    drawQuad(program, "a_position", 0.5f);
+    EXPECT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_NEAR(leftX, midY, GLColor(191, 64, 64, 255), 2);
+    EXPECT_PIXEL_COLOR_NEAR(rightX, midY, GLColor(191, 64, 64, 255), 2);
 }
 
 std::string GenerateSmallPowShader(double base, double exponent)

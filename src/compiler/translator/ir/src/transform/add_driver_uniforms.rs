@@ -260,12 +260,20 @@ impl DriverUniforms {
         builder.load(ir_meta, field)
     }
 
+    pub fn depth_range_near_far<Container: instruction::InstructionContainer>(
+        &self,
+        ir_meta: &mut IRMeta,
+        builder: &mut instruction::Builder<Container>,
+    ) -> TypedId {
+        self.load_field(ir_meta, self.field_index.depth_range.unwrap(), builder)
+    }
+
     pub fn depth_range<Container: instruction::InstructionContainer>(
         &self,
         ir_meta: &mut IRMeta,
         builder: &mut instruction::Builder<Container>,
     ) -> TypedId {
-        let field = self.load_field(ir_meta, self.field_index.depth_range.unwrap(), builder);
+        let field = self.depth_range_near_far(ir_meta, builder);
         // The depth range uniform is a vec2, with `near` in the first and `far` in the second
         // component.  The expected result is a struct of gl_DepthRangeParams type with these fields
         // as well as a `diff` field.

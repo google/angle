@@ -112,6 +112,7 @@
 //   - Validate built-ins that accept an out or inout parameter, that the corresponding parameter is
 //     passed a Pointer at the call site.  For that matter, do the same for user function calls too.
 //   - Field names must not be empty, unless for built-ins for which it they must be empty.
+//   - Validate that read-only built-ins are never written to.
 
 use crate::ir::*;
 use crate::traverser::BlockKind;

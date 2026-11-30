@@ -1044,15 +1044,14 @@ impl ast::Target for WgslOutputGenerator {
                 } else {
                     // All gatherable default uniforms have been moved into
                     // `ANGLE_defaultUniformBlock` by `gather_default_uniforms`. Any remaining
-                    // non-block `Uniform` global must be an inactive variable, a built-in
-                    // (`gl_DepthRange`), or an opaque uniform.
+                    // non-block `Uniform` global must be an inactive variable or an opaque
+                    // uniform.
                     let base_type = ir_meta.get_type(
                         ir_meta.get_base_element_type(ir_meta.get_pointee_type(var.type_id)),
                     );
                     debug_assert!(
                         var.is_dead_code_eliminated
                             || ir_meta.get_type(var.type_id).is_dead_code_eliminated()
-                            || var.built_in.is_some()
                             || base_type.is_opaque()
                     );
                 }
