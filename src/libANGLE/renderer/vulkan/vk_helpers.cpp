@@ -2778,12 +2778,15 @@ void RenderPassCommandBufferHelper::updateRenderPassColorClear(PackedAttachmentI
     mAttachmentOps.setClearOp(colorIndexVk);
     mClearValues.storeColor(colorIndexVk, clearValue);
     mColorAttachments[colorIndexVk].setClearLoadOp(clearValue);
+    mColorAttachments[colorIndexVk].restoreContentAfterClear(getRenderPassWriteCommandCount());
 }
 
 void RenderPassCommandBufferHelper::updateRenderPassDepthStencilClear(
     VkImageAspectFlags aspectFlags,
     const VkClearValue &clearValue)
 {
+    uint32_t currentCmdCount = getRenderPassWriteCommandCount();
+
     // Don't overwrite prior clear values for individual aspects.
     VkClearValue combinedClearValue = mClearValues[mDepthStencilAttachmentIndex];
 
@@ -2792,6 +2795,7 @@ void RenderPassCommandBufferHelper::updateRenderPassDepthStencilClear(
         mAttachmentOps.setClearOp(mDepthStencilAttachmentIndex);
         combinedClearValue.depthStencil.depth = clearValue.depthStencil.depth;
         mDepthAttachment.setClearLoadOp(clearValue);
+        mDepthAttachment.restoreContentAfterClear(currentCmdCount);
     }
 
     if ((aspectFlags & VK_IMAGE_ASPECT_STENCIL_BIT) != 0)
@@ -2799,6 +2803,7 @@ void RenderPassCommandBufferHelper::updateRenderPassDepthStencilClear(
         mAttachmentOps.setClearStencilOp(mDepthStencilAttachmentIndex);
         combinedClearValue.depthStencil.stencil = clearValue.depthStencil.stencil;
         mStencilAttachment.setClearLoadOp(clearValue);
+        mStencilAttachment.restoreContentAfterClear(currentCmdCount);
     }
 
     // Bypass special D/S handling. This clear values array stores values packed.
