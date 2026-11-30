@@ -1203,10 +1203,10 @@
             "name": "limit_vertex_outputs_at_link_time",
             "category": "Workarounds",
             "description": [
-                "Reject linking programs whose consumed vertex shader outputs exceed ",
-                "GL_MAX_VARYING_COMPONENTS."
+                "Reject linking programs whose consumed vertex shader outputs or declared ",
+                "vertex/fragment varying locations exceed GL_MAX_VARYING_COMPONENTS."
             ],
-            "issue": "https://crbug.com/585791244"
+            "issue": "https://crbug.com/585791244 https://crbug.com/589315759"
         },
         {
             "name": "flush_before_user_framebuffer_read_pixels",

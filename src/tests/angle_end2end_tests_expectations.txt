@@ -572,6 +572,10 @@
 // NVIDIA is prone to losing data outside the BASE/MAX range.
 553117511 NVIDIA OPENGL : CopyTextureTestES3.ImmutableSourceLevelOutsideBaseMaxRange/* = SKIP
 553117511 NVIDIA GLES : CopyTextureTestES3.ImmutableSourceLevelOutsideBaseMaxRange/* = SKIP
+// NVIDIA GLES fails to pack more than 2 * GL_MAX_VARYING_VECTORS scalar varyings (error C7595).
+42262492 NVIDIA GLES : LinkAndRelinkVertexOutputLimitTest.EnforcesDeclaredVaryingLimitInESSL1/* = SKIP
+42262492 NVIDIA GLES : LinkAndRelinkVertexOutputLimitTestES3.Declared*VaryingLimit/* = SKIP
+42262492 NVIDIA GLES : LinkAndRelinkVertexOutputLimitTestES3.PreservesInstalledExecutableAcrossFailedDeclaredVaryingRelink/* = SKIP
 
 // Failing on NVidia OpenGL
 549916890 NVIDIA OPENGL : Texture2DArrayIncreaseLayersTestES3.CompressedDescendingMipRespecification/* = SKIP

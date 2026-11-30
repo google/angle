@@ -2911,10 +2911,11 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     // https://crbug.com/587099668
     ANGLE_FEATURE_CONDITION(features, finishBeforeDeletingEGLImageRenderbuffer, isPowerVR);
 
-    // PowerVR drivers have a fixed 60-entry internal vertex output table even when reporting
-    // GL_MAX_VARYING_VECTORS > 15. Clamp GL_MAX_VARYING_VECTORS to 15 (60 components) and reject
-    // linking programs whose consumed vertex shader outputs exceed GL_MAX_VARYING_COMPONENTS.
-    // https://crbug.com/585791244
+    // PowerVR drivers have fixed 60-entry internal vertex-output and varying-location tables even
+    // when reporting GL_MAX_VARYING_VECTORS > 15. Clamp GL_MAX_VARYING_VECTORS to 15 (60
+    // components) and reject linking programs whose consumed vertex shader outputs or declared
+    // per-stage varying locations exceed GL_MAX_VARYING_COMPONENTS.
+    // https://crbug.com/585791244, https://crbug.com/589315759
     ANGLE_FEATURE_CONDITION(features, limitMaxVaryingVectorsTo15, isPowerVR);
     ANGLE_FEATURE_CONDITION(features, limitVertexOutputsAtLinkTime, isPowerVR);
 
@@ -3894,7 +3895,7 @@ std::string GetVersionString(const FunctionsGL *functions)
 namespace
 {
 
-size_t CountBasicTypeVertexOutputs(GLenum type, bool allowComponentSplit)
+size_t CountBasicTypeVaryingLocations(GLenum type, bool allowComponentSplit)
 {
     if (type == GL_NONE)
     {
@@ -3921,8 +3922,8 @@ CheckedNumeric<size_t> CountArrayElements(const sh::ShaderVariable &var)
     return elements;
 }
 
-CheckedNumeric<size_t> CountVariableVertexOutputs(const sh::ShaderVariable &var,
-                                                  bool allowComponentSplit)
+CheckedNumeric<size_t> CountVariableVaryingLocations(const sh::ShaderVariable &var,
+                                                     bool allowComponentSplit)
 {
     const CheckedNumeric<size_t> elements = CountArrayElements(var);
     if (var.isStruct())
@@ -3932,13 +3933,118 @@ CheckedNumeric<size_t> CountVariableVertexOutputs(const sh::ShaderVariable &var,
         {
             if (!field.isBuiltIn())
             {
-                fieldSum += CountVariableVertexOutputs(field, allowComponentSplit);
+                fieldSum += CountVariableVaryingLocations(field, allowComponentSplit);
             }
         }
         return elements * fieldSum;
     }
 
-    return elements * CountBasicTypeVertexOutputs(var.type, allowComponentSplit);
+    return elements * CountBasicTypeVaryingLocations(var.type, allowComponentSplit);
+}
+
+void AccumulateClipOrCullDistance(const sh::ShaderVariable &var,
+                                  size_t *effectiveSize,
+                                  CheckedNumeric<size_t> *total)
+{
+    if (var.arraySizes.size() == 1u && var.arraySizes[0] == 0u)
+    {
+        return;
+    }
+
+    const CheckedNumeric<size_t> count = CountArrayElements(var);
+    size_t validCount                  = 0u;
+    if (!count.AssignIfValid(&validCount))
+    {
+        *total += count;
+        return;
+    }
+    if (validCount > *effectiveSize)
+    {
+        *total += validCount - *effectiveSize;
+        *effectiveSize = validCount;
+    }
+}
+
+struct BuiltInVaryingCounts
+{
+    CheckedNumeric<size_t> locations = 0u;
+    size_t effectiveClipDistanceSize = 0u;
+    size_t effectiveCullDistanceSize = 0u;
+};
+
+BuiltInVaryingCounts CountBuiltInVaryingLocations(const gl::CompiledShaderState &shader,
+                                                  bool isOutput,
+                                                  bool includeGlPosition)
+{
+    BuiltInVaryingCounts result;
+    if (includeGlPosition)
+    {
+        result.locations += 1u;
+    }
+
+    bool countedPointSize            = false;
+    bool countedLayer                = false;
+    result.effectiveClipDistanceSize = static_cast<size_t>(
+        std::max(0, isOutput ? shader.clipDistanceSize : shader.inputClipDistanceSize));
+    result.effectiveCullDistanceSize = static_cast<size_t>(
+        std::max(0, isOutput ? shader.cullDistanceSize : shader.inputCullDistanceSize));
+    result.locations += result.effectiveClipDistanceSize;
+    result.locations += result.effectiveCullDistanceSize;
+
+    const std::vector<sh::ShaderVariable> &varyings =
+        isOutput ? shader.outputVaryings : shader.inputVaryings;
+    for (const sh::ShaderVariable &var : varyings)
+    {
+        if (!var.isBuiltIn() || (!var.active && !var.staticUse) || var.name == "gl_Position")
+        {
+            continue;
+        }
+        if (var.name == "gl_PointSize")
+        {
+            if (!countedPointSize)
+            {
+                result.locations += 1u;
+                countedPointSize = true;
+            }
+        }
+        else if (var.name == "gl_ClipDistance")
+        {
+            AccumulateClipOrCullDistance(var, &result.effectiveClipDistanceSize, &result.locations);
+        }
+        else if (var.name == "gl_CullDistance")
+        {
+            AccumulateClipOrCullDistance(var, &result.effectiveCullDistanceSize, &result.locations);
+        }
+        else if (isOutput)
+        {
+            if (var.name == "gl_Layer")
+            {
+                if (countedLayer)
+                {
+                    continue;
+                }
+                countedLayer = true;
+            }
+            result.locations += CountVariableVaryingLocations(var, /*allowComponentSplit=*/false);
+        }
+    }
+
+    // OVR_multiview2 may synthesize gl_Layer and/or a multiview varying during shader translation.
+    if (isOutput && shader.numViews != -1)
+    {
+        result.locations += countedLayer ? 1u : 2u;
+    }
+
+    // Translating vertex clip/cull distance via DeclarePerVertexBlocks may declare gl_PointSize
+    // even when absent from outputVaryings.
+    if (isOutput &&
+        (result.effectiveClipDistanceSize > 0u || result.effectiveCullDistanceSize > 0u) &&
+        !countedPointSize)
+    {
+        result.locations += 1u;
+    }
+
+    return result;
 }
 
 }  // namespace
@@ -3955,75 +4061,9 @@ bool CountMaxVertexOutputs(
 
     // gl_Position always counts as one vertex output (ShaderGL::compile sets initGLPosition = true
     // on vertex shaders after variable collection).
-    CheckedNumeric<size_t> totalOutputs = 1u;
-    bool countedPointSize               = false;
-    bool countedLayer                   = false;
-    size_t effectiveClipDistanceSize =
-        static_cast<size_t>(std::max(0, vertexShader.clipDistanceSize));
-    size_t effectiveCullDistanceSize =
-        static_cast<size_t>(std::max(0, vertexShader.cullDistanceSize));
-    totalOutputs += effectiveClipDistanceSize;
-    totalOutputs += effectiveCullDistanceSize;
-
-    auto accumulateClipOrCullDistance = [&](const sh::ShaderVariable &var, size_t *effectiveSize) {
-        const CheckedNumeric<size_t> count = CountArrayElements(var);
-        size_t validCount                  = 0u;
-        if (!count.AssignIfValid(&validCount))
-        {
-            totalOutputs += count;
-            return;
-        }
-        if (validCount > *effectiveSize)
-        {
-            totalOutputs += validCount - *effectiveSize;
-            *effectiveSize = validCount;
-        }
-    };
-
-    for (const sh::ShaderVariable &var : vertexShader.outputVaryings)
-    {
-        if (!var.isBuiltIn() || !var.staticUse || var.name == "gl_Position")
-        {
-            continue;
-        }
-        if (var.name == "gl_PointSize")
-        {
-            if (!countedPointSize)
-            {
-                totalOutputs += 1u;
-                countedPointSize = true;
-            }
-        }
-        else if (var.name == "gl_ClipDistance")
-        {
-            accumulateClipOrCullDistance(var, &effectiveClipDistanceSize);
-        }
-        else if (var.name == "gl_CullDistance")
-        {
-            accumulateClipOrCullDistance(var, &effectiveCullDistanceSize);
-        }
-        else
-        {
-            if (var.name == "gl_Layer")
-            {
-                countedLayer = true;
-            }
-            totalOutputs += CountVariableVertexOutputs(var, /*allowComponentSplit=*/false);
-        }
-    }
-
-    // OVR_multiview2 may synthesize gl_Layer and/or a multiview varying during shader translation.
-    if (vertexShader.numViews != -1)
-    {
-        totalOutputs += countedLayer ? 1u : 2u;
-    }
-
-    // Translating clip/cull distance via DeclarePerVertexBlocks may declare gl_PointSize even when
-    // absent from vertexShader.outputVaryings.
-    if ((effectiveClipDistanceSize > 0u || effectiveCullDistanceSize > 0u) && !countedPointSize)
-    {
-        totalOutputs += 1u;
-    }
+    const BuiltInVaryingCounts builtIns =
+        CountBuiltInVaryingLocations(vertexShader, /*isOutput=*/true, /*includeGlPosition=*/true);
+    CheckedNumeric<size_t> totalOutputs = builtIns.locations;
 
     // User varyings output from the vertex shader: count those statically read by the next stage
     // (e.g. fragment shader), and for separable programs also count unmatched outputs
@@ -4037,7 +4077,7 @@ bool CountMaxVertexOutputs(
              (isSeparable && ref.backShader == nullptr)))
         {
             totalOutputs +=
-                CountVariableVertexOutputs(*ref.frontShader, /*allowComponentSplit=*/true);
+                CountVariableVaryingLocations(*ref.frontShader, /*allowComponentSplit=*/true);
         }
     }
 
@@ -4056,22 +4096,55 @@ bool CountMaxVertexOutputs(
                 }
                 if (tfVarying.name == "gl_ClipDistance")
                 {
-                    elementCount = std::max(elementCount, effectiveClipDistanceSize);
+                    elementCount = std::max(elementCount, builtIns.effectiveClipDistanceSize);
                 }
                 else if (tfVarying.name == "gl_CullDistance")
                 {
-                    elementCount = std::max(elementCount, effectiveCullDistanceSize);
+                    elementCount = std::max(elementCount, builtIns.effectiveCullDistanceSize);
                 }
             }
             totalOutputs += CheckedNumeric<size_t>(elementCount) *
-                            CountBasicTypeVertexOutputs(tfVarying.type,
-                                                        /*allowComponentSplit=*/false);
+                            CountBasicTypeVaryingLocations(tfVarying.type,
+                                                           /*allowComponentSplit=*/false);
         }
     }
 
     if (!totalOutputs.AssignIfValid(outVertexOutputCount))
     {
         *outVertexOutputCount = 0u;
+        return false;
+    }
+
+    return true;
+}
+
+bool CountDeclaredShaderVaryingLocations(const gl::CompiledShaderState &shader,
+                                         bool isOutput,
+                                         size_t *outVaryingLocationCount)
+{
+    ASSERT(outVaryingLocationCount != nullptr);
+
+    // PowerVR's per-stage varying location table excludes gl_Position (registers 0..3) and numbers
+    // all declared non-gl_Position varyings 1..N regardless of whether a downstream stage consumes
+    // them (crbug.com/589315759).
+    CheckedNumeric<size_t> totalLocations =
+        CountBuiltInVaryingLocations(shader, isOutput, /*includeGlPosition=*/false).locations;
+
+    const std::vector<sh::ShaderVariable> &varyings =
+        isOutput ? shader.outputVaryings : shader.inputVaryings;
+    for (const sh::ShaderVariable &varying : varyings)
+    {
+        if (varying.isBuiltIn() || varying.structOrBlockName == "gl_PerVertex")
+        {
+            continue;
+        }
+
+        totalLocations += CountVariableVaryingLocations(varying, /*allowComponentSplit=*/false);
+    }
+
+    if (!totalLocations.AssignIfValid(outVaryingLocationCount))
+    {
+        *outVaryingLocationCount = 0u;
         return false;
     }
 

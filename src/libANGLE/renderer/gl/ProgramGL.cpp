@@ -458,6 +458,9 @@ angle::Result ProgramGL::linkJobImpl(const gl::Extensions &extensions,
     ANGLE_TRACE_EVENT0("gpu.angle", "ProgramGL::linkJobImpl");
     const gl::ProgramExecutable &executable = mState.getExecutable();
 
+    // Enforce both consumed vertex output limits (crbug.com/585791244) and declared vertex/fragment
+    // varying location limits (crbug.com/589315759) before attaching shaders or invoking native
+    // glLinkProgram.
     if (mFeatures.limitVertexOutputsAtLinkTime.enabled)
     {
         const gl::SharedCompiledShaderState &vertexShader =
@@ -473,6 +476,35 @@ angle::Result ProgramGL::linkJobImpl(const gl::Extensions &extensions,
             {
                 executable.getInfoLog() << "Vertex shader outputs exceed implementation limit ("
                                         << maxVaryingComponents << ").";
+                return angle::Result::Stop;
+            }
+
+            size_t declaredOutputLocations = 0;
+            if (!CountDeclaredShaderVaryingLocations(*vertexShader, /*isOutput=*/true,
+                                                     &declaredOutputLocations) ||
+                declaredOutputLocations > maxVaryingComponents)
+            {
+                executable.getInfoLog()
+                    << "Vertex shader declared output varying locations exceed implementation "
+                       "limit ("
+                    << maxVaryingComponents << ").";
+                return angle::Result::Stop;
+            }
+        }
+
+        const gl::SharedCompiledShaderState &fragmentShader =
+            mState.getAttachedShader(gl::ShaderType::Fragment);
+        if (fragmentShader)
+        {
+            size_t declaredInputLocations = 0;
+            if (!CountDeclaredShaderVaryingLocations(*fragmentShader, /*isOutput=*/false,
+                                                     &declaredInputLocations) ||
+                declaredInputLocations > maxVaryingComponents)
+            {
+                executable.getInfoLog()
+                    << "Fragment shader declared input varying locations exceed implementation "
+                       "limit ("
+                    << maxVaryingComponents << ").";
                 return angle::Result::Stop;
             }
         }
