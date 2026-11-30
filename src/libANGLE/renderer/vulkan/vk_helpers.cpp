@@ -8801,6 +8801,7 @@ void ImageHelper::redefineLevels(ErrorContext *context,
                                  gl::OwnerLevel levelGLEnd)
 {
     removeStagedUpdates(context, levelGLStart, levelGLEnd);
+
     if (valid())
     {
         for (gl::OwnerLevel level = levelGLStart; level <= levelGLEnd; ++level)
@@ -8815,6 +8816,9 @@ void ImageHelper::redefineLevels(ErrorContext *context,
             }
         }
     }
+
+    // The image needs to be recreated, so previous clear is no longer effective.
+    mCurrentSingleClearValue.reset();
 }
 
 void ImageHelper::redefineSingleSubresource(ContextVk *contextVk,
@@ -8836,6 +8840,9 @@ void ImageHelper::redefineSingleSubresource(ContextVk *contextVk,
             }
         }
     }
+
+    // The image needs to be recreated, so previous clear is no longer effective.
+    mCurrentSingleClearValue.reset();
 }
 
 angle::Result ImageHelper::stageSubresourceUpdate(ContextVk *contextVk,
@@ -9830,8 +9837,8 @@ void ImageHelper::invalidateSubresourceContentImpl(vk::ErrorContext *context,
     }
 
     // The VkImage data has been invalidated, the previous storeOp maybe turned into DontCare, which
-    // means there is no grantee that it still contains mCurrentSingleClearValue data. THis is also
-    // consistent with mVkImageContentDefined since we have just cleared the bits.
+    // means there is no guarantee that it still contains mCurrentSingleClearValue data. This is
+    // also consistent with mVkImageContentDefined since we have just cleared the bits.
     mCurrentSingleClearValue.reset();
 
     // If there are emulated channels, stage a clear to make sure those channels continue to contain

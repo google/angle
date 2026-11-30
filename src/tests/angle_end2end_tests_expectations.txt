@@ -636,6 +636,8 @@
 536046166 WIN INTEL VULKAN : FramebufferTest_ES31_MSAA.MultisampleStencilSampling/*EmulatedPrerotation* = SKIP
 540256225 INTEL VULKAN : ImageTestES3.SourceYUVTextureTargetExternalRGBSample/* = SKIP
 576082230 LINUX INTEL VULKAN : StateChangeTestES31.PatchVertices/* = SKIP
+591909154 LINUX INTEL VULKAN : RobustResourceInitTestES3.Texture2DRedefineRGB/* = SKIP
+591909154 LINUX INTEL VULKAN : RobustResourceInitTestES3.Texture2DRedefineRGBMultiLevelReadBack/* = SKIP
 
 // Robust init of OOB framebuffer reads is not zero'd
 500528706 VULKAN : CopyTexImageTestRobustResourceInit.OOBReadShouldBeZeroInit/* = SKIP
