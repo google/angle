@@ -2898,6 +2898,8 @@
 42267100 AST WGPU : GLSLTest_ES3.FragCoordZW/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.InterfaceVsPrivateVariableNameCollision/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.MixFloatFloatBool*/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.MixedPrecisionFragmentInputArrayCopy/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.MixedPrecisionUniformArrayComparison/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.MultipleDeclarationWithCommaOperator*/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NestedFloorWithLargeMultiplierInside/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NestedSwitchContinueInEnclosingLoop2/* = SKIP

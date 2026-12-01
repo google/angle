@@ -218,6 +218,7 @@ enum class Feature
     ForceFallbackFormat,
     ForceFlushAfterDrawcallUsingShadowmap,
     ForceGlErrorChecking,
+    ForceHighpPrecision,
     ForceHostImageCopyForLuma,
     ForceInitShaderVariables,
     ForceLumaWorkaroundForSameTextureCopyTexImage2D,

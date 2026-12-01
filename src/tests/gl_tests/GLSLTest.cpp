@@ -553,6 +553,12 @@ class GLSLTest_TexelFetchOffset : public GLSLTest
 class GLSLPrecisionTest_ES3 : public GLSLTest
 {};
 
+// Tests the forceHighpPrecision workaround, which outputs every precision qualifier as highp.
+class GLSLTest_ForceHighpPrecision : public GLSLTest
+{};
+class GLSLTest_ES3_ForceHighpPrecision : public GLSLTest
+{};
+
 class GLSLTest_ES31 : public GLSLTest
 {
   protected:
@@ -27781,6 +27787,434 @@ void main() {
     EXPECT_PIXEL_RECT_EQ(0, 0, getWindowWidth(), getWindowHeight(), GLColor::green);
 }
 
+// Test that a program mixing lowp, mediump and highp in uniforms, struct fields, samplers,
+// varyings, functions and loops works when every precision qualifier is output as highp.  This
+// includes precisions implied by default precisions, such as the predeclared mediump int and lowp
+// sampler2D in fragment shaders.
+TEST_P(GLSLTest_ForceHighpPrecision, MixedPrecision)
+{
+    constexpr char kVS[] = R"(attribute highp vec4 position;
+uniform mediump float u_scale;
+varying lowp vec4 v_color;
+void main()
+{
+    v_color = vec4(u_scale, 0.0, 1.0, 1.0);
+    gl_Position = position;
+})";
+
+    constexpr char kFS[] = R"(precision mediump float;
+struct S
+{
+    lowp vec4 color;
+    float values[4];
+};
+uniform S u_s;
+uniform mediump int u_index;
+uniform sampler2D u_tex;
+varying lowp vec4 v_color;
+mediump float pick(lowp float a, mediump float b)
+{
+    return a * b;
+}
+void main()
+{
+    lowp vec4 t = texture2D(u_tex, vec2(0.5));
+    float sum = 0.0;
+    for (int i = 0; i < 4; ++i)
+    {
+        sum += u_s.values[i];
+    }
+    gl_FragColor = vec4(pick(v_color.r, u_s.values[u_index]), u_s.color.g, t.b, sum - 0.75);
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+    glUseProgram(program);
+
+    GLTexture texture;
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &GLColor::blue);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    constexpr GLfloat kValues[4] = {0.0f, 0.25f, 0.5f, 1.0f};
+    glUniform1i(glGetUniformLocation(program, "u_tex"), 0);
+    glUniform1f(glGetUniformLocation(program, "u_scale"), 1.0f);
+    glUniform1i(glGetUniformLocation(program, "u_index"), 2);
+    glUniform4f(glGetUniformLocation(program, "u_s.color"), 0.0f, 1.0f, 0.0f, 1.0f);
+    glUniform1fv(glGetUniformLocation(program, "u_s.values"), 4, kValues);
+    ASSERT_GL_NO_ERROR();
+
+    // red = 1.0 * values[2], green = color.g, blue = texture.b, alpha = sum(values) - 0.75
+    drawQuad(program, "position", 0.5f);
+    EXPECT_PIXEL_COLOR_NEAR(getWindowWidth() / 2, getWindowHeight() / 2,
+                            GLColor(128, 255, 255, 255), 1);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test that ESSL 3.00 uniform block members, shader inputs and outputs, integer and unsigned
+// integer types and samplers without a default precision work when every precision qualifier is
+// output as highp.
+TEST_P(GLSLTest_ES3_ForceHighpPrecision, ESSL300)
+{
+    constexpr char kVS[] = R"(#version 300 es
+in mediump vec4 position;
+uniform mediump mat4 u_transform;
+out mediump vec3 v_uvw;
+flat out lowp uint v_index;
+void main()
+{
+    v_uvw = vec3(0.5, 0.5, 1.0);
+    v_index = 3u;
+    gl_Position = u_transform * position;
+})";
+
+    constexpr char kFS[] = R"(#version 300 es
+precision mediump float;
+precision lowp int;
+uniform mediump sampler2DArray u_array;
+uniform lowp usampler2D u_utex;
+layout(std140) uniform Block
+{
+    mediump vec4 u_scale;
+    lowp ivec2 u_offset;
+};
+in mediump vec3 v_uvw;
+flat in lowp uint v_index;
+out lowp vec4 color;
+void main()
+{
+    mediump vec4 t = texture(u_array, v_uvw);
+    uvec4 u = texture(u_utex, v_uvw.xy);
+    int k = u_offset.x + int(v_index);
+    color = vec4(float(u.r) / 255.0, t.g * u_scale.g, float(k) * 0.5, 1.0);
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+    glUseProgram(program);
+
+    // Layer 1 of the array texture is green.
+    const std::array<GLColor, 2> kArrayData = {GLColor::red, GLColor::green};
+    GLTexture arrayTexture;
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, arrayTexture);
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 1, 1, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 kArrayData.data());
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    constexpr GLubyte kUintData[4] = {255, 0, 0, 0};
+    GLTexture uintTexture;
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, uintTexture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8UI, 1, 1, 0, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE,
+                 kUintData);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    // std140 layout: u_scale at offset 0, u_offset at offset 16.
+    struct BlockData
+    {
+        GLfloat scale[4];
+        GLint offset[4];
+    };
+    constexpr BlockData kBlockData = {{1.0f, 1.0f, 1.0f, 1.0f}, {-2, 0, 0, 0}};
+    GLBuffer uniformBuffer;
+    glBindBuffer(GL_UNIFORM_BUFFER, uniformBuffer);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(kBlockData), &kBlockData, GL_STATIC_DRAW);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, uniformBuffer);
+    glUniformBlockBinding(program, glGetUniformBlockIndex(program, "Block"), 0);
+
+    constexpr GLfloat kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    glUniformMatrix4fv(glGetUniformLocation(program, "u_transform"), 1, GL_FALSE, kIdentity);
+    glUniform1i(glGetUniformLocation(program, "u_array"), 0);
+    glUniform1i(glGetUniformLocation(program, "u_utex"), 1);
+    ASSERT_GL_NO_ERROR();
+
+    // red = uint texture / 255, green = array layer 1 * scale, blue = (offset + index) * 0.5
+    drawQuad(program, "position", 0.5f);
+    EXPECT_PIXEL_COLOR_NEAR(getWindowWidth() / 2, getWindowHeight() / 2,
+                            GLColor(255, 255, 128, 255), 1);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test that variables introduced by the translator work when every precision qualifier is output
+// as highp, using the mediump loop latch that the emitWhileAsForWithLatch workaround adds to while
+// loops in the AST path.
+TEST_P(GLSLTest_ES3_ForceHighpPrecision, TranslatorGeneratedVariables)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision mediump float;
+uniform mediump int u_count;
+out mediump vec4 color;
+void main()
+{
+    mediump float sum = 0.0;
+    int i = 0;
+    while (i < u_count)
+    {
+        sum += 0.25;
+        ++i;
+    }
+    color = vec4(sum, 1.0 - sum, 0.0, 1.0);
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    glUseProgram(program);
+    glUniform1i(glGetUniformLocation(program, "u_count"), 2);
+    ASSERT_GL_NO_ERROR();
+
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_NEAR(getWindowWidth() / 2, getWindowHeight() / 2, GLColor(128, 128, 0, 255),
+                            1);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test that only the translated shader is affected; the front-end still rejects statically used
+// uniforms with mismatching precisions between stages.
+TEST_P(GLSLTest_ForceHighpPrecision, UniformPrecisionMismatchFailsToLink)
+{
+    constexpr char kVS[] = R"(attribute vec4 position;
+uniform highp vec4 u;
+void main()
+{
+    gl_Position = position + u;
+})";
+
+    constexpr char kFS[] = R"(precision mediump float;
+uniform mediump vec4 u;
+void main()
+{
+    gl_FragColor = u;
+})";
+
+    GLuint program = CompileProgram(kVS, kFS);
+    EXPECT_EQ(0u, program);
+}
+
+// Test that comparing uniform arrays with different precisions in the vertex shader works when
+// every precision qualifier is output as highp.  The shaders are based on crbug.com/587377038.
+TEST_P(GLSLTest_ES3_ForceHighpPrecision, MixedPrecisionUniformArrayComparison)
+{
+    constexpr char kVS[] = R"(#version 300 es
+
+uniform lowp vec2 u5[2];
+uniform vec2 u7[2];
+in vec4 a_pos;
+out vec4 v_color;
+
+void main() {
+gl_Position = a_pos;
+v_color = (u7 == u5) ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
+})";
+
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+
+struct St0 {
+  vec4 f1;
+};
+struct St1 {
+  St0 f4;
+  ivec3 f5;
+};
+uniform St1 us4;
+in vec4 v_color;
+out vec4 color;
+
+void main() {
+gl_FragDepth = us4.f4.f1[0];
+color = v_color;
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+    glUseProgram(program);
+
+    const GLfloat kMatching[4]  = {0.5f, 0.25f, -0.5f, 0.75f};
+    const GLfloat kDifferent[4] = {0.5f, 0.25f, 0.25f, 0.75f};
+    GLint u5Loc                 = glGetUniformLocation(program, "u5");
+    GLint u7Loc                 = glGetUniformLocation(program, "u7");
+    ASSERT_NE(-1, u5Loc);
+    ASSERT_NE(-1, u7Loc);
+
+    glUniform2fv(u5Loc, 2, kMatching);
+    glUniform2fv(u7Loc, 2, kMatching);
+    drawQuad(program, "a_pos", 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(getWindowWidth() / 2, getWindowHeight() / 2, GLColor::green);
+
+    glUniform2fv(u7Loc, 2, kDifferent);
+    drawQuad(program, "a_pos", 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(getWindowWidth() / 2, getWindowHeight() / 2, GLColor::red);
+}
+
+// Test that copying a lowp fragment shader input array to a highp local array works when every
+// precision qualifier is output as highp.  The shaders are based on crbug.com/587572772.
+TEST_P(GLSLTest_ES3_ForceHighpPrecision, MixedPrecisionFragmentInputArrayCopy)
+{
+    constexpr char kVS[] = R"(#version 300 es
+in vec4 a_pos;
+out lowp vec4 v0[5];
+
+void main() {
+gl_Position = a_pos;
+v0[0] = a_pos;
+v0[1] = a_pos;
+v0[2] = a_pos;
+v0[3] = a_pos;
+v0[4] = a_pos;
+})";
+
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+in lowp vec4 v0[5];
+layout(location = 0) out vec4 o;
+
+void main() {
+float acc = 0.0;
+highp vec4 t[5] = v0;
+acc += float(t[0].x);
+o = vec4(acc);
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+
+    drawQuad(program, "a_pos", 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_NEAR(getWindowWidth() - 1, getWindowHeight() / 2, GLColor::white, 8);
+}
+
+// Verify that passing the mediump gl_FragData built-in to functions whose array parameters are
+// promoted to highp works.  The fragment outputs are initialized when forceHighpPrecision is
+// enabled, as PowerVR miscompiles this otherwise.
+TEST_P(GLSLTest_ForceHighpPrecision, FragDataPassedToFunction)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_draw_buffers"));
+
+    constexpr char kVS[] = R"(attribute vec4 position;
+void main()
+{
+    gl_Position = position;
+})";
+
+    constexpr char kFS[] = R"(#extension GL_EXT_draw_buffers : require
+precision mediump float;
+vec4 readFragData(in vec4 colors[gl_MaxDrawBuffers])
+{
+    return colors[0];
+}
+void writeFragData(out vec4 colors[gl_MaxDrawBuffers], vec4 value)
+{
+    colors[0] = value;
+}
+void main()
+{
+    writeFragData(gl_FragData, vec4(0.0, 1.0, 0.0, 1.0));
+    gl_FragData[0] = readFragData(gl_FragData) + vec4(1.0, 0.0, 0.0, 0.0);
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+
+    drawQuad(program, "position", 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::yellow);
+}
+
+// Verify that comparing uniform arrays with different precision qualifiers links and executes
+// correctly (regression test for PowerVR heap overflow in crbug.com/587377038).
+TEST_P(GLSLTest_ES3, MixedPrecisionUniformArrayComparison)
+{
+    constexpr char kVS[] = R"(#version 300 es
+uniform lowp vec2 uLow[2];
+uniform highp vec2 uHigh[2];
+in vec4 position;
+out vec4 vColor;
+
+void main()
+{
+    gl_Position = position;
+    vColor = (uHigh == uLow && !(uHigh != uLow)) ? vec4(0.0, 1.0, 0.0, 1.0)
+                                                 : vec4(0.0, 0.0, 1.0, 1.0);
+})";
+
+    constexpr char kFS[] = R"(#version 300 es
+precision mediump float;
+in vec4 vColor;
+out vec4 my_FragColor;
+
+void main()
+{
+    my_FragColor = vColor;
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+    glUseProgram(program);
+
+    const GLfloat matching[4]  = {0.5f, 0.25f, -0.5f, 0.75f};
+    const GLfloat different[4] = {0.5f, 0.25f, 0.25f, 0.75f};
+    GLint lowLoc               = glGetUniformLocation(program, "uLow");
+    GLint highLoc              = glGetUniformLocation(program, "uHigh");
+    ASSERT_NE(-1, lowLoc);
+    ASSERT_NE(-1, highLoc);
+
+    glUniform2fv(lowLoc, 2, matching);
+    glUniform2fv(highLoc, 2, matching);
+    drawQuad(program, "position", 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+
+    glUniform2fv(highLoc, 2, different);
+    drawQuad(program, "position", 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::blue);
+}
+
+// Verify that copying a lowp fragment input array into a highp local array compiles, links, and
+// executes correctly (regression test for PowerVR heap overflow in crbug.com/587572772).  The
+// input array is only read through the copy, as also reading it directly hides the bug.
+TEST_P(GLSLTest_ES3, MixedPrecisionFragmentInputArrayCopy)
+{
+    constexpr char kVS[] = R"(#version 300 es
+in vec4 position;
+out lowp vec4 v0[5];
+
+void main()
+{
+    gl_Position = position;
+    v0[0] = vec4(0.25, 0.5, 0.75, 1.0);
+    v0[1] = vec4(0.5, 0.25, 0.0, 1.0);
+    v0[2] = vec4(0.75, 0.5, 0.25, 1.0);
+    v0[3] = vec4(1.0, 0.75, 0.5, 1.0);
+    v0[4] = vec4(0.0, 1.0, 0.5, 1.0);
+})";
+
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+in lowp vec4 v0[5];
+out vec4 my_FragColor;
+
+bool approxEqual(vec4 a, vec4 b)
+{
+    return all(lessThan(abs(a - b), vec4(0.01)));
+}
+
+void main()
+{
+    highp vec4 t[5] = v0;
+    bool ok = approxEqual(t[0], vec4(0.25, 0.5, 0.75, 1.0)) &&
+              approxEqual(t[1], vec4(0.5, 0.25, 0.0, 1.0)) &&
+              approxEqual(t[2], vec4(0.75, 0.5, 0.25, 1.0)) &&
+              approxEqual(t[3], vec4(1.0, 0.75, 0.5, 1.0)) &&
+              approxEqual(t[4], vec4(0.0, 1.0, 0.5, 1.0));
+    my_FragColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+    drawQuad(program, "position", 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+}
+
 // This test recreates a bug seen on some platforms regarding static
 // reads of varying arrays, specifically on 565 configs
 // http://issuetracker.google.com/456812545
@@ -29867,11 +30301,30 @@ ANGLE_INSTANTIATE_TEST_ES3_AND(
     ES3_OPENGLES().enable(Feature::ScalarizeVecAndMatConstructorArgs),
     ES3_OPENGL().enable(Feature::RetainShaderDebugInfo),
     ES3_OPENGLES().enable(Feature::RetainShaderDebugInfo),
+    ES3_OPENGLES().enable(Feature::ForceHighpPrecision),
     ES3_D3D11().enable(Feature::RetainShaderDebugInfo),
     ES3_METAL().enable(Feature::RetainShaderDebugInfo),
     ES3_VULKAN().enable(Feature::AvoidOpSelectWithMismatchingRelaxedPrecision),
     ES3_VULKAN().enable(Feature::ForceInitShaderVariables),
     ES3_VULKAN().disable(Feature::SupportsSPIRV14));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTest_ForceHighpPrecision);
+ANGLE_INSTANTIATE_TEST(GLSLTest_ForceHighpPrecision,
+                       ES2_OPENGL().enable(Feature::ForceHighpPrecision),
+                       ES2_OPENGLES().enable(Feature::ForceHighpPrecision),
+                       ES3_OPENGL().enable(Feature::ForceHighpPrecision),
+                       ES3_OPENGLES().enable(Feature::ForceHighpPrecision),
+                       ES3_OPENGLES().enable(Feature::ForceHighpPrecision).disable(Feature::UseIr));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTest_ES3_ForceHighpPrecision);
+ANGLE_INSTANTIATE_TEST(GLSLTest_ES3_ForceHighpPrecision,
+                       ES3_OPENGL().enable(Feature::ForceHighpPrecision),
+                       ES3_OPENGLES().enable(Feature::ForceHighpPrecision),
+                       ES3_OPENGLES().enable(Feature::ForceHighpPrecision).disable(Feature::UseIr),
+                       ES3_OPENGLES()
+                           .enable(Feature::ForceHighpPrecision)
+                           .enable(Feature::EmitWhileAsForWithLatch)
+                           .disable(Feature::UseIr));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTestLoops);
 ANGLE_INSTANTIATE_TEST_ES3_AND(GLSLTestLoops,

@@ -218,6 +218,7 @@ constexpr PackedEnumMap<Feature, const char *> kFeatureNames = {{
     {Feature::ForceFallbackFormat, "forceFallbackFormat"},
     {Feature::ForceFlushAfterDrawcallUsingShadowmap, "forceFlushAfterDrawcallUsingShadowmap"},
     {Feature::ForceGlErrorChecking, "forceGlErrorChecking"},
+    {Feature::ForceHighpPrecision, "forceHighpPrecision"},
     {Feature::ForceHostImageCopyForLuma, "forceHostImageCopyForLuma"},
     {Feature::ForceInitShaderVariables, "forceInitShaderVariables"},
     {Feature::ForceLumaWorkaroundForSameTextureCopyTexImage2D, "forceLumaWorkaroundForSameTextureCopyTexImage2D"},
