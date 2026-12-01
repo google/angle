@@ -1133,6 +1133,16 @@ void DisplayState::notifyDeviceLost() const
 }
 
 // ThreadSafeDisplay implementation:
+void ThreadSafeDisplay::setLabel(EGLLabelKHR label)
+{
+    mState.label.store(label, std::memory_order_relaxed);
+}
+
+EGLLabelKHR ThreadSafeDisplay::getLabel() const
+{
+    return mState.label.load(std::memory_order_relaxed);
+}
+
 bool ThreadSafeDisplay::isInitialized() const
 {
     return (mRefCount.load(std::memory_order_acquire) & kInitializedBit) != 0;
@@ -1529,16 +1539,6 @@ Display::~Display()
 
     SafeDelete(mDevice);
     SafeDelete(mImplementation);
-}
-
-void Display::setLabel(EGLLabelKHR label)
-{
-    mState.label = label;
-}
-
-EGLLabelKHR Display::getLabel() const
-{
-    return mState.label;
 }
 
 void Display::onSubjectStateChange(angle::SubjectIndex index, angle::SubjectMessage message)

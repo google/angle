@@ -98,7 +98,7 @@ struct DisplayState final : private angle::NonCopyable
 
     void notifyDeviceLost() const;
 
-    EGLLabelKHR label;
+    std::atomic<EGLLabelKHR> label;
     ContextMap contextMap;
     SurfaceMap surfaceMap;
     ImageMap imageMap;
@@ -294,6 +294,9 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
           mRefCount(0)
     {}
     ~ThreadSafeDisplay() override = default;
+
+    void setLabel(EGLLabelKHR label) override;
+    EGLLabelKHR getLabel() const override;
 
     // Returns whether the display is initialized and is not concurrently being terminated.  This
     // is what callers outside the display want: a display that is being terminated must already be
@@ -526,9 +529,6 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
 {
   public:
     ~Display() override;
-
-    void setLabel(EGLLabelKHR label) override;
-    EGLLabelKHR getLabel() const override;
 
     // Observer implementation.
     void onSubjectStateChange(angle::SubjectIndex index, angle::SubjectMessage message) override;

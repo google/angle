@@ -445,12 +445,12 @@ Image::~Image()
 
 void Image::setLabel(EGLLabelKHR label)
 {
-    mState.label = label;
+    mState.label.store(label, std::memory_order_relaxed);
 }
 
 EGLLabelKHR Image::getLabel() const
 {
-    return mState.label;
+    return mState.label.load(std::memory_order_relaxed);
 }
 
 void Image::addTargetSibling(ImageSibling *sibling)

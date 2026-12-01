@@ -1072,12 +1072,12 @@ Context::~Context() {}
 
 void Context::setLabel(EGLLabelKHR label)
 {
-    mLabel = label;
+    mLabel.store(label, std::memory_order_relaxed);
 }
 
 EGLLabelKHR Context::getLabel() const
 {
-    return mLabel;
+    return mLabel.load(std::memory_order_relaxed);
 }
 
 // Make sure this function only uses ThreadSafeDisplay (or Display methods documented as safe

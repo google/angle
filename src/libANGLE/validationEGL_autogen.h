@@ -410,7 +410,7 @@ bool ValidateDebugMessageControlKHR(const ValidationContext *val,
                                     EGLDEBUGPROCKHR callback,
                                     const AttributeMap &attrib_listPacked);
 bool ValidateLabelObjectKHR(const ValidationContext *val,
-                            const egl::Display *displayPacked,
+                            const egl::ThreadSafeDisplay *displayPacked,
                             ObjectType objectTypePacked,
                             const egl::LabeledObject *labeledObject,
                             EGLLabelKHR label);

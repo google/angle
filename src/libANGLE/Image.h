@@ -9,6 +9,8 @@
 #ifndef LIBANGLE_IMAGE_H_
 #define LIBANGLE_IMAGE_H_
 
+#include <atomic>
+
 #include "common/FastVector.h"
 #include "common/SimpleMutex.h"
 #include "common/angleutils.h"
@@ -169,7 +171,7 @@ struct ImageState : private angle::NonCopyable
 
     ImageID id;
 
-    EGLLabelKHR label;
+    std::atomic<EGLLabelKHR> label;
     EGLenum target;
     gl::OwnerImageIndex imageIndex;
     ImageSibling *source;

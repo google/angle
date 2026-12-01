@@ -29,7 +29,7 @@ enum class SyncEntryPoint
     ClientWait,
     // eglGetSyncAttribKHR()
     GetAttrib,
-    // eglLabelObjectKHR(), which, unlike the other two, locks the display.
+    // eglLabelObjectKHR()
     Label,
 };
 
@@ -471,9 +471,7 @@ void EGLDisplayTest::testSyncCallsRaceMakeCurrentAfterTerminate(SyncEntryPoint e
     // Each releasing thread gives the sync threads one chance to win the race, which they do about
     // once in every 5 to 10 tries.
     constexpr size_t kReleasingThreadCount = 32;
-    // Calls to eglLabelObjectKHR() are serialized by the display mutex, so more threads would only
-    // slow them down.
-    const size_t syncThreadCount = entryPoint == SyncEntryPoint::Label ? 1 : 8;
+    constexpr size_t kSyncThreadCount      = 8;
     // A thread that is stuck for this long is not coming back.
     constexpr std::chrono::seconds kTimeout(20);
 
@@ -604,7 +602,7 @@ void EGLDisplayTest::testSyncCallsRaceMakeCurrentAfterTerminate(SyncEntryPoint e
     }
 
     std::vector<std::thread> syncThreads;
-    for (size_t index = 0; index < syncThreadCount; ++index)
+    for (size_t index = 0; index < kSyncThreadCount; ++index)
     {
         syncThreads.emplace_back([&, index]() {
             size_t lastRound = 0;
@@ -650,7 +648,7 @@ void EGLDisplayTest::testSyncCallsRaceMakeCurrentAfterTerminate(SyncEntryPoint e
         // made it back from the last release.
         for (size_t round = 0; round <= kReleasingThreadCount; ++round)
         {
-            std::vector<EGLSync> syncs(syncThreadCount);
+            std::vector<EGLSync> syncs(kSyncThreadCount);
             for (EGLSync &sync : syncs)
             {
                 sync = createSync();
@@ -662,7 +660,7 @@ void EGLDisplayTest::testSyncCallsRaceMakeCurrentAfterTerminate(SyncEntryPoint e
             ++syncRound;
             condVar.notify_all();
             waitFor(
-                lock, [&]() { return syncThreadsStarted == syncThreadCount; },
+                lock, [&]() { return syncThreadsStarted == kSyncThreadCount; },
                 "the sync threads to start using new syncs");
 
             if (round == kReleasingThreadCount)

@@ -2848,29 +2848,19 @@ ScopedSyncDestroy RemoveSyncIfValid(ThreadSafeDisplay *display, SyncID syncID)
                : ScopedSyncDestroy();
 }
 
-namespace
-{
-ScopedContextRef GetLabeledContextRef(const ThreadSafeDisplay *display,
-                                      ObjectType objectType,
-                                      EGLObjectKHR object)
-{
-    return objectType == ObjectType::Context
-               ? GetContextRefIfValid(display, PackParam<gl::ContextID>(object))
-               : ScopedContextRef();
-}
-}  // anonymous namespace
-
 ScopedLabeledObjectRef::ScopedLabeledObjectRef(Thread *thread,
-                                               Display *display,
+                                               ThreadSafeDisplay *display,
                                                ObjectType objectType,
                                                EGLObjectKHR object)
     : mSurfaceRef(objectType == ObjectType::Surface
-                      ? GetSurfaceIfValid(display, PackParam<SurfaceID>(object))
-                      : ScopedSurfaceLockAndRef()),
+                      ? GetSurfaceRefIfValid(display, PackParam<SurfaceID>(object))
+                      : ScopedSurfaceRef()),
       mImageRef(objectType == ObjectType::Image
                     ? GetImageIfValid(display, PackParam<ImageID>(object))
                     : ScopedImageRef()),
-      mContextRef(GetLabeledContextRef(display, objectType, object)),
+      mContextRef(objectType == ObjectType::Context
+                      ? GetContextRefIfValid(display, PackParam<gl::ContextID>(object))
+                      : ScopedContextRef()),
       mSyncRef(objectType == ObjectType::Sync ? GetSyncIfValid(display, PackParam<SyncID>(object))
                                               : ScopedSyncRef()),
       mStreamRef(objectType == ObjectType::Stream
@@ -2883,7 +2873,12 @@ ScopedLabeledObjectRef::ScopedLabeledObjectRef(Thread *thread,
             mLabeledObject = thread;
             break;
         case ObjectType::Display:
-            mLabeledObject = (display == object) ? display : nullptr;
+            // Display inherits from angle::ObserverInterface before ThreadSafeDisplay, so its
+            // ThreadSafeDisplay subobject has a non-zero offset from the EGLDisplay (Display *)
+            // pointer passed as |object|.
+            mLabeledObject = (display != nullptr && static_cast<const Display *>(display) == object)
+                                 ? display
+                                 : nullptr;
             break;
         case ObjectType::Context:
             mLabeledObject = mContextRef.get();
@@ -6367,7 +6362,7 @@ bool ValidateQueryDebugKHR(const ValidationContext *val, EGLint attribute, const
 }
 
 bool ValidateLabelObjectKHR(const ValidationContext *val,
-                            const Display *display,
+                            const ThreadSafeDisplay *display,
                             ObjectType objectType,
                             const LabeledObject *labeledObject,
                             EGLLabelKHR label)

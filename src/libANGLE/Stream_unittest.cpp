@@ -54,9 +54,6 @@ class TestThreadSafeDisplay : public egl::ThreadSafeDisplay
         mStreamSet.destroyAllInvalidStreams(this);
     }
 
-    void setLabel(EGLLabelKHR label) override { mLabel = label; }
-    EGLLabelKHR getLabel() const override { return mLabel; }
-
     egl::Stream *createStream(const egl::AttributeMap &attribs)
     {
         egl::Stream *stream = new egl::Stream(this, attribs);
@@ -69,7 +66,6 @@ class TestThreadSafeDisplay : public egl::ThreadSafeDisplay
 
   private:
     FakeThreadSafeDisplayImpl mImpl;
-    EGLLabelKHR mLabel = nullptr;
 };
 
 class ThreadBarrier final : angle::NonCopyable

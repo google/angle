@@ -238,7 +238,7 @@ EGLBoolean GetSyncAttribKHR(Thread *thread,
 }
 
 EGLint LabelObjectKHR(Thread *thread,
-                      Display *display,
+                      ThreadSafeDisplay *display,
                       ObjectType objectTypePacked,
                       LabeledObject *labeledObject,
                       EGLLabelKHR label)

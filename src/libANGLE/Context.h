@@ -11,6 +11,7 @@
 #ifndef LIBANGLE_CONTEXT_H_
 #define LIBANGLE_CONTEXT_H_
 
+#include <atomic>
 #include <mutex>
 #include <set>
 #include <string>
@@ -1105,7 +1106,7 @@ class Context final : public egl::LabeledObject, angle::NonCopyable, public angl
 
     std::unique_ptr<rx::ContextImpl> mImplementation;
 
-    EGLLabelKHR mLabel;
+    std::atomic<EGLLabelKHR> mLabel;
 
     // Extensions supported by the implementation plus extensions that are implemented entirely
     // within the frontend.

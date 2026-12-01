@@ -52,6 +52,13 @@ class [[nodiscard]] ScopedContextRef final : angle::NonCopyable
         }
     }
     ~ScopedContextRef();
+    // Needed by MSVC to initialize ScopedLabeledObjectRef::mContextRef from a ?: expression.
+    ScopedContextRef(ScopedContextRef &&other) noexcept
+        : mDisplay(other.mDisplay), mContext(other.mContext)
+    {
+        other.mDisplay = nullptr;
+        other.mContext = nullptr;
+    }
 
     gl::Context *get() const { return mContext; }
 
