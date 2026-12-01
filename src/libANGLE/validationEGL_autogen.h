@@ -398,7 +398,7 @@ bool ValidateGetPlatformDisplayEXT(const ValidationContext *val,
 
 // EGL_EXT_surface_compression
 bool ValidateQuerySupportedCompressionRatesEXT(const ValidationContext *val,
-                                               const egl::Display *dpyPacked,
+                                               const egl::ThreadSafeDisplay *dpyPacked,
                                                const egl::Config *configPacked,
                                                const EGLAttrib *attrib_list,
                                                const EGLint *rates,

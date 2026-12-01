@@ -372,6 +372,12 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
                                     EGLClientBuffer clientBuffer,
                                     const egl::AttributeMap &attribs) const;
 
+    Error querySupportedCompressionRates(const Config *configuration,
+                                         const AttributeMap &attributes,
+                                         EGLint *rates,
+                                         EGLint rate_size,
+                                         EGLint *num_rates) const;
+
     bool isValidContext(gl::ContextID contextID) const;
 
     // Looks up a context and references it, so that it stays alive, and in the context map, even
@@ -663,12 +669,6 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
                                EGLuint64KHR *modifiers,
                                EGLBoolean *external_only,
                                EGLint *num_modifiers);
-
-    Error querySupportedCompressionRates(const Config *configuration,
-                                         const AttributeMap &attributes,
-                                         EGLint *rates,
-                                         EGLint rate_size,
-                                         EGLint *num_rates) const;
 
     std::shared_ptr<angle::WorkerThreadPool> getSingleThreadPool() const
     {

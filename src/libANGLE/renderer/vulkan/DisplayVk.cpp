@@ -705,11 +705,11 @@ void DisplayVk::unlockVulkanQueue()
     mRenderer->unlockVulkanQueueForExternalAccess();
 }
 
-egl::Error DisplayVk::querySupportedCompressionRates(const egl::Config *configuration,
-                                                     const egl::AttributeMap &attributes,
-                                                     EGLint *rates,
-                                                     EGLint rate_size,
-                                                     EGLint *num_rates) const
+egl::Error ThreadSafeDisplayVk::querySupportedCompressionRates(const egl::Config *configuration,
+                                                               const egl::AttributeMap &attributes,
+                                                               EGLint *rates,
+                                                               EGLint rate_size,
+                                                               EGLint *num_rates) const
 {
     ASSERT(mRenderer->getFeatures().supportsImageCompressionControl.enabled);
     ASSERT(mRenderer->getFeatures().supportsImageCompressionControlSwapchain.enabled);

@@ -2559,7 +2559,7 @@ bool ValidateSync(const ValidationContext *val, const ThreadSafeDisplay *display
 }
 
 bool ValidateCreateWindowSurfaceAttributes(const ValidationContext *val,
-                                           const Display *display,
+                                           const ThreadSafeDisplay *display,
                                            const Config *config,
                                            const AttributeMap &attributes)
 {
@@ -5751,7 +5751,7 @@ bool ValidateProgramCacheGetAttribANGLE(const ValidationContext *val,
 }
 
 bool ValidateQuerySupportedCompressionRatesEXT(const ValidationContext *val,
-                                               const Display *display,
+                                               const ThreadSafeDisplay *display,
                                                const Config *config,
                                                const EGLAttrib *attrib_list,
                                                const EGLint *rates,

@@ -144,11 +144,12 @@ egl::Error DisplayImpl::queryDmaBufModifiers(EGLint format,
     return egl::NoError();
 }
 
-egl::Error DisplayImpl::querySupportedCompressionRates(const egl::Config *configuration,
-                                                       const egl::AttributeMap &attributes,
-                                                       EGLint *rates,
-                                                       EGLint rate_size,
-                                                       EGLint *num_rates) const
+egl::Error ThreadSafeDisplayImpl::querySupportedCompressionRates(
+    const egl::Config *configuration,
+    const egl::AttributeMap &attributes,
+    EGLint *rates,
+    EGLint rate_size,
+    EGLint *num_rates) const
 {
     UNREACHABLE();
     return egl::NoError();
