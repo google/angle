@@ -2009,6 +2009,7 @@ pub fn generate(ir: &mut IR, _options: &compile::Options) {
             // Only needed for MSL
             declare_as_struct: false,
             add_coverage_mask: false,
+            add_opaque_zero: false,
         };
         transform::run!(add_driver_uniforms, ir, &transform_options)
     };

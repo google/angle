@@ -422,6 +422,14 @@
                 "Some GPUs have bugs when sampling depth/stencil views of cube map or array texture views during blit. Work around by using a full size temp copy."
             ],
             "issue": "http://crbug.com/577571797"
+        },
+        {
+            "name": "obscure_indirect_indices",
+            "category": "Workarounds",
+            "description": [
+                "XOR dynamic array/vector/matrix indices with a runtime zero driver uniform before clamping so Metal/LLVM cannot elide bounds checks."
+            ],
+            "issue": "http://crbug.com/589044955"
         }
     ]
 }

@@ -1330,6 +1330,10 @@ void DisplayMtl::initializeFeatures()
     // the textureGrad shadow sampler emulation. The latter is used only on AMD.
     ASSERT(!mFeatures.preTransformTextureCubeGradDerivatives.enabled ||
            !mFeatures.emulateSamplerCompareGradient.enabled);
+
+    // XOR dynamic indirect indices with a runtime zero driver uniform so Metal/LLVM cannot elide
+    // bounds clamps after branches containing UB (e.g. fast-math Inf/NaN or out-of-range LOD).
+    ANGLE_FEATURE_CONDITION((&mFeatures), obscureIndirectIndices, true);
 }
 
 angle::Result DisplayMtl::initializeShaderLibrary()

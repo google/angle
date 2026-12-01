@@ -806,6 +806,113 @@ TIntermTyped *CreateFragmentOutputLastComponent(TIntermBlock &root)
     return fragment ? RunAtTheBeginningOfShader(compiler, root, assignBlock)
                     : RunAtTheEndOfShader(compiler, root, assignBlock, symbolTable);
 }
+
+// Obscure dynamic array/vector/matrix indices with a runtime zero from driver uniforms
+// (`index ^ ANGLE_angleUniforms.opaqueZero`) before RewritePipelines so that downstream
+// Metal/LLVM optimizers cannot use UB/range proofs (such as fast-math Inf/NaN or out-of-range
+// textureSize LOD) to eliminate ANGLE_int_clamp / metal::clamp bounds checks.
+class ObscureIndirectIndicesTraverser : public TIntermTraverser
+{
+  public:
+    ObscureIndirectIndicesTraverser(TSymbolTable *symbolTable,
+                                    const DriverUniformMetal *driverUniforms)
+        : TIntermTraverser(true, false, true, symbolTable), mDriverUniforms(driverUniforms)
+    {}
+
+    bool visitFunctionDefinition(Visit visit, TIntermFunctionDefinition *node) override
+    {
+        if (visit == PreVisit)
+        {
+            mInFunction = true;
+        }
+        else if (visit == PostVisit)
+        {
+            mInFunction = false;
+        }
+        return true;
+    }
+
+    bool visitBinary(Visit visit, TIntermBinary *node) override
+    {
+        if (visit != PostVisit || !mInFunction || node->getOp() != EOpIndexIndirect)
+        {
+            return true;
+        }
+
+        TIntermTyped *leftNode  = node->getLeft();
+        TIntermTyped *rightNode = node->getRight();
+        // Unwrap comma expressions so we inspect the underlying indexed object's qualifier/type.
+        while (TIntermBinary *leftBinary = leftNode->getAsBinaryNode())
+        {
+            if (leftBinary->getOp() != EOpComma)
+            {
+                break;
+            }
+            leftNode = leftBinary->getRight();
+        }
+        const TType &leftType = leftNode->getType();
+
+        // Skip resource, interface-block, and fixed shader-output arrays that backends expect to
+        // resolve to constant binding slots (e.g. via loop unrolling) and cannot dynamically index
+        // with a uniform. Note that array members inside a UBO (e.g. ubo.u_array[i]) do not have
+        // leftType.isInterfaceBlock() == true, so they are still obscured.
+        const TQualifier qualifier = leftType.getQualifier();
+        if (IsOpaqueType(leftType.getBasicType()) || leftType.isStructureContainingSamplers() ||
+            leftType.isInterfaceBlock() || qualifier == EvqFragData ||
+            qualifier == EvqSecondaryFragDataEXT || qualifier == EvqFragmentOut ||
+            qualifier == EvqFragmentInOut || qualifier == EvqClipDistance ||
+            qualifier == EvqCullDistance)
+        {
+            return true;
+        }
+
+        const TConstantUnion *constIndex = rightNode->getConstantValue();
+        if (!leftType.isUnsizedArray() && constIndex != nullptr)
+        {
+            const uint32_t size =
+                leftType.isArray() ? leftType.getOutermostArraySize() : leftType.getNominalSize();
+            if (constIndex->getType() == EbtInt && constIndex->getIConst() >= 0 &&
+                static_cast<uint32_t>(constIndex->getIConst()) < size)
+            {
+                return true;
+            }
+            if (constIndex->getType() == EbtUInt && constIndex->getUConst() < size)
+            {
+                return true;
+            }
+        }
+
+        TIntermTyped *opaqueZero = mDriverUniforms->getOpaqueZeroField();
+        if (rightNode->getBasicType() == EbtInt)
+        {
+            TIntermSequence args = {opaqueZero};
+            opaqueZero           = TIntermAggregate::CreateConstructor(
+                *StaticType::GetBasic<EbtInt, EbpHigh>(), &args);
+        }
+        else
+        {
+            ASSERT(rightNode->getBasicType() == EbtUInt);
+        }
+
+        TIntermBinary *obscuredIndex = new TIntermBinary(EOpBitwiseXor, rightNode, opaqueZero);
+        queueReplacementWithParent(node, rightNode, obscuredIndex, OriginalNode::BECOMES_CHILD);
+        return true;
+    }
+
+  private:
+    const DriverUniformMetal *mDriverUniforms;
+    bool mInFunction = false;
+};
+
+[[nodiscard]] bool ObscureIndirectIndices(TCompiler *compiler,
+                                          TIntermBlock *root,
+                                          TSymbolTable *symbolTable,
+                                          const DriverUniformMetal *driverUniforms)
+{
+    ObscureIndirectIndicesTraverser traverser(symbolTable, driverUniforms);
+    root->traverse(&traverser);
+    return traverser.updateTree(compiler, root);
+}
 }  // namespace
 
 namespace mtl
@@ -1382,6 +1489,12 @@ bool TranslatorMSL::translateImpl(TInfoSinkBase &sink,
         {
             return false;
         }
+    }
+
+    if (compileOptions.metal.obscureIndirectIndices &&
+        !ObscureIndirectIndices(this, root, &getSymbolTable(), driverUniforms))
+    {
+        return false;
     }
 
     if (!validateAST(root))

@@ -575,7 +575,8 @@ class ContextMtl : public ContextImpl, public mtl::Context
         int32_t xfbBufferOffsets[4];
         int32_t xfbVerticesPerInstance;
         uint32_t coverageMask;  // Metal specific
-        uint32_t unused2[2];
+        uint32_t opaqueZero;    // Always 0; prevents Metal/LLVM from eliding index clamps
+        uint32_t unused2;
     };
     static_assert(sizeof(DriverUniforms) % (sizeof(uint32_t) * 4) == 0,
                   "DriverUniforms should be 16 bytes aligned");

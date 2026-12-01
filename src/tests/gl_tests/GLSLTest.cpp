@@ -30803,6 +30803,103 @@ void main()
     }
 }
 
+// Test that an out-of-range lod passed to textureSize() in a dominating branch does not cause
+// the shader compiler to eliminate bounds clamping on a subsequent uniform array read.
+TEST_P(WebGL2GLSLTest, UniformArrayOutOfBoundsClampWithTextureSizeBranch)
+{
+    constexpr int kWidth  = 256;
+    constexpr int kHeight = 64;
+
+    GLTexture renderTex;
+    glBindTexture(GL_TEXTURE_2D, renderTex);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32UI, kWidth, kHeight);
+    ASSERT_GL_NO_ERROR();
+
+    GLFramebuffer fb;
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, renderTex, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+    GLTexture sampledTex;
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, sampledTex);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 4, 4);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    ASSERT_GL_NO_ERROR();
+
+    glViewport(0, 0, kWidth, kHeight);
+
+    std::array<GLuint, 16> arrayData;
+    for (size_t k = 0; k < arrayData.size(); ++k)
+    {
+        arrayData[k] = 0xA0000000u | static_cast<GLuint>(k >> 2);
+    }
+    const GLColor32UI kExpectedClamped(0xA0000003u, 0xA0000003u, 0xA0000003u, 0xA0000003u);
+
+    // Back the UBO with a larger buffer containing canary values past the 64-byte uniform block.
+    std::vector<GLuint> uboData(256 * 64 * 4 + 16, 0xDEADBEEFu);
+    std::copy(arrayData.begin(), arrayData.end(), uboData.begin());
+
+    for (bool useUBO : {false, true})
+    {
+        const std::string decl = useUBO
+                                     ? "layout(std140) uniform UniformBlock { uvec4 u_array[4]; };"
+                                     : "uniform uvec4 u_array[4];";
+        // The compiler might assume `if (index > 3u)` is unreachable due to UB from
+        // textureSize(u_tex, 32), conclude `index` is within range (`<= 3u`), and remove the
+        // bounds clamp on u_array[index].
+        const std::string fs = R"(#version 300 es
+precision highp float;
+precision highp int;
+)" + decl + R"(
+uniform sampler2D u_tex;
+// u_params = (unused, baseOutOfBoundsIndex, zeroMask, unused)
+uniform uvec4 u_params;
+out uvec4 outColor;
+void main()
+{
+    uint scratch[8];
+    for (int k = 0; k < 8; k++)
+    {
+        scratch[k] = u_params.z;
+    }
+    uint index = u_params.y + uint(gl_FragCoord.x) + uint(gl_FragCoord.y) * 256u;
+    if (index > 3u)
+    {
+        ivec2 sz = textureSize(u_tex, 32);
+        scratch[(sz.x > 0) ? 7u : 0u] = 0u;
+    }
+    outColor = u_array[index] + uvec4(scratch[u_params.z & 7u] & u_params.z);
+})";
+
+        ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), fs.c_str());
+        glUseProgram(program);
+
+        GLBuffer ubo;
+        if (useUBO)
+        {
+            glBindBuffer(GL_UNIFORM_BUFFER, ubo);
+            glBufferData(GL_UNIFORM_BUFFER, uboData.size() * sizeof(GLuint), uboData.data(),
+                         GL_STATIC_DRAW);
+            glUniformBlockBinding(program, glGetUniformBlockIndex(program, "UniformBlock"), 0);
+            glBindBufferRange(GL_UNIFORM_BUFFER, 0, ubo, 0, sizeof(arrayData));
+        }
+        else
+        {
+            glUniform4uiv(glGetUniformLocation(program, "u_array"), 4, arrayData.data());
+        }
+        glUniform1i(glGetUniformLocation(program, "u_tex"), 0);
+        glUniform4ui(glGetUniformLocation(program, "u_params"), 5, 4, 0, 0);
+
+        drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+        ASSERT_GL_NO_ERROR();
+
+        EXPECT_PIXEL_RECT32UI_EQ(0, 0, kWidth, kHeight, kExpectedClamped);
+        ASSERT_GL_NO_ERROR();
+    }
+}
+
 // Test `bool_var ? bvec4(true) : bvec4(false)`
 TEST_P(GLSLTest_ES3, BoolSelectorBVecConstantValues)
 {
@@ -30820,6 +30917,103 @@ void main()
     drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
     ASSERT_GL_NO_ERROR();
+}
+
+// Test that a / b is correct when b is 1.0 in some pixels and 1 ulp larger in others, and the
+// derivative of the quotient is used.
+TEST_P(GLSLTest_ES3, DivideByNearOneWithDerivative)
+{
+    constexpr char kVS[] = R"(#version 300 es
+in vec4 a_position;
+out highp float a;
+out highp float b;
+void main()
+{
+    gl_Position = a_position;
+    a = 5.0 * a_position.x + 3.0 * a_position.y;
+    b = uintBitsToFloat(0x3F800000u + uint(gl_VertexID & 1));
+})";
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+in float a;
+in float b;
+out vec4 color;
+void main()
+{
+    float q = a / b;
+    bool ok = abs(q - a) < 0.01 && abs(dFdx(q)) < 1.0;
+    color = ok ? vec4(0, 1, 0, 1) : vec4(1, 0, 0, 1);
+})";
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+    drawQuad(program, "a_position", 0.0f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_RECT_EQ(0, 0, getWindowWidth(), getWindowHeight(), GLColor::green);
+}
+
+// Test dynamic indexing with comma operators and side effects in both the base and index
+// expressions, including chained and nested array accesses.
+TEST_P(GLSLTest_ES3, DynamicIndexingWithCommaAndSideEffects)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+precision highp int;
+
+struct S
+{
+    int member[4];
+};
+uniform S u_struct[3];
+uniform int u_idx0;
+uniform int u_idx1;
+uniform int u_idx2;
+
+out vec4 color;
+void main()
+{
+    int scratch[8] = int[8](10, 20, 30, 40, 50, 60, 70, 80);
+    int a = 0;
+
+    // Index has comma: a: 0 -> 1, reads scratch[1] == 20.
+    int v1 = scratch[(a++, u_idx1)];
+
+    // Array has comma: a: 1 -> 2, reads scratch[2] == 30.
+    int v2 = (a++, scratch)[u_idx2];
+
+    // Index has side effect (read): a: 2 -> 4, reads scratch[4] == 50.
+    int v3 = scratch[a += 2];
+
+    // Index has side effect (compound assignment lvalue): a: 4 -> 6, scratch[6] == 77.
+    scratch[a += 2] += 7;
+    int v4 = scratch[6];
+
+    // Multiple chained arrays with comma operators: a: 6 -> 9, reads u_struct[1].member[2] == 120.
+    int v5 = u_struct[(a++, u_idx1)].member[(a += 2, u_idx2)];
+
+    // Nested index-in-index with comma: a: 9 -> 10, u_struct[0].member[1] == 2 -> scratch[2] == 30.
+    int v6 = scratch[u_struct[(a++, u_idx0)].member[u_idx1]];
+
+    // Vector dynamic indexing (lvalue and rvalue) with comma operators: a: 10 -> 12, v7 == 13.0.
+    vec4 vec = vec4(1.0, 2.0, 3.0, 4.0);
+    vec[(a++, u_idx2)] += 10.0;
+    float v7 = (a++, vec)[u_idx2];
+
+    bool ok = (v1 == 20) && (v2 == 30) && (v3 == 50) && (v4 == 77) && (v5 == 120) && (v6 == 30) &&
+              (v7 == 13.0) && (a == 12);
+    color = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    glUseProgram(program);
+
+    glUniform1i(glGetUniformLocation(program, "u_idx0"), 0);
+    glUniform1i(glGetUniformLocation(program, "u_idx1"), 1);
+    glUniform1i(glGetUniformLocation(program, "u_idx2"), 2);
+    glUniform1i(glGetUniformLocation(program, "u_struct[0].member[1]"), 2);
+    glUniform1i(glGetUniformLocation(program, "u_struct[1].member[2]"), 120);
+
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
 }
 
 // Test that when calling interpolateAt* built-in functions on varyings whose precision is

@@ -17,6 +17,8 @@ pub struct Options {
     pub add_xfb_emulation: bool,
     // Whether the coverageMask graphics uniform is needed.
     pub add_coverage_mask: bool,
+    // Whether the opaqueZero graphics uniform is needed (Metal only).
+    pub add_opaque_zero: bool,
 }
 
 // Names must match kDriverUniformsBlockName and kDriverUniformsVarName in
@@ -53,6 +55,7 @@ struct DriverUniformFields {
     xfb_buffer_offsets: Option<u32>,
     xfb_vertices_per_instance: Option<u32>,
     coverage_mask: Option<u32>,
+    opaque_zero: Option<u32>,
 }
 
 pub struct DriverUniforms {
@@ -147,6 +150,7 @@ fn make_graphics_driver_uniforms_type(
         xfb_buffer_offsets: None,
         xfb_vertices_per_instance: None,
         coverage_mask: None,
+        opaque_zero: None,
     };
 
     let name = Name::new_exact(DRIVER_UNIFORMS_BLOCK_NAME);
@@ -181,14 +185,23 @@ fn make_graphics_driver_uniforms_type(
         add_field("coverageMask", TYPE_ID_UINT, &mut field_index.coverage_mask);
         padding -= 1;
     }
+    if options.add_opaque_zero {
+        add_field("opaqueZero", TYPE_ID_UINT, &mut field_index.opaque_zero);
+        padding -= 1;
+    }
     if padding < 4 {
-        debug_assert!(padding == 2 || padding == 3);
-        if padding == 3 {
-            // Need two fields (uint and uvec2) to avoid implicit padding.  A uvec3 would cause
-            // padding to be added between it and the previous uint for std140 alignment reasons.
-            fields.push(uniform_field("unused2", TYPE_ID_UINT));
+        debug_assert!((1..=3).contains(&padding));
+        if padding == 1 {
+            fields.push(uniform_field("unused", TYPE_ID_UINT));
+        } else {
+            if padding == 3 {
+                // Need two fields (uint and uvec2) to avoid implicit padding.  A uvec3 would cause
+                // padding to be added between it and the previous uint for std140 alignment
+                // reasons.
+                fields.push(uniform_field("unused2", TYPE_ID_UINT));
+            }
+            fields.push(uniform_field("unused", TYPE_ID_UVEC2));
         }
-        fields.push(uniform_field("unused", TYPE_ID_UVEC2));
     }
 
     let specialization = if options.declare_as_struct {
@@ -215,6 +228,7 @@ fn make_compute_driver_uniforms_type(
         xfb_buffer_offsets: None,
         xfb_vertices_per_instance: None,
         coverage_mask: None,
+        opaque_zero: None,
     };
 
     let name = Name::new_exact(DRIVER_UNIFORMS_BLOCK_NAME);
@@ -506,5 +520,13 @@ impl DriverUniforms {
         builder: &mut instruction::Builder<Container>,
     ) -> TypedId {
         self.load_field(ir_meta, self.field_index.coverage_mask.unwrap(), builder)
+    }
+
+    pub fn opaque_zero<Container: instruction::InstructionContainer>(
+        &self,
+        ir_meta: &mut IRMeta,
+        builder: &mut instruction::Builder<Container>,
+    ) -> TypedId {
+        self.load_field(ir_meta, self.field_index.opaque_zero.unwrap(), builder)
     }
 }
