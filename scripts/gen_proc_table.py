@@ -34,22 +34,31 @@ namespace {namespace}
 
 namespace
 {{
-struct ProcEntry
-{{
-    const char *name;
-    __eglMustCastToProperFunctionPointerType func;
-}};
-
-bool CompareProc(const ProcEntry &a, const char *b)
-{{
-    return strcmp(a.name, b) < 0;
-}}
-
 // clang-format off
-const ProcEntry g_procTable[] = {{
 {proc_data}
-}};
 // clang-format on
+
+std::optional<size_t> FindProcIndex(std::string_view procname)
+{{
+    constexpr std::string_view kNames(kProcNames, sizeof(kProcNames) - 1);
+    const auto end = kProcNameOffsets.begin() + kBaseProcFuncs.size();
+    const auto it  = std::lower_bound(
+        kProcNameOffsets.begin(), end, procname,
+        [kNames](const uint16_t &offset, std::string_view target) {{
+            const size_t i = static_cast<size_t>(&offset - kProcNameOffsets.data());
+            return kNames.substr(offset, kProcNameOffsets[i + 1] - offset) < target;
+        }});
+    if (it == end)
+    {{
+        return std::nullopt;
+    }}
+    const size_t i = static_cast<size_t>(it - kProcNameOffsets.begin());
+    if (kNames.substr(*it, kProcNameOffsets[i + 1] - *it) != procname)
+    {{
+        return std::nullopt;
+    }}
+    return i;
+}}
 }}  // anonymous namespace
 
 __eglMustCastToProperFunctionPointerType GetProcAddress(Thread *thread, const char *procname)
@@ -59,17 +68,29 @@ __eglMustCastToProperFunctionPointerType GetProcAddress(Thread *thread, const ch
         return nullptr;
     }}
 
-    const ProcEntry *entry =
-        std::lower_bound(std::begin(g_procTable), std::end(g_procTable), procname, CompareProc);
-
     thread->setSuccess();
 
-    if (entry == std::end(g_procTable) || strcmp(entry->name, procname) != 0)
+    std::string_view name(procname);
+    if (std::optional<size_t> index = FindProcIndex(name))
+    {{
+        return kBaseProcFuncs[*index];
+    }}
+#if defined(ANGLE_ENABLE_EXPLICIT_CONTEXT)
+    constexpr std::string_view kExplicitSuffix("ContextANGLE");
+    if (name.size() <= kExplicitSuffix.size() ||
+        name.substr(name.size() - kExplicitSuffix.size()) != kExplicitSuffix)
     {{
         return nullptr;
     }}
-
-    return entry->func;
+    std::optional<size_t> index =
+        FindProcIndex(name.substr(0, name.size() - kExplicitSuffix.size()));
+    if (index && *index >= kFirstExplicitProcIndex &&
+        *index < kFirstExplicitProcIndex + kExplicitProcFuncs.size())
+    {{
+        return kExplicitProcFuncs[*index - kFirstExplicitProcIndex];
+    }}
+#endif  // defined(ANGLE_ENABLE_EXPLICIT_CONTEXT)
+    return nullptr;
 }}
 
 }}  // namespace {namespace}
@@ -127,11 +148,16 @@ includes_gles = """#include "libANGLE/Thread.h"
 #include "libGLESv2/entry_points_gles_3_2_autogen.h"
 #include "libGLESv2/entry_points_gles_ext_autogen.h"
 #if defined(ANGLE_ENABLE_EXPLICIT_CONTEXT)
-#include "libGLESv2/entry_points_gles_ext_explicit_context_autogen.h"
+#    include "libGLESv2/entry_points_gles_ext_explicit_context_autogen.h"
 #endif  // defined(ANGLE_ENABLE_EXPLICIT_CONTEXT)
 #include "platform/PlatformMethods.h"
 
-#include <iterator>
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string_view>
 """
 
 includes_cl = """#include "libGLESv2/proc_table_cl.h"
@@ -145,6 +171,46 @@ includes_cl = """#include "libGLESv2/proc_table_cl.h"
 """
 
 sys.path.append('../src/libANGLE/renderer')
+
+
+def _format_proc_funcs(var_name, funcs):
+    lines = [
+        f"const std::array<__eglMustCastToProperFunctionPointerType, {len(funcs)}> {var_name} = {{"
+    ]
+    for fn in funcs:
+        lines.append(f"    P({fn}),")
+    lines.append("};")
+    return "\n".join(lines)
+
+
+def _format_proc_data(base_entries, first_explicit_index, explicit_funcs):
+    offsets = []
+    pos = 0
+    lines = ["constexpr char kProcNames[] ="]
+    for name, _ in base_entries:
+        assert all(ch not in ('"', '\\') and 32 <= ord(ch) < 127 for ch in name), name
+        offsets.append(pos)
+        pos += len(name)
+        lines.append(f'    "{name}"')
+    lines.append("    ;")
+    offsets.append(pos)
+    assert pos <= 0xFFFF, f"Proc names exceed uint16_t max: {pos}"
+
+    lines.append("")
+    lines.append(f"constexpr std::array<uint16_t, {len(offsets)}> kProcNameOffsets = {{")
+    for i in range(0, len(offsets), 12):
+        chunk = ", ".join(str(x) for x in offsets[i:i + 12])
+        lines.append(f"    {chunk},")
+    lines.append("};")
+    lines.append("")
+    lines.append(_format_proc_funcs("kBaseProcFuncs", [fn for _, fn in base_entries]))
+    lines.append("")
+    lines.append("#if defined(ANGLE_ENABLE_EXPLICIT_CONTEXT)")
+    lines.append(f"constexpr size_t kFirstExplicitProcIndex = {first_explicit_index};")
+    lines.append("")
+    lines.append(_format_proc_funcs("kExplicitProcFuncs", explicit_funcs))
+    lines.append("#endif  // defined(ANGLE_ENABLE_EXPLICIT_CONTEXT)")
+    return "\n".join(lines)
 
 
 def _get_annotations(versions):
@@ -193,27 +259,29 @@ def main():
     gles_data.append("ANGLEResetDisplayPlatform")
     gles_data = set(gles_data)
 
-    all_functions = {}
-    for function in gles_data:
-        if function.startswith("gl"):
-            all_functions[function] = {"function": "GL_" + function[2:]}
-            all_functions[function + "ContextANGLE"] = {
-                "function": "GL_" + function[2:] + "ContextANGLE",
-                "defines": ["ANGLE_ENABLE_EXPLICIT_CONTEXT"]
-            }
-        elif function.startswith("egl"):
-            all_functions[function] = {"function": "EGL_" + function[3:]}
+    base_entries = []
+    for name in sorted(gles_data):
+        if name.startswith("gl"):
+            cpp_func = "GL_" + name[2:]
+        elif name.startswith("egl"):
+            cpp_func = "EGL_" + name[3:]
         else:
-            all_functions[function] = {"function": function}
+            cpp_func = name
+        base_entries.append((name, cpp_func))
 
-    proc_data = []
-    for func, angle_func in sorted(all_functions.items()):
-        defines = angle_func.get("defines", [])
-        for define in defines:
-            proc_data.append('#if defined(%s)' % (define))
-        proc_data.append('    {"%s", P(%s)},' % (func, angle_func['function']))
-        for define in defines:
-            proc_data.append('#endif // defined(%s)' % (define))
+    gl_indices = [i for i, (name, _) in enumerate(base_entries) if name.startswith("gl")]
+    assert gl_indices, "Expected gl* entry points"
+    first_explicit_index = gl_indices[0]
+    explicit_end_index = first_explicit_index + len(gl_indices)
+    assert gl_indices == list(
+        range(first_explicit_index,
+              explicit_end_index)), ("gl* entry points must be contiguous in sorted proc table")
+    explicit_funcs = [
+        f"{cpp_func}ContextANGLE"
+        for _, cpp_func in base_entries[first_explicit_index:explicit_end_index]
+    ]
+
+    proc_data = _format_proc_data(base_entries, first_explicit_index, explicit_funcs)
 
     with open(out_file_name_gles, 'w') as out_file:
         output_cpp = template_cpp.format(
@@ -222,8 +290,7 @@ def main():
             includes=includes_gles,
             cast="__eglMustCastToProperFunctionPointerType",
             namespace="egl",
-            proc_data="\n".join(proc_data),
-            num_procs="std::size(g_procTable)")
+            proc_data=proc_data)
         out_file.write(output_cpp)
         out_file.close()
 
