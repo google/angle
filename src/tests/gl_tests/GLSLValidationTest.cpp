@@ -7431,6 +7431,40 @@ void main()
     validateError(GL_FRAGMENT_SHADER, kFS, "arrays of external samplers are currently unsupported");
 }
 
+// Test a corner case bug with the lexer.  The lexer is context sensitive when deciding if an
+// identifier is actually a struct name; it becomes context sensitive by looking up the identifier
+// in the symbol table.  However, this is not always correct because lexing is done before the
+// parser chooses a shift/reduce rule as a result of which it might have closed a scope.
+TEST_P(GLSLValidationTest_ES3, LexerContextSensitiveBug)
+{
+    {
+        // Look up considers |S| as struct name, but it's actually variable
+        constexpr char kFS[] =
+            R"(#version 300 es
+    precision mediump float;
+    void main() {
+        int S;
+        for (struct S { float f; } s;;) if (s.f != 0.);
+        S = 0;  // Note: No tokens between ; in the previous line and S
+    })";
+        validateError(GL_FRAGMENT_SHADER, kFS,
+                      "parser limitation: token was lexed as struct name but it is not");
+    }
+
+    {
+        // Look up considers |S| as struct name, but it's actually undefined
+        constexpr char kFS[] =
+            R"(#version 300 es
+    precision mediump float;
+    void main() {
+        for (struct S { float f; } s;;) if (s.f != 0.);
+        S = 0;  // Note: No tokens between ; in the previous line and S
+    })";
+        validateError(GL_FRAGMENT_SHADER, kFS,
+                      "parser limitation: token was lexed as struct name but it is not");
+    }
+}
+
 class WebGLGLSLValidationExtensionDisableTest : public WebGLGLSLValidationTest
 {};
 
