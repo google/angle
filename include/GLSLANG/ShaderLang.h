@@ -26,7 +26,7 @@
 
 // Version number for shader translation API.
 // It is incremented every time the API changes.
-#define ANGLE_SH_VERSION 437
+#define ANGLE_SH_VERSION 438
 
 enum ShShaderSpec
 {
@@ -90,6 +90,10 @@ struct ShCompileOptionsMetal
     // Write an all-enabled sample mask even for single-sampled rendering when the fragment shader
     // uses derivatives.
     bool writeHelperSampleMask = false;
+
+    // XOR dynamic indices with a runtime zero driver uniform before clamping to prevent Metal/LLVM
+    // from eliding bounds checks under fast math.
+    bool obscureIndirectIndices = false;
 };
 
 // For ANGLE_shader_pixel_local_storage.

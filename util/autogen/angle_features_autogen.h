@@ -287,6 +287,7 @@ enum class Feature
     MutableFormatForIntColorImages,
     MutableMipmapTextureUpload,
     NoperspectiveInterpolationBrokenWithPassthroughShaders,
+    ObscureIndirectIndices,
     OverrideSurfaceFormatRGB8ToRGBA8,
     PackLargeRowLengthSeparatelyPackBuffer,
     PackLastRowSeparatelyForPaddingInclusion,

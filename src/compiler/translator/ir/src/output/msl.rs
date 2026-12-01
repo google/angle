@@ -35,6 +35,7 @@ pub fn generate(ir: &mut IR, options: &compile::Options) {
         let transform_options = transform::add_driver_uniforms::Options {
             declare_as_struct: true,
             add_coverage_mask: true,
+            add_opaque_zero: true,
             add_xfb_emulation: true,
             // Only needed for SPIR-V
             add_transform_xy: false,
