@@ -1333,7 +1333,14 @@ void DisplayMtl::initializeFeatures()
 
     // XOR dynamic indirect indices with a runtime zero driver uniform so Metal/LLVM cannot elide
     // bounds clamps after branches containing UB (e.g. fast-math Inf/NaN or out-of-range LOD).
-    ANGLE_FEATURE_CONDITION((&mFeatures), obscureIndirectIndices, true);
+    ANGLE_FEATURE_CONDITION((&mFeatures), obscureIndirectIndices, !isAMD());
+
+    // Use metal::extract_bits(index, 0, 32) instead of XORing with opaqueZero on AMD to avoid
+    // AMD compiler crashes on tmp_array loops. This feature expects that the vendor compiler does
+    // not elide the clamp when extract_bits is used, which is true on AMD so far. Since Apple is
+    // unlikely to update the AMD driver in future OS releases, it is safe to enable this feature
+    // on AMD.
+    ANGLE_FEATURE_CONDITION((&mFeatures), obscureIndirectIndicesWithExtractBits, isAMD());
 }
 
 angle::Result DisplayMtl::initializeShaderLibrary()

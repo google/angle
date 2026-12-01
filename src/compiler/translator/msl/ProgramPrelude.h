@@ -34,6 +34,8 @@ struct ProgramPreludeConfig
     bool emulateSamplerCompareGradient = false;
     // The fragment shader always writes the sample mask, regardless of multisampling.
     bool writeHelperSampleMask = false;
+    // Use metal::extract_bits(index, 0, 32) to obscure indirect indices before clamping.
+    bool obscureIndirectIndicesWithExtractBits = false;
     MetalShaderType shaderType = MetalShaderType::None;
 };
 

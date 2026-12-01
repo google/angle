@@ -35,7 +35,8 @@ class ProgramPrelude : public TIntermTraverser
     ProgramPrelude(TInfoSinkBase &out, const ProgramPreludeConfig &ppc)
         : TIntermTraverser(true, false, false),
           mOut(out),
-          mEmulateSamplerCompareGradient(ppc.emulateSamplerCompareGradient)
+          mEmulateSamplerCompareGradient(ppc.emulateSamplerCompareGradient),
+          mObscureIndirectIndicesWithExtractBits(ppc.obscureIndirectIndicesWithExtractBits)
     {
         mOut << "#include <metal_stdlib>\n\n";
         ALWAYS_INLINE();
@@ -300,6 +301,7 @@ class ProgramPrelude : public TIntermTraverser
   private:
     TInfoSinkBase &mOut;
     const bool mEmulateSamplerCompareGradient;
+    const bool mObscureIndirectIndicesWithExtractBits;
     std::unordered_set<LineTag> mEmitted;
     std::unordered_set<const TSymbol *> mHandled;
     const FuncToEmitter mFuncToEmitter = BuildFuncToEmitter();
@@ -1095,8 +1097,28 @@ ANGLE_ALWAYS_INLINE bool ANGLE_notEqualStructArray(metal::array<T, N> u, metal::
 )",
                         notEqualStruct())
 
-PROGRAM_PRELUDE_DECLARE(vectorElemRef,
-                        R"(
+PROGRAM_PRELUDE_DECLARE_SELECT(vectorElemRef,
+                               mObscureIndirectIndicesWithExtractBits,
+                               R"(
+template <typename T, int N>
+struct ANGLE_VectorElemRef
+{
+    thread metal::vec<T, N> &mVec;
+    T mRef;
+    const int mIndex;
+    ~ANGLE_VectorElemRef() { mVec[mIndex] = mRef; }
+    ANGLE_VectorElemRef(thread metal::vec<T, N> &vec, int index)
+        : mVec(vec), mRef(vec[index]), mIndex(index)
+    {}
+    operator thread T &() thread { return mRef; }
+};
+template <typename T, int N>
+ANGLE_ALWAYS_INLINE ANGLE_VectorElemRef<T, N> ANGLE_elem_ref(thread metal::vec<T, N> &vec, int index)
+{
+    return ANGLE_VectorElemRef<T, N>(vec, metal::clamp(metal::extract_bits(index, 0u, 32u), 0, N - 1));
+}
+)",
+                               R"(
 template <typename T, int N>
 struct ANGLE_VectorElemRef
 {
