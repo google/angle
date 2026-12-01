@@ -80,7 +80,7 @@ angle::Result Image11::GenerateMipmap(const gl::Context *context,
     uint8_t *destData         = static_cast<uint8_t *>(destMapped.pData);
 
     auto mipGenerationFunction =
-        d3d11::Format::Get(src->getInternalFormat(), rendererCaps).format().mipGenerationFunction;
+        d3d11::Format::Get(src->getInternalFormat(), rendererCaps).format().mipGenerationFunction();
     mipGenerationFunction(src->getWidth(), src->getHeight(), src->getDepth(), sourceData,
                           srcMapped.RowPitch, srcMapped.DepthPitch, destData, destMapped.RowPitch,
                           destMapped.DepthPitch);
@@ -132,10 +132,11 @@ angle::Result Image11::CopyImage(const gl::Context *context,
         destOffset.y * destMapped.RowPitch + destOffset.z * destMapped.DepthPitch);
 
     CopyImageCHROMIUM(sourceData, srcMapped.RowPitch, sourcePixelBytes, srcMapped.DepthPitch,
-                      sourceFormat.pixelReadFunction, destData, destMapped.RowPitch, destPixelBytes,
-                      destMapped.DepthPitch, destFormat.pixelWriteFunction, destUnsizedFormat,
-                      destFormatInfo.componentType, sourceBox.width, sourceBox.height,
-                      sourceBox.depth, unpackFlipY, unpackPremultiplyAlpha, unpackUnmultiplyAlpha);
+                      sourceFormat.pixelReadFunction(), destData, destMapped.RowPitch,
+                      destPixelBytes, destMapped.DepthPitch, destFormat.pixelWriteFunction(),
+                      destUnsizedFormat, destFormatInfo.componentType, sourceBox.width,
+                      sourceBox.height, sourceBox.depth, unpackFlipY, unpackPremultiplyAlpha,
+                      unpackUnmultiplyAlpha);
 
     dest->markDirty();
 

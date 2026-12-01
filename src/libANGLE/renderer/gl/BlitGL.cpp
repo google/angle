@@ -1089,7 +1089,7 @@ angle::Result BlitGL::copySubTextureCPUReadback(const gl::Context *context,
     CopyImageCHROMIUM(
         sourceMemory, readPixelsArea.width * sourcePixelSize, sourcePixelSize, 0, readFunction,
         destMemory, readPixelsArea.width * destInternalFormatInfo.pixelBytes,
-        destInternalFormatInfo.pixelBytes, 0, destFormatInfo.pixelWriteFunction,
+        destInternalFormatInfo.pixelBytes, 0, destFormatInfo.pixelWriteFunction(),
         destInternalFormatInfo.format, destInternalFormatInfo.componentType, readPixelsArea.width,
         readPixelsArea.height, 1, unpackFlipY, unpackPremultiplyAlpha, unpackUnmultiplyAlpha);
 

@@ -522,8 +522,8 @@ angle::Result InitializeTextureContents(const gl::Context *context,
             ANGLE_UNSAFE_TODO(memset(srcRow.data(), fillValue, srcRowPitch));
 
             CopyImageCHROMIUM(srcRow.data(), srcRowPitch, srcFormat.pixelBytes, 0,
-                              srcFormat.pixelReadFunction, conversionRow.data(), dstRowPitch,
-                              dstFormat.pixelBytes, 0, dstFormat.pixelWriteFunction,
+                              srcFormat.pixelReadFunction(), conversionRow.data(), dstRowPitch,
+                              dstFormat.pixelBytes, 0, dstFormat.pixelWriteFunction(),
                               intendedInternalFormat.format, dstFormat.componentType, size.width, 1,
                               1, false, false, false);
         }

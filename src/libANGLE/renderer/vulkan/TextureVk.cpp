@@ -1900,19 +1900,19 @@ angle::Result TextureVk::copySubTextureImpl(ContextVk *contextVk,
     const size_t srcDataDepthPitch = srcDataRowPitch * static_cast<size_t>(sourceBox.height);
     const size_t dstDataDepthPitch = dstDataRowPitch * static_cast<size_t>(sourceBox.height);
 
-    PixelReadFunction pixelReadFunction   = srcTextureFormat.pixelReadFunction;
-    PixelWriteFunction pixelWriteFunction = dstTextureFormat.pixelWriteFunction;
+    PixelReadFunction pixelReadFunction   = srcTextureFormat.pixelReadFunction();
+    PixelWriteFunction pixelWriteFunction = dstTextureFormat.pixelWriteFunction();
 
     // Fix up the read/write functions for the sake of luminance/alpha that are emulated with
     // formats whose channels don't correspond to the original format (alpha is emulated with red,
     // and luminance/alpha is emulated with red/green).
     if (srcIntendedFormat.isLUMA())
     {
-        pixelReadFunction = srcIntendedFormat.pixelReadFunction;
+        pixelReadFunction = srcIntendedFormat.pixelReadFunction();
     }
     if (dstVkFormat.getIntendedFormat().isLUMA())
     {
-        pixelWriteFunction = dstVkFormat.getIntendedFormat().pixelWriteFunction;
+        pixelWriteFunction = dstVkFormat.getIntendedFormat().pixelWriteFunction();
     }
 
     CopyImageCHROMIUM(sourceData, srcDataRowPitch, srcTextureFormat.pixelBytes, srcDataDepthPitch,
@@ -3231,8 +3231,8 @@ angle::Result TextureVk::reinitImageAsRenderable(ContextVk *contextVk,
     const bool isCubeMap = mState.getType() == gl::TextureType::CubeMap;
 
     // The CPU conversion path requires both format conversion callbacks.
-    ASSERT(srcFormat.pixelReadFunction != nullptr);
-    ASSERT(dstFormat.pixelWriteFunction != nullptr);
+    ASSERT(srcFormat.pixelReadFunction() != nullptr);
+    ASSERT(dstFormat.pixelWriteFunction() != nullptr);
 
     for (vk::LevelIndex levelVk(0); levelVk < vk::LevelIndex(levelCount); ++levelVk)
     {
@@ -3289,8 +3289,8 @@ angle::Result TextureVk::reinitImageAsRenderable(ContextVk *contextVk,
                 contextVk, dstBufferSize, index, mImage->getLevelExtents(levelVk), gl::kOffsetZero,
                 &dstData, dstFormat.id));
 
-            rx::PixelReadFunction pixelReadFunction   = srcFormat.pixelReadFunction;
-            rx::PixelWriteFunction pixelWriteFunction = dstFormat.pixelWriteFunction;
+            rx::PixelReadFunction pixelReadFunction   = srcFormat.pixelReadFunction();
+            rx::PixelWriteFunction pixelWriteFunction = dstFormat.pixelWriteFunction();
 
             const gl::InternalFormat &dstFormatInfo = *mState.getImageDesc(index.get()).format.info;
             for (uint32_t layer = 0; layer < copyLayerCount; layer++)
@@ -4827,7 +4827,7 @@ angle::Result TextureVk::generateMipmapLevelsWithCPU(ContextVk *contextVk,
             mipLevelExtents, gl::Offset(), &destData, sourceFormat.id));
 
         // Generate the mipmap into that new buffer
-        sourceFormat.mipGenerationFunction(
+        sourceFormat.mipGenerationFunction()(
             previousLevelWidth, previousLevelHeight, previousLevelDepth, previousLevelData,
             previousLevelRowPitch, previousLevelDepthPitch, destData, destRowPitch, destDepthPitch);
 

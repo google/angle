@@ -518,7 +518,7 @@ void GetVkClearColorValueFromBytes(uint8_t *actualData,
 
     *clearValueOut               = {};
     VkClearColorValue colorValue = {{}};
-    actualFormat.pixelReadFunction(actualData, reinterpret_cast<uint8_t *>(&colorValue));
+    actualFormat.pixelReadFunction()(actualData, reinterpret_cast<uint8_t *>(&colorValue));
     clearValueOut->color = colorValue;
 }
 
@@ -533,7 +533,7 @@ void GetVkClearDepthStencilValueFromBytes(uint8_t *intendedData,
     uint32_t dsData[4] = {0};
     double depthValue  = 0;
 
-    intendedFormat.pixelReadFunction(intendedData, reinterpret_cast<uint8_t *>(dsData));
+    intendedFormat.pixelReadFunction()(intendedData, reinterpret_cast<uint8_t *>(dsData));
     ANGLE_UNSAFE_TODO(memcpy(&depthValue, &dsData[0], sizeof(double)));
     clearValueOut->depthStencil.depth   = static_cast<float>(depthValue);
     clearValueOut->depthStencil.stencil = dsData[2];
@@ -9425,8 +9425,8 @@ angle::Result ImageHelper::createReformattedStagedBufferUpdate(
     const gl::InternalFormat &dstFormatInfo =
         gl::GetSizedInternalFormatInfo(dstFormat.glInternalFormat);
 
-    ASSERT(srcFormat.pixelReadFunction != nullptr);
-    ASSERT(dstFormat.pixelWriteFunction != nullptr);
+    ASSERT(srcFormat.pixelReadFunction() != nullptr);
+    ASSERT(dstFormat.pixelWriteFunction() != nullptr);
 
     const VkBufferImageCopy &copy    = sourceUpdate.data.buffer.copyRegion;
     const uint32_t depthOrLayerCount = dstTextureType == gl::TextureType::_3D
@@ -9457,8 +9457,8 @@ angle::Result ImageHelper::createReformattedStagedBufferUpdate(
                                                 MemoryCoherency::CachedNonCoherent, dstFormat.id,
                                                 &dstBufferOffset, &dstData));
 
-    rx::PixelReadFunction pixelReadFunction   = srcFormat.pixelReadFunction;
-    rx::PixelWriteFunction pixelWriteFunction = dstFormat.pixelWriteFunction;
+    rx::PixelReadFunction pixelReadFunction   = srcFormat.pixelReadFunction();
+    rx::PixelWriteFunction pixelWriteFunction = dstFormat.pixelWriteFunction();
 
     CopyImageCHROMIUM(srcData, srcDataRowPitch, srcFormat.pixelBytes, srcDataDepthPitch,
                       pixelReadFunction, dstData, dstDataRowPitch, dstFormat.pixelBytes,
@@ -9673,8 +9673,8 @@ angle::Result ImageHelper::reformatStagedUpdates(ContextVk *contextVk,
         return angle::Result::Continue;
     }
 
-    ASSERT(srcFormat.pixelReadFunction != nullptr);
-    ASSERT(dstFormat.pixelWriteFunction != nullptr);
+    ASSERT(srcFormat.pixelReadFunction() != nullptr);
+    ASSERT(dstFormat.pixelWriteFunction() != nullptr);
 
     if (hasBufferUpdatesToReformat)
     {

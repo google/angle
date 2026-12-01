@@ -4,7 +4,7 @@
   "src/libANGLE/renderer/angle_format_map.json":
     "abad08e462a0839d1600d83f83bcad8b",
   "src/libANGLE/renderer/gen_angle_format_table.py":
-    "d439bdf86276305752983a2ed3373d52",
+    "abd49c4cdd00924d95f79d6f419c5f6f",
   "src/libANGLE/renderer/metal/shaders/blit.metal":
     "9b3b7c24cd486c0987be24014f0ac427",
   "src/libANGLE/renderer/metal/shaders/clear.metal":
