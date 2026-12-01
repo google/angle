@@ -467,6 +467,8 @@ PackedRenderPassDepthStencilAttachment CreateNewDepthStencilAttachment(
 
 bool IsWgpuError(WGPUWaitStatus waitStatus);
 bool IsWgpuError(WGPUMapAsyncStatus mapAsyncStatus);
+bool IsWgpuError(WGPURequestAdapterStatus requestAdapterStatus);
+bool IsWgpuError(WGPURequestDeviceStatus requestDeviceStatus);
 
 bool IsStripPrimitiveTopology(WGPUPrimitiveTopology topology);
 

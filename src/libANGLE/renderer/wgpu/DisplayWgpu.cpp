@@ -85,7 +85,12 @@ egl::Error DisplayWgpu::initialize(egl::Display *display)
     }
     else
     {
-        ANGLE_TRY(createWgpuDevice());
+        egl::Error err = createWgpuDevice();
+        if (err.isError())
+        {
+            terminate();
+            return err;
+        }
     }
 
     mQueue = webgpu::QueueHandle::Acquire(&mProcTable, mProcTable.deviceGetQueue(mDevice.get()));
@@ -128,10 +133,10 @@ egl::Error DisplayWgpu::initialize(egl::Display *display)
 
 void DisplayWgpu::terminate()
 {
+    mQueue    = nullptr;
+    mDevice   = nullptr;
     mAdapter  = nullptr;
     mInstance = nullptr;
-    mDevice   = nullptr;
-    mQueue    = nullptr;
 }
 
 egl::Error ThreadSafeDisplayWgpu::makeCurrent(egl::Surface *drawSurface,
@@ -450,9 +455,14 @@ egl::Error DisplayWgpu::createWgpuDevice()
                                                                                     mProcTable.createInstance(&instanceDescriptor));
     }
 
+    if (!mInstance)
+    {
+        return egl::Error(EGL_BAD_ALLOC, "Failed to create WebGPU instance");
+    }
+
     struct RequestAdapterResult
     {
-        WGPURequestAdapterStatus status;
+        WGPURequestAdapterStatus status = WGPURequestAdapterStatus_Error;
         webgpu::AdapterHandle adapter;
         std::string message;
     };
@@ -480,14 +490,15 @@ egl::Error DisplayWgpu::createWgpuDevice()
         mInstance.get(), &requestAdapterOptions, requestAdapterCallback);
 
     WGPUWaitStatus status = mProcTable.instanceWaitAny(mInstance.get(), 1, &futureWaitInfo, -1);
-    if (webgpu::IsWgpuError(status))
+    if (webgpu::IsWgpuError(status) || webgpu::IsWgpuError(adapterResult.status) ||
+        !adapterResult.adapter)
     {
         std::ostringstream err;
         err << "Failed to get WebGPU adapter: " << adapterResult.message;
         return egl::Error(EGL_BAD_ALLOC, err.str());
     }
 
-    mAdapter = adapterResult.adapter;
+    mAdapter = std::move(adapterResult.adapter);
 
     std::vector<WGPUFeatureName> requiredFeatures;  // empty for now
 
@@ -505,7 +516,7 @@ egl::Error DisplayWgpu::createWgpuDevice()
 
     struct RequestDeviceResult
     {
-        WGPURequestDeviceStatus status;
+        WGPURequestDeviceStatus status = WGPURequestDeviceStatus_Error;
         webgpu::DeviceHandle device;
         std::string message;
     };
@@ -530,14 +541,15 @@ egl::Error DisplayWgpu::createWgpuDevice()
         mProcTable.adapterRequestDevice(mAdapter.get(), &deviceDesc, requestDeviceCallback);
 
     status = mProcTable.instanceWaitAny(mInstance.get(), 1, &futureWaitInfo, -1);
-    if (webgpu::IsWgpuError(status))
+    if (webgpu::IsWgpuError(status) || webgpu::IsWgpuError(deviceResult.status) ||
+        !deviceResult.device)
     {
         std::ostringstream err;
         err << "Failed to get WebGPU device: " << deviceResult.message;
         return egl::Error(EGL_BAD_ALLOC, err.str());
     }
 
-    mDevice = deviceResult.device;
+    mDevice = std::move(deviceResult.device);
 
     return egl::NoError();
 }

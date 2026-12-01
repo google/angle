@@ -138,6 +138,16 @@ bool IsWgpuError(WGPUMapAsyncStatus mapAsyncStatus)
     return mapAsyncStatus != WGPUMapAsyncStatus_Success;
 }
 
+bool IsWgpuError(WGPURequestAdapterStatus requestAdapterStatus)
+{
+    return requestAdapterStatus != WGPURequestAdapterStatus_Success;
+}
+
+bool IsWgpuError(WGPURequestDeviceStatus requestDeviceStatus)
+{
+    return requestDeviceStatus != WGPURequestDeviceStatus_Success;
+}
+
 ClearValuesArray::ClearValuesArray() : mValues{}, mEnabled{} {}
 ClearValuesArray::~ClearValuesArray() = default;
 
