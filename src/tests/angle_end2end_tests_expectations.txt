@@ -1604,6 +1604,7 @@
 573760547 PIXEL10 GLES : GLSLTest_ES3.SamplerInStructAsFunctionArgInCommaCornerCase2/* = SKIP
 573760547 PIXEL10 GLES : GLSLTest_ES3.SamplerInStructAsFunctionArgInCommaCornerCase3/* = SKIP
 573760547 PIXEL10 GLES : GLSLTest_ES3.StructWithSamplerRHSOfCommaWithSideEffectAndIndexed/* = SKIP
+573760547 PIXEL10 GLES : GLSLTest_ES3.StructWithSamplerAfterDeadStructWithSampler/* = SKIP
 578128193 PIXEL10 GLES : RobustResourceInitTestES3.UploadToNonZeroSliceBlendReadback/* = SKIP
 578128193 PIXEL10 GLES : RobustResourceInitTestES3.PBOUploadToNonZeroSliceBlendReadback/* = SKIP
 577540877 PIXEL10 GLES : StateChangeTestES3.SampleCoverage/* = SKIP

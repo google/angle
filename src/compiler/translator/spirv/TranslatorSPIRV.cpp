@@ -616,7 +616,10 @@ TVector<ShaderVariable *> GetSamplersInStructs(std::vector<ShaderVariable> *vars
     TVector<ShaderVariable *> samplers;
     for (ShaderVariable &var : *vars)
     {
-        GetSamplersInStruct(&var.fields, &samplers);
+        if (var.active)
+        {
+            GetSamplersInStruct(&var.fields, &samplers);
+        }
     }
     return samplers;
 }

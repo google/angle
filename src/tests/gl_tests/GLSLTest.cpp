@@ -30980,6 +30980,50 @@ void main() {
     ASSERT_GL_NO_ERROR();
 }
 
+// Test that structs with samplers in unused uniforms work.
+TEST_P(GLSLTest_ES3, StructWithSamplerAfterDeadStructWithSampler)
+{
+    std::ostringstream fs;
+    fs << R"(#version 300 es
+precision highp float;
+struct Dead { samplerCube s; };
+uniform Dead dead;
+struct A { sampler2D unused1; sampler2D s; sampler2D unused2; };
+uniform A a;
+struct Dead2 { samplerCube s; };
+uniform Dead2 dead2;
+struct Dead3 { samplerCube s; };
+uniform Dead3 dead3;
+struct B { sampler2D unused1; sampler2D s; sampler2D unused2; };
+uniform B b;
+
+out vec4 color;
+void main(){
+    color = texture(a.s, vec2(0.5)) + texture(b.s, vec2(0.5));
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), fs.str().c_str());
+    glUseProgram(program);
+
+    GLTexture tex;
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &GLColor::green);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    // Every uniform is 0, including a.s, and so will use |tex|.  Bind a different texture to b.s.
+    glActiveTexture(GL_TEXTURE1);
+    GLTexture tex2;
+    glBindTexture(GL_TEXTURE_2D, tex2);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &GLColor::red);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glUniform1i(glGetUniformLocation(program, "b.s"), 1);
+
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::yellow);
+    ASSERT_GL_NO_ERROR();
+}
 }  // anonymous namespace
 
 ANGLE_INSTANTIATE_TEST_ES2_AND_ES3_AND_ES31_AND_ES32(
