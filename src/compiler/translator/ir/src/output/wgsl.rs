@@ -34,6 +34,8 @@ const TEXTURE_SAMPLER_BINDING_MARKER: &str = "@group(1) @binding(@@@@@@)";
 // `src/libANGLE/renderer/wgpu/wgpu_wgsl_util.cpp` to assign bindings.
 const ANGLE_TEXTURE_PREFIX: &str = "ANGLE_texture_";
 const ANGLE_SAMPLER_PREFIX: &str = "ANGLE_sampler_";
+const ANGLE_ARRAY_TEXTURE_PREFIX: &str = "ANGLE_array_texture_";
+const ANGLE_ARRAY_SAMPLER_PREFIX: &str = "ANGLE_array_sampler_";
 
 #[cfg_attr(debug_assertions, derive(Debug))]
 /// Formatted WGSL literal or composite constructor for an IR `ConstantId`.
@@ -581,6 +583,14 @@ impl WgslOutputGenerator {
         }
     }
 
+    fn raw_sampler_name(name: &Name) -> String {
+        if let Some(suffix) = &name.suffix {
+            format!("{}_{suffix}", name.name)
+        } else {
+            name.name.to_string()
+        }
+    }
+
     // Returns the WGSL texture and companion sampler identifiers for `sampler`.
     fn get_texture_and_sampler_names(
         &self,
@@ -593,24 +603,17 @@ impl WgslOutputGenerator {
         let OpCode::Load(pointer) = ir_meta.get_instruction(reg).op else {
             unreachable!("Internal error: Texture sampler operand must be produced by Load");
         };
-        if let Id::Variable(var_id) = pointer.id {
-            let var = &self.variables[&var_id];
-            let sampler_name = var
-                .sampler_name
-                .as_ref()
-                .expect("Internal error: Sampled-image variable is missing a companion sampler");
-            return (var.name.clone(), sampler_name.clone());
-        }
-        debug_assert!(matches!(
-            pointer.id,
-            Id::Register(ptr_reg)
-                if matches!(ir_meta.get_instruction(ptr_reg).op, OpCode::AccessArrayElement(..))
-        ));
-        // TODO(http://anglebug.com/575560156): Arrays of samplers are not supported yet; emit an
-        // undeclared sampler name so WGSL validation fails instead of panicking.
-        let texture_name = self.get_expression(sampler);
-        let sampler_name = format!("{ANGLE_SAMPLER_PREFIX}{texture_name}");
-        (texture_name, sampler_name)
+        // `transform::wgsl::rewrite_sampler_arrays` replaces every sampler array element access
+        // with the corresponding scalar global.
+        let Id::Variable(var_id) = pointer.id else {
+            unreachable!("Internal error: Texture sampler pointer must be a variable");
+        };
+        let var = &self.variables[&var_id];
+        let sampler_name = var
+            .sampler_name
+            .as_ref()
+            .expect("Internal error: Sampled-image variable is missing a companion sampler");
+        (var.name.clone(), sampler_name.clone())
     }
 
     // Emits `fn_name(prefix_args, texture, sampler, coords[, array_index], suffix_args[, offset])`,
@@ -820,15 +823,22 @@ impl ast::Target for WgslOutputGenerator {
         let (name, sampler_name) = if is_sampled_image {
             debug_assert!(is_global);
             debug_assert!(!variable.name.name.is_empty());
-            let raw_name = if let Some(suffix) = &variable.name.suffix {
-                format!("{}_{suffix}", variable.name.name)
+            if variable.name.source == NameSource::Internal && variable.name.name == "ANGLE_array" {
+                let suffix =
+                    variable.name.suffix.as_deref().expect(
+                        "Internal error: Flattened sampler array element must have a suffix",
+                    );
+                (
+                    format!("{ANGLE_ARRAY_TEXTURE_PREFIX}{suffix}"),
+                    Some(format!("{ANGLE_ARRAY_SAMPLER_PREFIX}{suffix}")),
+                )
             } else {
-                variable.name.name.to_string()
-            };
-            (
-                format!("{ANGLE_TEXTURE_PREFIX}{raw_name}"),
-                Some(format!("{ANGLE_SAMPLER_PREFIX}{raw_name}")),
-            )
+                let raw_name = Self::raw_sampler_name(&variable.name);
+                (
+                    format!("{ANGLE_TEXTURE_PREFIX}{raw_name}"),
+                    Some(format!("{ANGLE_SAMPLER_PREFIX}{raw_name}")),
+                )
+            }
         } else if let Some(built_in) = variable.built_in {
             let built_in_name = match built_in {
                 BuiltIn::Position => "gl_Position".to_string(),
@@ -2004,6 +2014,10 @@ pub fn generate(ir: &mut IR, _options: &compile::Options) {
     };
 
     {
+        // Monomorphize functions accepting samplers, sampler arrays, or structs containing
+        // samplers so every texture lookup references its concrete global sampler or array
+        // variable directly (which also satisfies `rewrite_struct_samplers`,
+        // `rewrite_array_of_array_of_opaque_uniforms`, and `wgsl::rewrite_sampler_arrays`).
         let transform_options = transform::monomorphize_unsupported_functions::Options {
             struct_containing_samplers: true,
             image: false,
@@ -2018,6 +2032,13 @@ pub fn generate(ir: &mut IR, _options: &compile::Options) {
     // Must run after `monomorphize_unsupported_functions` (so sampler-in-struct parameters are
     // gone) and before `gather_default_uniforms` (which assumes no structs contain samplers).
     transform::run!(rewrite_struct_samplers, ir);
+
+    // Flatten multi-dimensional opaque uniform arrays (including arrays produced by
+    // `rewrite_struct_samplers` for GLES2/3 arrays of structs containing sampler arrays) to 1D.
+    transform::run!(rewrite_array_of_array_of_opaque_uniforms, ir);
+
+    // Split 1D sampler arrays into individual scalar globals.
+    transform::run!(wgsl::rewrite_sampler_arrays, ir);
 
     // WGSL does not allow non-opaque variables in the `uniform` address space to be individual
     // globals; gather all non-opaque default uniforms into a single interface block.  The block

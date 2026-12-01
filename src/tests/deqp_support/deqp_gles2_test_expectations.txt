@@ -373,8 +373,6 @@
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.struct.* = FAIL
 42267100 IR WGPU : dEQP-GLES2.functional.shaders.struct.local.parameter_inout_* = FAIL
 42267100 IR WGPU : dEQP-GLES2.functional.shaders.struct.local.parameter_out_* = FAIL
-42267100 IR WGPU : dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_* = FAIL
-42267100 IR WGPU : dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.texture_functions.vertex.* = FAIL
 // Luminance format doesn't work
 389145696 WGPU : dEQP-GLES2.functional.texture.filtering.cube.*_l8* = SKIP
@@ -406,10 +404,7 @@
 389145696 WGPU : dEQP-GLES2.functional.texture.completeness.*repeat* = SKIP
 389145696 WGPU : dEQP-GLES2.functional.texture.completeness.*npot_size_level_1* = SKIP
 389145696 WGPU : dEQP-GLES2.functional.texture.completeness.2d.npot_size = SKIP
-356399840 WGPU : dEQP-GLES2.functional.uniform_api.* = FAIL
-356399840 WGPU : dEQP-GLES2.functional.uniform_api.*.bool_* = FAIL
-356399840 WGPU : dEQP-GLES2.functional.uniform_api.value.*.render.* = FAIL
-356399840 WGPU : dEQP-GLES2.functional.uniform_api.random.* = FAIL
+356399840 AST WGPU : dEQP-GLES2.functional.uniform_api.* = FAIL
 
 // DXC / Windows NVIDIA miscompiles dynamic uniform-index column writes + static reads on mat2x2 when clamped by Tint Robustness.
 575560156 IR WIN NVIDIA WGPU : dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat2_dynamic_write_static_loop_read_fragment = FAIL

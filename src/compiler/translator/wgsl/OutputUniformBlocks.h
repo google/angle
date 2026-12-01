@@ -35,9 +35,12 @@ const uint32_t kDriverUniformBlockBinding = 0;
 const char kTextureSamplerBindingMarker[] = "@group(1) @binding(@@@@@@) var ";
 // The translator emits split samplers/textures for GLSL's combined textures/samplers (combined
 // textures/samplers are not supported by WGSL). The new variables are prefixed with these
-// constants, respectively.
-const char kAngleSamplerPrefix[] = "ANGLE_sampler_";
-const char kAngleTexturePrefix[] = "ANGLE_texture_";
+// constants, respectively. Sampler array elements use distinct prefixes so they cannot collide
+// with scalar samplers.
+const char kAngleSamplerPrefix[]      = "ANGLE_sampler_";
+const char kAngleTexturePrefix[]      = "ANGLE_texture_";
+const char kAngleArraySamplerPrefix[] = "ANGLE_array_sampler_";
+const char kAngleArrayTexturePrefix[] = "ANGLE_array_texture_";
 
 const char kWrappedStructFieldName[] = "elem";
 

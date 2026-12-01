@@ -2721,7 +2721,7 @@
 42267100 AST WGPU : GLSLTest.MaxVaryingVec2Arrays/* = SKIP
 42267100 AST WGPU : GLSLTest.VerifyMaxVertexUniformVectorsWithSamplers/* = SKIP
 42267100 AST WGPU : GLSLTest.TextureLODRewriteInVertexShader/* = SKIP
-42267100 WGPU : GLSLTest.ArrayOfStructContainingArrayOfSamplers/* = SKIP
+42267100 AST WGPU : GLSLTest.ArrayOfStructContainingArrayOfSamplers/* = SKIP
 42267100 WGPU : GLSLTest.ArrayOfArrayOfSamplerVsComma2/* = SKIP
 42267100 WGPU : GLSLTest.ArrayOfArrayOfSamplerVsComma3/* = SKIP
 42267100 AST WGPU : GLSLTest.RenderTrisWithPointCoord/* = SKIP
@@ -2729,12 +2729,12 @@
 42267100 AST WGPU : GLSLTest.InactiveVaryingInVertexActiveInFragment/* = SKIP
 42267100 AST WGPU : GLSLTest.StructsWithSamplersAsFunctionArgWithPrototype/* = SKIP
 42267100 AST WGPU : GLSLTest.StructsWithSamplersAsFunctionArgWithPrototypeAndUnnamedParam/* = SKIP
-42267100 WGPU : GLSLTest.ArrayOfStructsWithSamplersAsFunctionArg/* = SKIP
-42267100 WGPU : GLSLTest.StructWithSamplerArrayAsFunctionArg/* = SKIP
-42267100 WGPU : GLSLTest.SamplerInStructAsFunctionArg/* = SKIP
-42267100 WGPU : GLSLTest.SamplerInStructAsVoidFunctionArg/* = SKIP
+42267100 AST WGPU : GLSLTest.ArrayOfStructsWithSamplersAsFunctionArg/* = SKIP
+42267100 AST WGPU : GLSLTest.StructWithSamplerArrayAsFunctionArg/* = SKIP
+42267100 AST WGPU : GLSLTest.SamplerInStructAsFunctionArg/* = SKIP
+42267100 AST WGPU : GLSLTest.SamplerInStructAsVoidFunctionArg/* = SKIP
 42266907 WGPU : GLSLTest_ES3.StructWithSamplerRHSOfCommaWithSideEffectAndIndexed/* = SKIP
-42267100 WGPU : GLSLTest.SamplersInStructNoNameCollision2/* = SKIP
+42267100 AST WGPU : GLSLTest.SamplersInStructNoNameCollision2/* = SKIP
 42267100 WGPU : GLSLTest.PointCoordConsistency/* = SKIP
 42267100 WGPU : GLSLTest.ScreenFlipCauseStandardDerivativesWrong/* = SKIP
 42267100 AST WGPU : GLSLTest.FragCoordConsistency/* = SKIP
@@ -2760,6 +2760,7 @@
 42267100 AST WGPU : GLSLTest.ConstantFalseLoopConditionSideEffects/* = SKIP
 42267100 AST WGPU : GLSLTest.ConstantFalseLoopConditionControlFlowSideEffects/* = SKIP
 42267100 AST WGPU : GLSLValidationTest.VectorScalarArithmeticWithSideEffectInLoop/* = SKIP
+42267100 IR WGPU : GLSLValidationTest.IndexConstantSamplerArrayIndexing/* = SKIP
 42267100 AST WGPU : GLSLTestNoValidation.DepthRangeUniforms/* = SKIP
 42267100 AST WGPU : GLSLTest.DepthRangeInShader/* = SKIP
 42267100 AST WGPU : GLSLTest.InvertedDepthRange/* = SKIP
@@ -2789,10 +2790,11 @@
 42266907 WGPU : RobustResourceInitTest.SampleReinitSampleRGB/* = SKIP
 42266907 WGPU : RobustResourceInitTest.TexImageThenSubImage/* = SKIP
 42266907 AST WGPU : Sampler2DAsFunctionParameterTest.Sampler2DAsFunctionParameter/* = SKIP
-42266907 WGPU : SamplerArrayAsFunctionParameterTest.SamplerArrayAsFunctionParameter/* = SKIP
-42266907 WGPU : SamplerArrayTest.SamplerArrayDraw/* = SKIP
-42266907 WGPU : SamplerInNestedStructAsFunctionParameterTest.SamplerInNestedStructAsFunctionParameter/* = SKIP
-42266907 WGPU : SamplerInStructArrayAsFunctionParameterTest.SamplerInStructArrayAsFunctionParameter/* = SKIP
+42266907 AST WGPU : SamplerArrayAsFunctionParameterTest.SamplerArrayAsFunctionParameter/* = SKIP
+42266907 AST WGPU : SamplerArrayTest.SamplerArrayDraw/* = SKIP
+42267100 AST WGPU : SamplerArrayTest.NoNameCollisionWithScalarSampler/* = SKIP
+42266907 AST WGPU : SamplerInNestedStructAsFunctionParameterTest.SamplerInNestedStructAsFunctionParameter/* = SKIP
+42266907 AST WGPU : SamplerInStructArrayAsFunctionParameterTest.SamplerInStructArrayAsFunctionParameter/* = SKIP
 42267100 WGPU : GLSLTest_ES3.SamplerInStructAsFunctionArgInCommaCornerCase/* = SKIP
 42267100 WGPU : GLSLTest_ES3.SamplerInStructAsFunctionArgInCommaCornerCase2/* = SKIP
 42267100 WGPU : GLSLTest_ES3.SamplerInStructAsFunctionArgInCommaCornerCase3/* = SKIP
@@ -2827,7 +2829,7 @@
 42266907 WGPU : TriangleFanDrawTest.DrawTriangleFan/* = SKIP
 42266907 WGPU : TriangleFanDrawTest.DrawTriangleFanElements/* = SKIP
 42266907 AST WGPU : UniformTest.SamplerUniformsAppearOnce/* = SKIP
-42266907 WGPU : UniformTest.UnusedUniformsInSamplerArray/* = SKIP
+42266907 AST WGPU : UniformTest.UnusedUniformsInSamplerArray/* = SKIP
 42266907 WGPU : UnpackAlignmentTest.Alignment1AUByte/* = SKIP
 42266907 WGPU : UnpackAlignmentTest.Alignment1LAUByte/* = SKIP
 42266907 WGPU : UnpackAlignmentTest.Alignment1LUByte/* = SKIP
@@ -2975,8 +2977,6 @@
 // Temporary IR skips for GLSLTest_ES3 tests passing on AST, unskipped as IR features land
 42267100 IR WGPU : GLSLTest_ES3.ArrayVariableShadowVsMultiDeclarationsInLoop2/* = SKIP
 42267100 IR WGPU : GLSLTest_ES3.ErrorMessageOfLinkInterfaceBlock*/* = SKIP
-42267100 IR WGPU : GLSLTest_ES3.SamplerInStructRHSOfCommaWithSideEffectWithSelectField/* = SKIP
-42267100 IR WGPU : GLSLTest_ES3.StructWithOnlySamplersRHSOfCommaWithSideEffectAsFuncArg/* = SKIP
 438268609 WGPU : CopyTexImageTest.CopyTex*Cube*/* = SKIP
 // Unimplemented format conversions for image copies
 438268609 WGPU : CopyTexImageTest.RGBAToL*/* = SKIP
@@ -3503,8 +3503,6 @@
 42267100 IR WGPU : GLSLTest.OutparamWorksTempArray/* = SKIP
 42267100 IR WGPU : GLSLTest.TernariesWithParams2/* = SKIP
 42267100 IR WGPU : GLSLTest.TernariesWithParams3/* = SKIP
-// Uniform structs containing arrays of samplers not yet implemented
-42267100 IR WGPU : GLSLTest.InactiveSamplersInStruct/* = SKIP
 
 // D3D11 does not support mixing 3D and non-3D attachments on the same framebuffer.
 574035865 D3D11 : FramebufferTest_ES3.AttachmentWith3DLayers/* = SKIP

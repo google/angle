@@ -283,23 +283,49 @@ std::string WgslAssignLocationsAndSamplerBindings(const gl::ProgramExecutable &e
     // The WGPU backend will read the same metadata and lay out its bind groups in the same
     // alternating fashion.
     angle::HashMap<std::string, size_t> extractedSamplerIndices;
+    // Maps mappedSamplerName (e.g. "u_textures" or "extractedSampler0") to the running number of
+    // flattened elements assigned so far. For struct arrays (e.g. `u_structs[2].s1[2]`), multiple
+    // sampler bindings will share the same extractedSampler name across struct instances.
+    // This counter ensures elements are assigned linear indices (0, 1, 2, 3...) across instances.
+    angle::HashMap<std::string, uint32_t> samplerArrayElementCounts;
+    uint32_t bindingIndex = 0;
     for (uint32_t textureIndex = 0; textureIndex < samplerBindings.size(); ++textureIndex)
     {
-        if (samplerBindings[textureIndex].textureUnitsCount != 1)
-        {
-            // TODO(anglebug.com/389145696): implement sampler arrays.
-            UNIMPLEMENTED();
-            continue;
-        }
+        const gl::SamplerBinding &samplerBinding = samplerBindings[textureIndex];
         // Get the name of the sampler variable from the uniform metadata.
         uint32_t uniformIndex          = executable.getUniformIndexFromSamplerIndex(textureIndex);
         const std::string &uniformName = executable.getUniformNames()[uniformIndex];
         std::string mappedSamplerName = GetMappedSamplerName(uniformName, &extractedSamplerIndices);
 
-        varNameToLocation[std::string(sh::kAngleSamplerPrefix) + mappedSamplerName] =
-            textureIndex * 2;
-        varNameToLocation[std::string(sh::kAngleTexturePrefix) + mappedSamplerName] =
-            textureIndex * 2 + 1;
+        // Active array uniforms (including 1-element arrays and samplers inside struct arrays)
+        // always include `[` in `uniformName`.
+        bool isArray = uniformName.find('[') != std::string::npos;
+        ASSERT(isArray || samplerBinding.textureUnitsCount == 1);
+        if (isArray)
+        {
+            uint32_t elementIndex = samplerArrayElementCounts[mappedSamplerName];
+            samplerArrayElementCounts[mappedSamplerName] += samplerBinding.textureUnitsCount;
+            // Expand each element of the sampler array to its own flattened global variable:
+            // `ANGLE_array_sampler_<elementIndex>_<mappedSamplerName>` at `bindingIndex * 2`
+            // `ANGLE_array_texture_<elementIndex>_<mappedSamplerName>` at `bindingIndex * 2 + 1`
+            for (uint32_t i = 0; i < samplerBinding.textureUnitsCount; ++i, ++elementIndex)
+            {
+                std::string elemSuffix = std::to_string(elementIndex) + "_" + mappedSamplerName;
+                varNameToLocation[std::string(sh::kAngleArraySamplerPrefix) + elemSuffix] =
+                    bindingIndex * 2;
+                varNameToLocation[std::string(sh::kAngleArrayTexturePrefix) + elemSuffix] =
+                    bindingIndex * 2 + 1;
+                bindingIndex++;
+            }
+        }
+        else
+        {
+            varNameToLocation[std::string(sh::kAngleSamplerPrefix) + mappedSamplerName] =
+                bindingIndex * 2;
+            varNameToLocation[std::string(sh::kAngleTexturePrefix) + mappedSamplerName] =
+                bindingIndex * 2 + 1;
+            bindingIndex++;
+        }
     }
 
     return WgslReplaceMarkers(shaderSource, varNameToLocation);

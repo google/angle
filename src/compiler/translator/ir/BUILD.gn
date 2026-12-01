@@ -92,6 +92,7 @@ if (angle_enable_wgpu) {
     "src/transform/wgsl/apply_driver_uniforms.rs",
     "src/transform/wgsl/emulate_mutable_function_parameters.rs",
     "src/transform/wgsl/flatten_shader_io.rs",
+    "src/transform/wgsl/rewrite_sampler_arrays.rs",
     "src/transform/wgsl/rewrite_uniform_layouts.rs",
     "src/transform/wgsl/rewrite_unsupported_operations.rs",
   ]
