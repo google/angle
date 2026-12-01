@@ -1408,9 +1408,8 @@ ANGLE_INSTANTIATE_TEST_ES3_AND(DeleteBuffersTest,
                                ES3_OPENGL().enable(Feature::DeferGlDeleteBuffers),
                                ES3_OPENGLES().enable(Feature::DeferGlDeleteBuffers));
 
-// Instantiate only on OpenGL/OpenGLES ES 3.0+, since ContextGL::mDepthInitPBOs and
-// deferGlDeleteBuffers are specific to the GL backend. Alongside baseline ES3_OPENGL/ES3_OPENGLES
-// runs, the feature-override configurations force TextureGL::initializeContents onto the depth-init
+// Instantiate across all ES 3.0+ backends. In addition to the baseline ES 3.0 configurations, the
+// GL/GLES feature-override configurations force TextureGL::initializeContents onto the depth-init
 // PBO upload and deferred-deletion path across all GL drivers:
 //   - enable(DeferGlDeleteBuffers): enables deferred glDeleteBuffers in
 //     StateManagerGL::deleteBuffer on hardened contexts (enabled by default only on Mali GPUs).
@@ -1421,18 +1420,16 @@ ANGLE_INSTANTIATE_TEST_ES3_AND(DeleteBuffersTest,
 //   - disable(UploadTextureDataInChunks): bypasses the row-by-row client-memory depth upload
 //     workaround (enabled by default on Apple), ensuring ContextGL::getDepthInitPBO is used.
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(DeleteBuffersRobustInitTest);
-ANGLE_INSTANTIATE_TEST(DeleteBuffersRobustInitTest,
-                       ES3_OPENGL(),
-                       ES3_OPENGLES(),
-                       ES3_OPENGL()
-                           .enable(Feature::DeferGlDeleteBuffers)
-                           .enable(Feature::DisableClearTexImageForRobustInit)
-                           .disable(Feature::AllowClearForRobustResourceInit)
-                           .disable(Feature::UploadTextureDataInChunks),
-                       ES3_OPENGLES()
-                           .enable(Feature::DeferGlDeleteBuffers)
-                           .enable(Feature::DisableClearTexImageForRobustInit)
-                           .disable(Feature::AllowClearForRobustResourceInit)
-                           .disable(Feature::UploadTextureDataInChunks));
+ANGLE_INSTANTIATE_TEST_ES3_AND(DeleteBuffersRobustInitTest,
+                               ES3_OPENGL()
+                                   .enable(Feature::DeferGlDeleteBuffers)
+                                   .enable(Feature::DisableClearTexImageForRobustInit)
+                                   .disable(Feature::AllowClearForRobustResourceInit)
+                                   .disable(Feature::UploadTextureDataInChunks),
+                               ES3_OPENGLES()
+                                   .enable(Feature::DeferGlDeleteBuffers)
+                                   .enable(Feature::DisableClearTexImageForRobustInit)
+                                   .disable(Feature::AllowClearForRobustResourceInit)
+                                   .disable(Feature::UploadTextureDataInChunks));
 
 }  // anonymous namespace
