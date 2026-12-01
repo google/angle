@@ -118,14 +118,10 @@ void PrintStackBacktrace()
         unw_word_t offset;
         unw_get_proc_name(&cursor, mangled, kMax, &offset);
 
-        int ok          = -1;
-        char *demangled = abi::__cxa_demangle(mangled, nullptr, nullptr, &ok);
+        char *demangled = abi::__cxa_demangle(mangled, nullptr, nullptr, nullptr);
         ANGLE_UNSAFE_TODO(
-            printf("    %s (+0x%zx)\n", ok == 0 ? demangled : mangled, (size_t)offset));
-        if (ok)
-        {
-            free(demangled);
-        }
+            printf("    %s (+0x%zx)\n", demangled ? demangled : mangled, (size_t)offset));
+        free(demangled);
     }
     printf("\n");
 }
