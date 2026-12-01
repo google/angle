@@ -941,6 +941,7 @@
 42264981 PIXEL4ORXL GLES : RobustResourceInitTestES3.CheckDefaultDepthStencilRenderbufferIsCleared/* = SKIP
 42264981 PIXEL4ORXL GLES : RobustResourceInitTestES3.CheckDepthStencilRenderbufferIsCleared/* = SKIP
 42264981 PIXEL4ORXL GLES : RobustResourceInitTestES3.CheckMultisampleDepthStencilRenderbufferIsCleared/* = SKIP
+479224190 PIXEL4ORXL GLES : SamplerArrayTest.ForLoopIndexingArrayOfStructsWithSamplerArray/* = SKIP
 42264513 PIXEL4ORXL GLES : SimpleStateChangeTestES31.ClearThenSampleWithCompute/* = SKIP
 42264513 PIXEL4ORXL GLES : SimpleStateChangeTestES31.InvalidateThenStorageWriteThenBlend/* = SKIP
 42264513 PIXEL4ORXL GLES : SimpleStateChangeTestES31.TransformFeedbackThenReadWithCompute/* = SKIP
@@ -2791,7 +2792,6 @@
 42267100 AST WGPU : GLSLTest.ConstantFalseLoopConditionSideEffects/* = SKIP
 42267100 AST WGPU : GLSLTest.ConstantFalseLoopConditionControlFlowSideEffects/* = SKIP
 42267100 AST WGPU : GLSLValidationTest.VectorScalarArithmeticWithSideEffectInLoop/* = SKIP
-42267100 IR WGPU : GLSLValidationTest.IndexConstantSamplerArrayIndexing/* = SKIP
 42267100 AST WGPU : GLSLTestNoValidation.DepthRangeUniforms/* = SKIP
 42267100 AST WGPU : GLSLTest.DepthRangeInShader/* = SKIP
 42267100 AST WGPU : GLSLTest.InvertedDepthRange/* = SKIP
@@ -2824,6 +2824,10 @@
 42266907 AST WGPU : SamplerArrayAsFunctionParameterTest.SamplerArrayAsFunctionParameter/* = SKIP
 42266907 AST WGPU : SamplerArrayTest.SamplerArrayDraw/* = SKIP
 42267100 AST WGPU : SamplerArrayTest.NoNameCollisionWithScalarSampler/* = SKIP
+42267100 AST WGPU : SamplerArrayTest.ForLoopIndexingCubeWithBias/* = SKIP
+42267100 AST WGPU : SamplerArrayTest.ForLoopIndexingArrayOfStructsWithSamplerArray/* = SKIP
+42267100 AST WGPU : SamplerArrayTest.ForLoopIndexing/* = SKIP
+42267100 AST WGPU : SamplerArrayTest.ForLoopIndexingInVertexShader/* = SKIP
 42266907 AST WGPU : SamplerInNestedStructAsFunctionParameterTest.SamplerInNestedStructAsFunctionParameter/* = SKIP
 42266907 AST WGPU : SamplerInStructArrayAsFunctionParameterTest.SamplerInStructArrayAsFunctionParameter/* = SKIP
 42267100 WGPU : GLSLTest_ES3.SamplerInStructAsFunctionArgInCommaCornerCase/* = SKIP

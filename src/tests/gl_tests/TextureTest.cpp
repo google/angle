@@ -2977,6 +2977,297 @@ TEST_P(SamplerArrayTest, SamplerArrayDraw)
     testSamplerArrayDraw();
 }
 
+// Test indexing a cube map sampler array with a for-loop index and a lookup that takes a bias
+// argument.  Each vertical third selects a different element, so a failure shows which element
+// broke; mip level 0 is black and level 1 holds the expected color, so the bias must take effect.
+TEST_P(SamplerArrayTest, ForLoopIndexingCubeWithBias)
+{
+    constexpr char kFS[] = R"(precision mediump float;
+uniform samplerCube u_cubes[3];
+uniform float u_bias;
+varying vec2 texcoord;
+void main()
+{
+    // 0: left third, 1: middle third, 2: right third.
+    float band = step(1.0 / 3.0, texcoord.x) + step(2.0 / 3.0, texcoord.x);
+    vec4 color = vec4(0.0);
+    for (int i = 0; i < 3; i++)
+    {
+        color += textureCube(u_cubes[i], vec3(1.0, texcoord - 0.5), u_bias) *
+                 float(float(i) == band);
+    }
+    gl_FragColor = color;
+})";
+
+    ANGLE_GL_PROGRAM(program, getVertexShaderSource(), kFS);
+    glUseProgram(program);
+
+    constexpr size_t kCubeCount                   = 3;
+    const std::array<GLColor, kCubeCount> kColors = {GLColor::red, GLColor::green, GLColor::blue};
+    const std::array<GLColor, 4> kLevel0Black     = {
+        GLColor::black,
+        GLColor::black,
+        GLColor::black,
+        GLColor::black,
+    };
+
+    std::array<GLTexture, kCubeCount> cubes;
+    for (size_t i = 0; i < kCubeCount; ++i)
+    {
+        glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + i));
+        glBindTexture(GL_TEXTURE_CUBE_MAP, cubes[i]);
+        for (GLenum face : kCubeFaces)
+        {
+            glTexImage2D(face, 0, GL_RGBA, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, kLevel0Black.data());
+            glTexImage2D(face, 1, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, kColors[i].data());
+        }
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+        std::string uniformName = "u_cubes[" + std::to_string(i) + "]";
+        GLint loc               = glGetUniformLocation(program, uniformName.c_str());
+        ASSERT_NE(-1, loc);
+        glUniform1i(loc, static_cast<GLint>(i));
+    }
+
+    glUniform1f(glGetUniformLocation(program, "u_bias"), 10.0f);
+
+    drawQuad(program, "position", 0.5f);
+    EXPECT_GL_NO_ERROR();
+
+    const int w = getWindowWidth();
+    const int h = getWindowHeight();
+    EXPECT_PIXEL_COLOR_EQ(w / 6, h / 2, kColors[0]);
+    EXPECT_PIXEL_COLOR_EQ(w / 2, h / 2, kColors[1]);
+    EXPECT_PIXEL_COLOR_EQ(5 * w / 6, h / 2, kColors[2]);
+}
+
+// Test indexing an array of structs containing multiple sampler arrays with nested for-loop
+// indices.  All 8 samplers map to a 4x2 screen grid so a failure shows which element broke.
+TEST_P(SamplerArrayTest, ForLoopIndexingArrayOfStructsWithSamplerArray)
+{
+    constexpr char kFS[] = R"(precision mediump float;
+struct S {
+    highp sampler2D s1[2];
+    highp sampler2D s2[2];
+};
+uniform S u_structs[2];
+varying vec2 texcoord;
+void main()
+{
+    // Columns 0..1 select s1[0..1], columns 2..3 select s2[0..1];
+    // rows 0..1 select u_structs[0..1].
+    float row = step(0.5, texcoord.y);
+    float col = step(0.25, texcoord.x) + step(0.5, texcoord.x) + step(0.75, texcoord.x);
+    vec4 color = vec4(0.0);
+    for (int s = 0; s < 2; s++)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            float inRow = float(float(s) == row);
+            color += texture2D(u_structs[s].s1[i], texcoord) * inRow * float(float(i) == col);
+            color +=
+                texture2D(u_structs[s].s2[i], texcoord) * inRow * float(float(i + 2) == col);
+        }
+    }
+    gl_FragColor = color;
+})";
+
+    ANGLE_GL_PROGRAM(program, getVertexShaderSource(), kFS);
+    glUseProgram(program);
+
+    constexpr size_t kStructCount                                                     = 2;
+    constexpr size_t kSamplersPerStruct                                               = 2;
+    const std::array<std::array<GLColor, kSamplersPerStruct>, kStructCount> kColorsS1 = {{
+        {GLColor::red, GLColor::green},
+        {GLColor::blue, GLColor::yellow},
+    }};
+    const std::array<std::array<GLColor, kSamplersPerStruct>, kStructCount> kColorsS2 = {{
+        {GLColor::cyan, GLColor::magenta},
+        {GLColor::white, GLColor(64, 128, 192, 255)},
+    }};
+
+    std::array<GLTexture, kStructCount * kSamplersPerStruct * 2> textures;
+    size_t unit      = 0;
+    auto bindSampler = [&](const std::string &uniformName, const GLColor &color) {
+        glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + unit));
+        glBindTexture(GL_TEXTURE_2D, textures[unit]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, color.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+        GLint loc = glGetUniformLocation(program, uniformName.c_str());
+        ASSERT_NE(-1, loc) << uniformName;
+        glUniform1i(loc, static_cast<GLint>(unit));
+        ++unit;
+    };
+
+    for (size_t structIndex = 0; structIndex < kStructCount; ++structIndex)
+    {
+        for (size_t samplerIndex = 0; samplerIndex < kSamplersPerStruct; ++samplerIndex)
+        {
+            bindSampler("u_structs[" + std::to_string(structIndex) + "].s1[" +
+                            std::to_string(samplerIndex) + "]",
+                        kColorsS1[structIndex][samplerIndex]);
+            bindSampler("u_structs[" + std::to_string(structIndex) + "].s2[" +
+                            std::to_string(samplerIndex) + "]",
+                        kColorsS2[structIndex][samplerIndex]);
+        }
+    }
+
+    drawQuad(program, "position", 0.5f);
+    EXPECT_GL_NO_ERROR();
+
+    const int w = getWindowWidth();
+    const int h = getWindowHeight();
+    for (int structIndex = 0; structIndex < static_cast<int>(kStructCount); ++structIndex)
+    {
+        const int y = (2 * structIndex + 1) * h / 4;
+        for (int samplerIndex = 0; samplerIndex < static_cast<int>(kSamplersPerStruct);
+             ++samplerIndex)
+        {
+            EXPECT_PIXEL_COLOR_EQ((2 * samplerIndex + 1) * w / 8, y,
+                                  kColorsS1[structIndex][samplerIndex]);
+            EXPECT_PIXEL_COLOR_EQ((2 * (samplerIndex + 2) + 1) * w / 8, y,
+                                  kColorsS2[structIndex][samplerIndex]);
+        }
+    }
+}
+
+// Test indexing a sampler array with a for-loop index (a constant-index-expression in ESSL 1.00)
+// in the fragment shader.  Each screen quadrant selects a different element, so a failure shows
+// which element broke.
+TEST_P(SamplerArrayTest, ForLoopIndexing)
+{
+    constexpr char kFS[] = R"(precision mediump float;
+uniform highp sampler2D u_textures[4];
+varying vec2 texcoord;
+void main()
+{
+    // 0: bottom-left, 1: bottom-right, 2: top-left, 3: top-right.
+    float quadrant = step(0.5, texcoord.x) + 2.0 * step(0.5, texcoord.y);
+    vec4 color = vec4(0.0);
+    for (int i = 0; i < 4; i++)
+    {
+        color += texture2D(u_textures[i], texcoord) * float(float(i) == quadrant);
+    }
+    gl_FragColor = color;
+})";
+
+    ANGLE_GL_PROGRAM(program, getVertexShaderSource(), kFS);
+    glUseProgram(program);
+
+    const std::array<GLColor, 4> kColors = {
+        GLColor::red,
+        GLColor::green,
+        GLColor::blue,
+        GLColor::yellow,
+    };
+
+    std::array<GLTexture, 4> textures;
+    for (size_t i = 0; i < kColors.size(); ++i)
+    {
+        glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + i));
+        glBindTexture(GL_TEXTURE_2D, textures[i]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     kColors[i].data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+        std::string uniformName = "u_textures[" + std::to_string(i) + "]";
+        GLint loc               = glGetUniformLocation(program, uniformName.c_str());
+        ASSERT_NE(-1, loc);
+        glUniform1i(loc, static_cast<GLint>(i));
+    }
+
+    drawQuad(program, "position", 0.5f);
+    EXPECT_GL_NO_ERROR();
+
+    const int w = getWindowWidth();
+    const int h = getWindowHeight();
+    EXPECT_PIXEL_COLOR_EQ(w / 4, h / 4, kColors[0]);
+    EXPECT_PIXEL_COLOR_EQ(3 * w / 4, h / 4, kColors[1]);
+    EXPECT_PIXEL_COLOR_EQ(w / 4, 3 * h / 4, kColors[2]);
+    EXPECT_PIXEL_COLOR_EQ(3 * w / 4, 3 * h / 4, kColors[3]);
+}
+
+// Test indexing a sampler array with a for-loop index in the vertex shader.  Each screen quadrant
+// is drawn selecting a different element, so a failure shows which element broke.
+TEST_P(SamplerArrayTest, ForLoopIndexingInVertexShader)
+{
+    GLint maxVertexTextureImageUnits = 0;
+    glGetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, &maxVertexTextureImageUnits);
+    ANGLE_SKIP_TEST_IF(maxVertexTextureImageUnits < 4);
+
+    constexpr char kVS[] = R"(precision highp float;
+attribute vec4 position;
+uniform highp sampler2D u_textures[4];
+uniform int u_select;
+varying vec4 v_color;
+void main()
+{
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+    v_color = vec4(0.0);
+    for (int i = 0; i < 4; i++)
+    {
+        v_color += texture2D(u_textures[i], vec2(0.5)) * float(i == u_select);
+    }
+})";
+
+    constexpr char kFS[] = R"(precision mediump float;
+varying vec4 v_color;
+void main()
+{
+    gl_FragColor = v_color;
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+    glUseProgram(program);
+
+    const std::array<GLColor, 4> kColors = {
+        GLColor::red,
+        GLColor::green,
+        GLColor::blue,
+        GLColor::yellow,
+    };
+
+    std::array<GLTexture, 4> textures;
+    for (size_t i = 0; i < kColors.size(); ++i)
+    {
+        glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + i));
+        glBindTexture(GL_TEXTURE_2D, textures[i]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     kColors[i].data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+        std::string uniformName = "u_textures[" + std::to_string(i) + "]";
+        GLint loc               = glGetUniformLocation(program, uniformName.c_str());
+        ASSERT_NE(-1, loc);
+        glUniform1i(loc, static_cast<GLint>(i));
+    }
+
+    GLint selectLoc = glGetUniformLocation(program, "u_select");
+    ASSERT_NE(-1, selectLoc);
+
+    // 0: bottom-left, 1: bottom-right, 2: top-left, 3: top-right.
+    const int w = getWindowWidth();
+    const int h = getWindowHeight();
+    for (int i = 0; i < 4; ++i)
+    {
+        glViewport((i % 2) * w / 2, (i / 2) * h / 2, w / 2, h / 2);
+        glUniform1i(selectLoc, i);
+        drawQuad(program, "position", 0.5f);
+        EXPECT_GL_NO_ERROR();
+    }
+    glViewport(0, 0, w, h);
+
+    EXPECT_PIXEL_COLOR_EQ(w / 4, h / 4, kColors[0]);
+    EXPECT_PIXEL_COLOR_EQ(3 * w / 4, h / 4, kColors[1]);
+    EXPECT_PIXEL_COLOR_EQ(w / 4, 3 * h / 4, kColors[2]);
+    EXPECT_PIXEL_COLOR_EQ(3 * w / 4, 3 * h / 4, kColors[3]);
+}
+
 // Test drawing with two textures passed to the shader in a sampler array which is passed to a
 // user-defined function in the shader.
 TEST_P(SamplerArrayAsFunctionParameterTest, SamplerArrayAsFunctionParameter)
