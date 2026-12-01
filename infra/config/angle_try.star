@@ -266,7 +266,8 @@ angle_win_functional_cq_tester(
     description_html = "Tests release ANGLE on Win/x64 on multiple hardware configs. Blocks CL submission.",
     mirrors = [
         "ci/angle-win-x64-builder-rel",
-        "ci/angle-win-x64-intel-uhd630-rel",
+        # Intel bots are disabled due to severe shortage and timeouts: b/581469521, http://crbug.com/581458341
+        # "ci/angle-win-x64-intel-uhd630-rel",
         "ci/angle-win-x64-nvidia-gtx1660-rel",
     ],
     gn_args = gn_args.config(
@@ -274,11 +275,6 @@ angle_win_functional_cq_tester(
             "win_cq_x64_builder_rel",
         ],
     ),
-
-    # Limit to 2 concurrent job until the Intel bots are sorted out.  b/581469521
-    # Once the broken bots are restored, this limit can be increased, but
-    # probably not back to 4 due to limited capacity: http://crbug.com/581458341
-    max_concurrent_builds = 2,
 )
 
 angle_win_msvc_functional_cq_tester(
