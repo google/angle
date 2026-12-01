@@ -791,6 +791,14 @@ void WaitUntilWorkScheduledANGLE(Thread *thread, ThreadSafeDisplay *display)
     thread->setSuccess();
 }
 
+EGLBoolean LoseDeviceANGLE(Thread *thread, Display *display)
+{
+    ANGLE_EGL_TRY_RETURN(thread, display->loseDevice(), "eglLoseDeviceANGLE", display, EGL_FALSE);
+
+    thread->setSuccess();
+    return EGL_TRUE;
+}
+
 EGLBoolean QueryDisplayAttribANGLE(Thread *thread,
                                    ThreadSafeDisplay *display,
                                    EGLint attribute,

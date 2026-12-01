@@ -46,9 +46,6 @@ class ThreadSafeDisplayMtl : public ThreadSafeDisplayImpl
     ThreadSafeDisplayMtl()           = default;
     ~ThreadSafeDisplayMtl() override = default;
 
-    bool testDeviceLost() override;
-    egl::Error restoreLostDevice(const egl::ThreadSafeDisplay *display) override;
-
     egl::Error makeCurrent(egl::Surface *drawSurface,
                            egl::Surface *readSurface,
                            gl::Context *context) override;
@@ -70,6 +67,17 @@ class DisplayMtl : public DisplayImpl, public ThreadSafeDisplayMtl
     void terminate() override;
 
     egl::Display *getDisplay() const { return mDisplay; }
+
+    bool testDeviceLost() override;
+    egl::Error restoreLostDevice(const egl::ThreadSafeDisplay *display) override;
+
+    egl::Error loseDevice() override;
+
+    // If the command queue has lost the device, marks the display and every context of it lost,
+    // as DisplayVk does, so that EGL reports EGL_CONTEXT_LOST. Returns whether the device is lost.
+    // Called on the thread of a current context of the display: marking a context lost resets the
+    // valid context of the calling thread.
+    bool checkDeviceLost() const;
 
     std::string getRendererDescription() override;
     std::string getVendorString() override;

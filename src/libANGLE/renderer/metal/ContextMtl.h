@@ -651,8 +651,6 @@ class ContextMtl : public ContextImpl, public mtl::Context
 
     mtl::ContextDevice mContextDevice;
 
-    bool mContextLost = false;
-
     mtl::BufferRef mOcclusionQueryResultBuffer;
     bool mOcclusionQueryIsEnabledInRenderPass{false};
 };

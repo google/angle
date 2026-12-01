@@ -167,6 +167,8 @@ class DisplayImpl : public EGLImplFactory, public angle::Subject
 
     const egl::DisplayState &getState() const { return mState; }
 
+    virtual egl::Error loseDevice();
+
     virtual void lockVulkanQueue() { UNREACHABLE(); }
     virtual void unlockVulkanQueue() { UNREACHABLE(); }
 

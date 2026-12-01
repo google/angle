@@ -482,22 +482,14 @@ void AtomicSerial::storeMaxValue(uint64_t value)
     }
 }
 
-// AtomicCommandBufferError implementation
-void AtomicCommandBufferError::store(MTLCommandBufferError value)
+// CommandQueue implementation
+void CommandQueue::loseDevice()
 {
-    // Do not overwrite an existing non-OOM GPU fault error (e.g. Timeout, PageFault,
-    // DeviceRemoved) with a subsequent error (such as NotPermitted from rejected follow-up
-    // submissions or OutOfMemory) so the root-cause fault is preserved until popped.
-    MTLCommandBufferError prevError = mValue.load(std::memory_order_relaxed);
-    while (
-        (prevError == MTLCommandBufferErrorNone || prevError == MTLCommandBufferErrorOutOfMemory) &&
-        !mValue.compare_exchange_weak(prevError, value, std::memory_order_release,
-                                      std::memory_order_consume))
-    {
-    }
+    // See onCommandBufferCompleted(). A hang fails the command buffer with
+    // MTLCommandBufferErrorTimeout, which loses the device.
+    mIsDeviceLost = true;
 }
 
-// CommandQueue implementation
 void CommandQueue::reset()
 {
     finishAllCommands();
@@ -509,6 +501,11 @@ void CommandQueue::set(id<MTLCommandQueue> metalQueue)
     finishAllCommands();
 
     ParentClass::set(metalQueue);
+
+    // The errors of the previous queue do not carry over. A display whose device is lost works
+    // again once it is initialized again.
+    mOutOfMemoryError = false;
+    mIsDeviceLost     = false;
 }
 
 void CommandQueue::finishAllCommands()
@@ -705,7 +702,22 @@ void CommandQueue::onCommandBufferCompleted(id<MTLCommandBuffer> buf,
     {
         ERR() << "Completed MTLCommandBuffer failed, and error is "
               << error.localizedDescription.UTF8String;
-        mCmdBufferError.store(static_cast<MTLCommandBufferError>(error.code));
+    }
+    if (buf.status != MTLCommandBufferStatusCompleted)
+    {
+        if ([error.domain isEqualToString:MTLCommandBufferErrorDomain] &&
+            error.code == MTLCommandBufferErrorOutOfMemory)
+        {
+            // Reported as GL_OUT_OF_MEMORY. The front end decides whether that loses the context.
+            mOutOfMemoryError = true;
+        }
+        else
+        {
+            // Metal does not execute a command buffer that fails, and the work encoded in it cannot
+            // be submitted again, so the contents of the resources it uses are undefined. Every
+            // other failure, including MTLCommandBufferErrorNotPermitted, loses the device.
+            mIsDeviceLost = true;
+        }
     }
 
     if (timeElapsedEntry != 0)

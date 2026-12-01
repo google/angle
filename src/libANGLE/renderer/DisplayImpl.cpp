@@ -71,6 +71,11 @@ egl::Error ThreadSafeDisplayImpl::forceGPUSwitch(egl::ThreadSafeDisplay *display
     return egl::NoError();
 }
 
+egl::Error DisplayImpl::loseDevice()
+{
+    return egl::Error(EGL_BAD_ACCESS);
+}
+
 egl::Error DisplayImpl::validateClientBuffer(const egl::Config *configuration,
                                              EGLenum buftype,
                                              EGLClientBuffer clientBuffer,

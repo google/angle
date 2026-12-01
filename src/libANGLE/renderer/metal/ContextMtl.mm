@@ -1059,7 +1059,7 @@ angle::Result ContextMtl::multiDrawElementsInstancedBaseVertexBaseInstance(
 // Device loss
 gl::GraphicsResetStatus ContextMtl::getResetStatus()
 {
-    if (mContextLost)
+    if (getDisplay()->checkDeviceLost())
     {
         return gl::GraphicsResetStatus::UnknownContextReset;
     }
@@ -1445,7 +1445,10 @@ angle::Result ContextMtl::onUnMakeCurrent(const gl::Context *context)
     {
         GetImplAs<QueryMtl>(query)->onContextUnMakeCurrent(context);
     }
-    return checkCommandBufferError();
+    angle::Result result = checkCommandBufferError();
+    // A lost context is still released, so that it can be destroyed. It reports the loss through
+    // GL_CONTEXT_LOST and its reset status.
+    return cmdQueue().isDeviceLost() ? angle::Result::Continue : result;
 }
 
 // Native capabilities, unmodified by gl::Context.
@@ -2933,19 +2936,13 @@ angle::Result ContextMtl::checkIfPipelineChanged(const gl::Context *context,
 
 angle::Result ContextMtl::checkCommandBufferError()
 {
-    switch (mCmdBuffer.cmdQueue().popCmdBufferError())
-    {
-        case MTLCommandBufferErrorNone:
-            return angle::Result::Continue;
-        case MTLCommandBufferErrorOutOfMemory:
-            ANGLE_CHECK_GL_ALLOC(this, false);
-            return angle::Result::Stop;
-        default:
-            mContextLost = true;
-            ANGLE_CHECK(this, false, "Metal command buffer execution failed.",
-                        GL_INVALID_OPERATION);
-            return angle::Result::Stop;
-    }
+    // A command buffer failed, so the device is lost. This marks the display and all its contexts
+    // lost at once, as on a reset, and the call reports GL_CONTEXT_LOST rather than an internal
+    // error.
+    ANGLE_CHECK(this, !getDisplay()->checkDeviceLost(), "Metal command buffer execution failed.",
+                GL_CONTEXT_LOST);
+    ANGLE_CHECK_GL_ALLOC(this, !cmdQueue().popOutOfMemoryError());
+    return angle::Result::Continue;
 }
 
 }  // namespace rx

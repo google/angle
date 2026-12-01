@@ -2,7 +2,7 @@
   "doc/ExtensionSupport.md":
     "31f1596d026898cfa5ea1bd95cf5faca",
   "scripts/egl_angle_ext.xml":
-    "52cc3d969a8c5dd434c31e7afaf49980",
+    "c46b3ec1eb958c2159077867f0696b7b",
   "scripts/extension_data/intel_630_linux.json":
     "3b86832de6a7095f4617e273cba6d45e",
   "scripts/extension_data/intel_630_win10.json":
@@ -22,7 +22,7 @@
   "scripts/gl_angle_ext.xml":
     "b97b45573cad0a655d9a41471f0000f9",
   "scripts/registry_xml.py":
-    "09ad19d5a29f6d708be3e3444a701b78",
+    "8d2bcb8de1a6f24a6d04636cc6ddc183",
   "src/libANGLE/gen_extensions.py":
     "b633607f7ec8333cd64234e5e10af145",
   "src/libANGLE/gles_extensions_autogen.cpp":

@@ -385,6 +385,12 @@ ANGLE_INLINE ScopedContextMutexLock GetContextLock_QueryDisplayAttribANGLE(Threa
     return {};
 }
 
+// EGL_ANGLE_lose_device
+ANGLE_INLINE ScopedContextMutexLock GetContextLock_LoseDeviceANGLE(Thread *thread)
+{
+    return {};
+}
+
 // EGL_ANGLE_metal_shared_event_sync
 ANGLE_INLINE ScopedContextMutexLock GetContextLock_CopyMetalSharedEventANGLE(Thread *thread)
 {

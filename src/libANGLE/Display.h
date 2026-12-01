@@ -676,6 +676,9 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
 
     const angle::FeatureList &getFeatures() const { return mFeatures.get(); }
 
+    // EGL_ANGLE_lose_device
+    egl::Error loseDevice();
+
     void lockVulkanQueue();
     void unlockVulkanQueue();
 
