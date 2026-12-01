@@ -6160,6 +6160,9 @@ bool SkipCall(const CallCapture &call)
 
     switch (call.entryPoint)
     {
+        case EntryPoint::EGLDebugMessageControlKHR:
+        case EntryPoint::EGLLabelObjectKHR:
+        case EntryPoint::EGLQueryDebugKHR:
         case EntryPoint::GLDebugMessageCallback:
         case EntryPoint::GLDebugMessageCallbackKHR:
         case EntryPoint::GLDebugMessageControl:
@@ -6183,6 +6186,7 @@ bool SkipCall(const CallCapture &call)
         case EntryPoint::GLPushDebugGroupKHR:
         case EntryPoint::GLPushGroupMarkerEXT:
             // Purposefully skip entry points from:
+            // - EGL_KHR_debug
             // - KHR_debug
             // - EXT_debug_label
             // - EXT_debug_marker

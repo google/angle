@@ -8,6 +8,12 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#include <vector>
+
 #include "test_utils/ANGLETest.h"
 #include "test_utils/angle_test_configs.h"
 #include "test_utils/gl_raii.h"
@@ -42,6 +48,36 @@ class EGLDebugTest : public ANGLETest<>
         EXPECT_STREQ("Thread", static_cast<const char *>(threadLabel));
     }
 
+    static void EGLAPIENTRY ConcurrentCallback(EGLenum error,
+                                               const char *command,
+                                               EGLint messageType,
+                                               EGLLabelKHR threadLabel,
+                                               EGLLabelKHR objectLabel,
+                                               const char *message)
+    {
+        if (error != EGL_BAD_PARAMETER)
+        {
+            sSawUnexpectedCallbackArgs.store(true, std::memory_order_relaxed);
+        }
+    }
+
+    static void EGLAPIENTRY ReentrantQueryCallback(EGLenum error,
+                                                   const char *command,
+                                                   EGLint messageType,
+                                                   EGLLabelKHR threadLabel,
+                                                   EGLLabelKHR objectLabel,
+                                                   const char *message)
+    {
+        EGLAttrib enabled = EGL_FALSE;
+        if (eglQueryDebugKHR(EGL_DEBUG_MSG_ERROR_KHR, &enabled) == EGL_TRUE && enabled == EGL_TRUE)
+        {
+            sReentrantQuerySucceeded.store(true, std::memory_order_relaxed);
+        }
+    }
+
+    static std::atomic<bool> sSawUnexpectedCallbackArgs;
+    static std::atomic<bool> sReentrantQuerySucceeded;
+
     static EGLDEBUGPROCKHR EGLAttribToDebugCallback(EGLAttrib attrib)
     {
         return reinterpret_cast<EGLDEBUGPROCKHR>(static_cast<uintptr_t>(attrib));
@@ -52,6 +88,9 @@ class EGLDebugTest : public ANGLETest<>
         return static_cast<EGLAttrib>(reinterpret_cast<intptr_t>(callback));
     }
 };
+
+std::atomic<bool> EGLDebugTest::sSawUnexpectedCallbackArgs{false};
+std::atomic<bool> EGLDebugTest::sReentrantQuerySucceeded{false};
 
 // Test that the extension is always available (it is implemented in ANGLE's frontend).
 TEST_P(EGLDebugTest, ExtensionAlwaysAvailable)
@@ -233,12 +272,108 @@ TEST_P(EGLDebugTest, SetLabelOnContextImageSyncAndStream)
               eglLabelObjectKHR(display, EGL_OBJECT_STREAM_KHR, invalidObject, label));
 }
 
+// Test that concurrent EGL errors, eglDebugMessageControlKHR(), and eglQueryDebugKHR() do not race
+// or deadlock.
+TEST_P(EGLDebugTest, ConcurrentDebugMessageControlAndErrors)
+{
+    ANGLE_SKIP_TEST_IF(!hasExtension());
+
+    sSawUnexpectedCallbackArgs.store(false, std::memory_order_relaxed);
+    sReentrantQuerySucceeded.store(false, std::memory_order_relaxed);
+
+    EGLDisplay display = getEGLWindow()->getDisplay();
+
+    constexpr size_t kWorkerCount = 2;
+    constexpr size_t kIterations  = 8;
+
+    std::mutex startMutex;
+    std::condition_variable startCondVar;
+    size_t readyCount = 0;
+    bool go           = false;
+
+    std::vector<std::thread> workers;
+    workers.reserve(kWorkerCount);
+    for (size_t w = 0; w < kWorkerCount; ++w)
+    {
+        workers.emplace_back([&]() {
+            {
+                std::unique_lock<std::mutex> lock(startMutex);
+                ++readyCount;
+                startCondVar.notify_all();
+                startCondVar.wait(lock, [&]() { return go; });
+            }
+
+            for (size_t i = 0; i < kIterations; ++i)
+            {
+                // eglQueryString uses ThreadSafeDisplay without taking the global or display lock,
+                // so validation errors exercise Thread::setError() and egl::Debug::insertMessage()
+                // concurrently with eglDebugMessageControlKHR() and eglQueryDebugKHR().
+                EXPECT_EQ(nullptr, eglQueryString(display, 0xBAD));
+                EXPECT_EQ(EGL_BAD_PARAMETER, eglGetError());
+            }
+        });
+    }
+
+    {
+        std::unique_lock<std::mutex> lock(startMutex);
+        startCondVar.wait(lock, [&]() { return readyCount == kWorkerCount; });
+        go = true;
+    }
+    startCondVar.notify_all();
+
+    const EGLAttrib enableControls[] = {
+        EGL_DEBUG_MSG_CRITICAL_KHR,
+        EGL_TRUE,
+        EGL_DEBUG_MSG_ERROR_KHR,
+        EGL_TRUE,
+        EGL_DEBUG_MSG_WARN_KHR,
+        EGL_FALSE,
+        EGL_DEBUG_MSG_INFO_KHR,
+        EGL_FALSE,
+        EGL_NONE,
+    };
+
+    for (size_t i = 0; i < kIterations; ++i)
+    {
+        if (i % 2 == 0)
+        {
+            EXPECT_EQ(static_cast<EGLint>(EGL_SUCCESS),
+                      eglDebugMessageControlKHR(&ConcurrentCallback, enableControls));
+        }
+        else
+        {
+            EXPECT_EQ(static_cast<EGLint>(EGL_SUCCESS),
+                      eglDebugMessageControlKHR(nullptr, nullptr));
+        }
+
+        EGLAttrib queriedCallback = 0;
+        EXPECT_EGL_TRUE(eglQueryDebugKHR(EGL_DEBUG_CALLBACK_KHR, &queriedCallback));
+    }
+
+    for (std::thread &worker : workers)
+    {
+        worker.join();
+    }
+
+    EXPECT_FALSE(sSawUnexpectedCallbackArgs.load(std::memory_order_relaxed));
+
+    // Verify that egl::Debug::mMutex is released before invoking the debug callback so
+    // re-entering eglQueryDebugKHR() from inside the callback does not deadlock.
+    EXPECT_EQ(static_cast<EGLint>(EGL_SUCCESS),
+              eglDebugMessageControlKHR(&ReentrantQueryCallback, enableControls));
+    EXPECT_EQ(nullptr, eglQueryString(display, 0xBAD));
+    EXPECT_TRUE(sReentrantQuerySucceeded.load(std::memory_order_relaxed));
+
+    EXPECT_EQ(static_cast<EGLint>(EGL_SUCCESS), eglDebugMessageControlKHR(nullptr, nullptr));
+}
+
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(EGLDebugTest);
 ANGLE_INSTANTIATE_TEST(EGLDebugTest,
                        ES2_D3D11(),
                        ES3_D3D11(),
                        ES2_OPENGL(),
                        ES3_OPENGL(),
-                       ES2_VULKAN());
+                       ES2_VULKAN(),
+                       ES2_VULKAN_SWIFTSHADER());
 
 }  // namespace angle
