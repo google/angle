@@ -16109,7 +16109,7 @@ TEST_P(GLSLTest, ArrayOfArrayOfSamplerVsComma)
     int maxTextureImageUnits = 0;
     glGetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, &maxTextureImageUnits);
 
-    ANGLE_SKIP_TEST_IF(maxTextureImageUnits < 6);
+    ANGLE_SKIP_TEST_IF(maxTextureImageUnits < 8);
 
     constexpr char kVS[] = R"(uniform struct {
   sampler2D s1, s2[3];
@@ -16121,6 +16121,102 @@ void main()
 })";
     ANGLE_GL_PROGRAM(program, kVS, essl1_shaders::fs::Red());
     EXPECT_GL_NO_ERROR();
+}
+
+// Test that array of array of samplers is handled correctly with the comma operator.
+TEST_P(GLSLTest, ArrayOfArrayOfSamplerVsComma2)
+{
+    int maxTextureImageUnits = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &maxTextureImageUnits);
+
+    ANGLE_SKIP_TEST_IF(maxTextureImageUnits < 6);
+
+    constexpr char kFS[] = R"(struct S {
+  sampler2D s;
+};
+struct S2 {
+    S s[2];
+};
+uniform struct {
+    S2 s2;
+} s[3];
+
+int global = 1;
+mediump vec4 f()
+{
+    return texture2D((global += 2, s[0].s2.s[0].s), vec2(0));
+}
+
+void main()
+{
+    gl_FragColor = f();
+    if (global != 3)
+    {
+        gl_FragColor.z = 1.0;
+    }
+})";
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), kFS);
+
+    GLTexture texture;
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &GLColor::green);
+
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+
+    // Only correctly handled by the IR.  Skipped on all backends except GL, which does not use
+    // RewriteArrayOfArrayOfOpaqueUniforms.  The test is run this far to make sure compilation
+    // itself doesn't crash with AST.
+    ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::UseIr) && !IsOpenGL());
+
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test that array of array of samplers is handled correctly with the comma operator.
+TEST_P(GLSLTest_ES31, ArrayOfArrayOfSamplerVsComma3)
+{
+    int maxTextureImageUnits = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &maxTextureImageUnits);
+
+    ANGLE_SKIP_TEST_IF(maxTextureImageUnits < 6);
+
+    constexpr char kFS[] = R"(#version 310 es
+precision mediump float;
+
+uniform sampler2D s;
+uniform sampler2D s2[2][3];
+
+out vec4 color;
+
+int global = 1;
+mediump vec4 f()
+{
+    return texture((global += 2, s), vec2(0)) + texture((global += 4, s2[0][0]), vec2(0));
+}
+
+void main()
+{
+    color = f();
+    if (global != 7)
+    {
+        color.z = 1.0;
+    }
+})";
+    ANGLE_GL_PROGRAM(program, essl31_shaders::vs::Simple(), kFS);
+
+    GLTexture texture;
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &GLColor::green);
+
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+
+    // Only correctly handled by the IR.  Skipped on all backends except GL, which does not use
+    // RewriteArrayOfArrayOfOpaqueUniforms.  The test is run this far to make sure compilation
+    // itself doesn't crash with AST.
+    ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::UseIr) && !IsOpenGL());
+
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+    ASSERT_GL_NO_ERROR();
 }
 
 // Test that array of array of samplers can be indexed correctly with dynamic indices.  Uses
