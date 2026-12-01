@@ -1493,7 +1493,6 @@ Display::Display(EGLenum platform, EGLNativeDisplayType displayId, Device *eglDe
       mImplementation(nullptr),
       mGPUSwitchedBinding(this, kGPUSwitchedSubjectIndex),
       mAttributeMap(),
-      mCaps(),
       mDevice(eglDevice),
       mSurface(nullptr),
       mPlatform(platform),
@@ -1675,9 +1674,9 @@ Error Display::initialize()
         return error;
     }
 
-    mCaps = mImplementation->getCaps();
-
     const DisplayInitKey initKey{};
+
+    mCaps.set(initKey, mImplementation->getCaps());
 
     ConfigSet &configSet = mConfigSet.getMutable(initKey);
     configSet            = mImplementation->generateConfigs();
@@ -2478,11 +2477,6 @@ Error Display::waitClient(const gl::Context *context)
 Error Display::waitNative(const gl::Context *context, EGLint engine)
 {
     return mImplementation->waitNative(context, engine);
-}
-
-const Caps &Display::getCaps() const
-{
-    return mCaps;
 }
 
 bool ThreadSafeDisplay::isValidConfig(const Config *config) const

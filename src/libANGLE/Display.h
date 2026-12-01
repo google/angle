@@ -303,6 +303,7 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
 
     const DisplayExtensions &getExtensions() const { return mDisplayExtensions.get(); }
     const angle::FrontendFeatures &getFrontendFeatures() const { return mFrontendFeatures.get(); }
+    const Caps &getCaps() const { return mCaps.get(); }
 
     const std::string &getExtensionString() const { return mDisplayExtensionString.get(); }
     const std::string &getVendorString() const { return mVendorString.get(); }
@@ -491,6 +492,7 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
 
     DisplayInitOnly<DisplayExtensions> mDisplayExtensions;
     DisplayInitOnly<angle::FrontendFeatures> mFrontendFeatures;
+    DisplayInitOnly<Caps> mCaps;
 
     DisplayInitOnly<ConfigSet> mConfigSet;
 
@@ -619,8 +621,6 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
     Error waitClient(const gl::Context *context);
     Error waitNative(const gl::Context *context, EGLint engine);
 
-    const Caps &getCaps() const;
-
     // Builds the renderer string used to snapshot eglQueryString(EGL_RENDERER_STRING_ANGLE) in
     // initialize() and to populate glGetString(GL_RENDERER).
     // Safe to call without mDisplayMutex when a context is current on the calling thread.
@@ -717,8 +717,6 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
     angle::ObserverBinding mGPUSwitchedBinding;
 
     AttributeMap mAttributeMap;
-
-    Caps mCaps;
 
     Device *mDevice;
     Surface *mSurface;
