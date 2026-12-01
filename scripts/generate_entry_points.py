@@ -1897,6 +1897,9 @@ def is_egl_threadsafe_display_entry_point(cmd_name):
             "eglLabelObjectKHR",
             # EGL_EXT_surface_compression entry points
             "eglQuerySupportedCompressionRatesEXT",
+            # EGL_EXT_image_dma_buf_import_modifiers entry points
+            "eglQueryDmaBufFormatsEXT",
+            "eglQueryDmaBufModifiersEXT",
     ]:
         return True
     return False

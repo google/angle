@@ -378,6 +378,14 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
                                          EGLint rate_size,
                                          EGLint *num_rates) const;
 
+    bool supportsDmaBufFormat(EGLint format) const;
+    Error queryDmaBufFormats(angle::Span<EGLint> formats, EGLint *num_formats) const;
+    Error queryDmaBufModifiers(EGLint format,
+                               EGLint max_modifiers,
+                               EGLuint64KHR *modifiers,
+                               EGLBoolean *external_only,
+                               EGLint *num_modifiers) const;
+
     bool isValidContext(gl::ContextID contextID) const;
 
     // Looks up a context and references it, so that it stays alive, and in the context map, even
@@ -661,14 +669,6 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
 
     void lockVulkanQueue();
     void unlockVulkanQueue();
-
-    bool supportsDmaBufFormat(EGLint format) const;
-    Error queryDmaBufFormats(EGLint max_formats, EGLint *formats, EGLint *num_formats);
-    Error queryDmaBufModifiers(EGLint format,
-                               EGLint max_modifiers,
-                               EGLuint64KHR *modifiers,
-                               EGLBoolean *external_only,
-                               EGLint *num_modifiers);
 
     std::shared_ptr<angle::WorkerThreadPool> getSingleThreadPool() const
     {

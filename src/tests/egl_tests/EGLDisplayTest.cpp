@@ -103,6 +103,9 @@ class EGLDisplayTest : public ANGLETest<>
 class EGLDisplayTestES3 : public EGLDisplayTest
 {};
 
+class EGLDmaBufQueryTest : public EGLDisplayTest
+{};
+
 // Tests that an eglInitialize can be re-initialized.  The spec says:
 //
 // > Initializing an already-initialized display is allowed, but the only effect of such a call is
@@ -1004,6 +1007,315 @@ TEST_P(EGLDisplayTestES3, ReinitializeAfterOneOffSubmit)
     EXPECT_EGL_TRUE(eglTerminate(display));
 }
 
+// Tests that eglQueryDmaBufFormatsEXT() and eglQueryDmaBufModifiersEXT() are thread-safe when
+// called concurrently across multiple threads (including cold-start lazy format initialization)
+// and when racing against eglInitialize() and eglTerminate().
+TEST_P(EGLDmaBufQueryTest, ConcurrentQueryDmaBufFormatsAndModifiers)
+{
+    ANGLE_SKIP_TEST_IF(eglQueryDmaBufFormatsEXT == nullptr ||
+                       eglQueryDmaBufModifiersEXT == nullptr);
+
+    const EGLAttrib displayAttribs[] = {EGL_PLATFORM_ANGLE_TYPE_ANGLE, GetParam().getRenderer(),
+                                        EGL_PLATFORM_ANGLE_DEVICE_TYPE_ANGLE,
+                                        GetParam().getDeviceType(), EGL_NONE};
+    EGLDisplay display               = eglGetPlatformDisplay(
+        GetEglPlatform(), reinterpret_cast<void *>(EGL_DEFAULT_DISPLAY), displayAttribs);
+    ASSERT_NE(display, EGL_NO_DISPLAY);
+    ASSERT_EGL_TRUE(eglInitialize(display, nullptr, nullptr));
+
+    const bool extensionSupported =
+        IsEGLDisplayExtensionEnabled(display, "EGL_EXT_image_dma_buf_import_modifiers");
+    if (!extensionSupported)
+    {
+        EXPECT_EGL_TRUE(eglTerminate(display));
+    }
+    ANGLE_SKIP_TEST_IF(!extensionSupported);
+
+    // DRM_FORMAT_XRGB8888 ('X', 'R', '2', '4').
+    constexpr EGLint kProbeFormat = 0x34325258;
+    constexpr int kNumThreads     = 4;
+    constexpr int kLoops          = 32;
+
+    // Phase 1: cold-start concurrent queries across multiple threads before the main thread has
+    // ever queried formats, so workers race into lazy format cache initialization.
+    std::array<std::vector<EGLint>, kNumThreads> threadFormats;
+    std::array<std::vector<EGLuint64KHR>, kNumThreads> threadFirstFormatModifiers;
+    {
+        std::atomic<bool> start(false);
+        std::vector<std::thread> threads;
+        threads.reserve(kNumThreads);
+
+        for (int t = 0; t < kNumThreads; ++t)
+        {
+            threads.emplace_back([&, t]() {
+                while (!start.load(std::memory_order_acquire))
+                {
+                    std::this_thread::yield();
+                }
+
+                for (int i = 0; i < kLoops; ++i)
+                {
+                    if (t % 2 == 1 && i == 0)
+                    {
+                        // Odd threads probe eglQueryDmaBufModifiersEXT() first so
+                        // supportsDmaBufFormat() races directly with queryDmaBufFormats().
+                        EGLint probeNumModifiers = -1;
+                        EGLBoolean probeResult   = eglQueryDmaBufModifiersEXT(
+                            display, kProbeFormat, 0, nullptr, nullptr, &probeNumModifiers);
+                        EGLint probeErr = eglGetError();
+                        if (probeResult == EGL_TRUE)
+                        {
+                            EXPECT_EQ(probeErr, EGL_SUCCESS);
+                            EXPECT_GE(probeNumModifiers, 0);
+                        }
+                        else
+                        {
+                            EXPECT_EQ(probeErr, EGL_BAD_PARAMETER);
+                        }
+                    }
+
+                    EGLint numFormats = -1;
+                    EXPECT_EGL_TRUE(eglQueryDmaBufFormatsEXT(display, 0, nullptr, &numFormats));
+                    EXPECT_EGL_SUCCESS();
+                    EXPECT_GE(numFormats, 0);
+
+                    std::vector<EGLint> formats(static_cast<size_t>(numFormats));
+                    EGLint outNumFormats = -1;
+                    EXPECT_EGL_TRUE(eglQueryDmaBufFormatsEXT(
+                        display, numFormats, numFormats > 0 ? formats.data() : nullptr,
+                        &outNumFormats));
+                    EXPECT_EGL_SUCCESS();
+                    EXPECT_EQ(outNumFormats, numFormats);
+
+                    std::sort(formats.begin(), formats.end());
+                    if (i == 0)
+                    {
+                        threadFormats[t] = formats;
+                    }
+                    else
+                    {
+                        EXPECT_EQ(formats, threadFormats[t]);
+                    }
+
+                    if (!formats.empty())
+                    {
+                        const EGLint queryFormat = formats[0];
+                        EGLint numModifiers      = -1;
+                        EXPECT_EGL_TRUE(eglQueryDmaBufModifiersEXT(display, queryFormat, 0, nullptr,
+                                                                   nullptr, &numModifiers));
+                        EXPECT_EGL_SUCCESS();
+                        EXPECT_GE(numModifiers, 0);
+
+                        std::vector<EGLuint64KHR> modifiers(static_cast<size_t>(numModifiers));
+                        std::vector<EGLBoolean> externalOnly(static_cast<size_t>(numModifiers));
+                        EGLint outNumModifiers = -1;
+                        EXPECT_EGL_TRUE(eglQueryDmaBufModifiersEXT(
+                            display, queryFormat, numModifiers,
+                            numModifiers > 0 ? modifiers.data() : nullptr,
+                            numModifiers > 0 ? externalOnly.data() : nullptr, &outNumModifiers));
+                        EXPECT_EGL_SUCCESS();
+                        EXPECT_EQ(outNumModifiers, numModifiers);
+
+                        std::sort(modifiers.begin(), modifiers.end());
+                        if (i == 0)
+                        {
+                            threadFirstFormatModifiers[t] = modifiers;
+                        }
+                        else
+                        {
+                            EXPECT_EQ(modifiers, threadFirstFormatModifiers[t]);
+                        }
+                    }
+
+                    if (i == 0)
+                    {
+                        EGLint badNum = -1;
+                        EXPECT_EGL_FALSE(eglQueryDmaBufFormatsEXT(display, -1, nullptr, &badNum));
+                        EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
+                        EXPECT_EGL_FALSE(eglQueryDmaBufFormatsEXT(display, 1, nullptr, &badNum));
+                        EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
+                        EXPECT_EGL_FALSE(eglQueryDmaBufModifiersEXT(display, kProbeFormat, -1,
+                                                                    nullptr, nullptr, &badNum));
+                        EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
+                        EXPECT_EGL_FALSE(eglQueryDmaBufModifiersEXT(display, kProbeFormat, 1,
+                                                                    nullptr, nullptr, &badNum));
+                        EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
+                        EXPECT_EGL_FALSE(
+                            eglQueryDmaBufModifiersEXT(display, 0, 0, nullptr, nullptr, &badNum));
+                        EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
+                    }
+                }
+
+                EXPECT_EGL_TRUE(eglReleaseThread());
+            });
+        }
+
+        start.store(true, std::memory_order_release);
+        for (std::thread &thread : threads)
+        {
+            thread.join();
+        }
+    }
+
+    const std::vector<EGLint> &expectedFormats         = threadFormats[0];
+    const std::vector<EGLuint64KHR> &expectedModifiers = threadFirstFormatModifiers[0];
+    for (int t = 1; t < kNumThreads; ++t)
+    {
+        EXPECT_EQ(threadFormats[t], expectedFormats);
+        EXPECT_EQ(threadFirstFormatModifiers[t], expectedModifiers);
+    }
+
+    // Phase 2: terminate and re-initialize, then have all threads call eglQueryDmaBufModifiersEXT()
+    // concurrently before any thread calls eglQueryDmaBufFormatsEXT().
+    if (!expectedFormats.empty())
+    {
+        ASSERT_EGL_TRUE(eglTerminate(display));
+        ASSERT_EGL_TRUE(eglInitialize(display, nullptr, nullptr));
+
+        std::atomic<bool> start(false);
+        std::vector<std::thread> threads;
+        threads.reserve(kNumThreads);
+
+        for (int t = 0; t < kNumThreads; ++t)
+        {
+            threads.emplace_back([&]() {
+                while (!start.load(std::memory_order_acquire))
+                {
+                    std::this_thread::yield();
+                }
+
+                const EGLint queryFormat = expectedFormats[0];
+                EGLint numModifiers      = -1;
+                EXPECT_EGL_TRUE(eglQueryDmaBufModifiersEXT(display, queryFormat, 0, nullptr,
+                                                           nullptr, &numModifiers));
+                EXPECT_EGL_SUCCESS();
+                EXPECT_EQ(numModifiers, static_cast<EGLint>(expectedModifiers.size()));
+
+                std::vector<EGLuint64KHR> modifiers(static_cast<size_t>(numModifiers));
+                std::vector<EGLBoolean> externalOnly(static_cast<size_t>(numModifiers));
+                EGLint outNumModifiers = -1;
+                EXPECT_EGL_TRUE(eglQueryDmaBufModifiersEXT(
+                    display, queryFormat, numModifiers,
+                    numModifiers > 0 ? modifiers.data() : nullptr,
+                    numModifiers > 0 ? externalOnly.data() : nullptr, &outNumModifiers));
+                EXPECT_EGL_SUCCESS();
+                EXPECT_EQ(outNumModifiers, numModifiers);
+
+                std::sort(modifiers.begin(), modifiers.end());
+                EXPECT_EQ(modifiers, expectedModifiers);
+
+                EXPECT_EGL_TRUE(eglReleaseThread());
+            });
+        }
+
+        start.store(true, std::memory_order_release);
+        for (std::thread &thread : threads)
+        {
+            thread.join();
+        }
+    }
+
+    // Phase 3: race eglQueryDmaBufFormatsEXT() and eglQueryDmaBufModifiersEXT() against
+    // eglInitialize() and eglTerminate().
+    constexpr int kRaceIterations = 2;
+    constexpr int kWorkerLoops    = 16;
+    constexpr int kTriggerAtLoop  = 4;
+
+    for (int iter = 0; iter < kRaceIterations; ++iter)
+    {
+        if (iter > 0)
+        {
+            ASSERT_EGL_TRUE(eglInitialize(display, nullptr, nullptr));
+        }
+
+        std::atomic<bool> start(false);
+        std::atomic<int> readyWorkers(0);
+        std::vector<std::thread> threads;
+        threads.reserve(kNumThreads);
+
+        for (int t = 0; t < kNumThreads; ++t)
+        {
+            threads.emplace_back([&]() {
+                std::vector<EGLint> formats(std::max<size_t>(expectedFormats.size(), 1));
+                std::vector<EGLuint64KHR> modifiers(std::max<size_t>(expectedModifiers.size(), 1));
+                std::vector<EGLBoolean> externalOnly(modifiers.size());
+
+                while (!start.load(std::memory_order_acquire))
+                {
+                    std::this_thread::yield();
+                }
+
+                for (int i = 0; i < kWorkerLoops; ++i)
+                {
+                    if (i == kTriggerAtLoop)
+                    {
+                        readyWorkers.fetch_add(1, std::memory_order_release);
+                    }
+
+                    EGLint numFormats = -1;
+                    EGLBoolean fmtRes = eglQueryDmaBufFormatsEXT(
+                        display, static_cast<EGLint>(formats.size()), formats.data(), &numFormats);
+                    EGLint fmtErr = eglGetError();
+                    if (fmtRes == EGL_TRUE)
+                    {
+                        EXPECT_EQ(fmtErr, EGL_SUCCESS);
+                        EXPECT_EQ(numFormats, static_cast<EGLint>(expectedFormats.size()));
+                    }
+                    else
+                    {
+                        EXPECT_EQ(fmtErr, EGL_NOT_INITIALIZED);
+                    }
+
+                    EGLint numModifiers = -1;
+                    if (!expectedFormats.empty())
+                    {
+                        EGLBoolean modRes = eglQueryDmaBufModifiersEXT(
+                            display, expectedFormats[0], static_cast<EGLint>(modifiers.size()),
+                            modifiers.data(), externalOnly.data(), &numModifiers);
+                        EGLint modErr = eglGetError();
+                        if (modRes == EGL_TRUE)
+                        {
+                            EXPECT_EQ(modErr, EGL_SUCCESS);
+                            EXPECT_EQ(numModifiers, static_cast<EGLint>(expectedModifiers.size()));
+                        }
+                        else
+                        {
+                            EXPECT_EQ(modErr, EGL_NOT_INITIALIZED);
+                        }
+                    }
+                    else
+                    {
+                        EGLBoolean modRes = eglQueryDmaBufModifiersEXT(
+                            display, kProbeFormat, 0, nullptr, nullptr, &numModifiers);
+                        EGLint modErr = eglGetError();
+                        EXPECT_EGL_FALSE(modRes);
+                        EXPECT_TRUE(modErr == EGL_BAD_PARAMETER || modErr == EGL_NOT_INITIALIZED);
+                    }
+                }
+
+                EXPECT_EGL_TRUE(eglReleaseThread());
+            });
+        }
+
+        start.store(true, std::memory_order_release);
+
+        // Redundant eglInitialize() while workers are querying.
+        EXPECT_EGL_TRUE(eglInitialize(display, nullptr, nullptr));
+
+        while (readyWorkers.load(std::memory_order_acquire) < kNumThreads)
+        {
+            std::this_thread::yield();
+        }
+
+        EXPECT_EGL_TRUE(eglTerminate(display));
+
+        for (std::thread &thread : threads)
+        {
+            thread.join();
+        }
+    }
+}
+
 ANGLE_INSTANTIATE_TEST(EGLDisplayTest,
                        WithNoFixture(ES2_D3D11()),
                        WithNoFixture(ES2_METAL()),
@@ -1016,3 +1328,12 @@ ANGLE_INSTANTIATE_TEST(EGLDisplayTest,
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(EGLDisplayTestES3);
 ANGLE_INSTANTIATE_TEST(EGLDisplayTestES3, WithNoFixture(ES3_VULKAN()));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(EGLDmaBufQueryTest);
+ANGLE_INSTANTIATE_TEST(EGLDmaBufQueryTest,
+                       WithNoFixture(ES2_OPENGL()),
+                       WithNoFixture(ES2_VULKAN()),
+                       WithNoFixture(ES2_VULKAN_SWIFTSHADER()),
+                       WithNoFixture(ES3_OPENGL()),
+                       WithNoFixture(ES3_VULKAN()),
+                       WithNoFixture(ES3_VULKAN_SWIFTSHADER()));

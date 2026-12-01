@@ -856,19 +856,28 @@ EGLBoolean SetDamageRegionKHR(Thread *thread,
 }
 
 EGLBoolean QueryDmaBufFormatsEXT(Thread *thread,
-                                 egl::Display *display,
+                                 egl::ThreadSafeDisplay *display,
                                  EGLint max_formats,
                                  EGLint *formats,
                                  EGLint *num_formats)
 {
-    ANGLE_EGL_TRY_RETURN(thread, display->queryDmaBufFormats(max_formats, formats, num_formats),
+    angle::Span<EGLint> formatsOut;
+    if (max_formats > 0)
+    {
+        // SAFETY: EGL_EXT_image_dma_buf_import_modifiers requires |formats| to point to at least
+        // |max_formats| elements when |max_formats| is positive.
+        formatsOut =
+            ANGLE_UNSAFE_BUFFERS(angle::Span<EGLint>(formats, static_cast<size_t>(max_formats)));
+    }
+
+    ANGLE_EGL_TRY_RETURN(thread, display->queryDmaBufFormats(formatsOut, num_formats),
                          "eglQueryDmaBufFormatsEXT", display, EGL_FALSE);
     thread->setSuccess();
     return EGL_TRUE;
 }
 
 EGLBoolean QueryDmaBufModifiersEXT(Thread *thread,
-                                   egl::Display *display,
+                                   egl::ThreadSafeDisplay *display,
                                    EGLint format,
                                    EGLint max_modifiers,
                                    EGLuint64KHR *modifiers,

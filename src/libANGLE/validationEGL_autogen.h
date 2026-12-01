@@ -368,12 +368,12 @@ bool ValidateQueryDisplayAttribEXT(const ValidationContext *val,
 
 // EGL_EXT_image_dma_buf_import_modifiers
 bool ValidateQueryDmaBufFormatsEXT(const ValidationContext *val,
-                                   const egl::Display *dpyPacked,
+                                   const egl::ThreadSafeDisplay *dpyPacked,
                                    EGLint max_formats,
                                    const EGLint *formats,
                                    const EGLint *num_formats);
 bool ValidateQueryDmaBufModifiersEXT(const ValidationContext *val,
-                                     const egl::Display *dpyPacked,
+                                     const egl::ThreadSafeDisplay *dpyPacked,
                                      EGLint format,
                                      EGLint max_modifiers,
                                      const EGLuint64KHR *modifiers,

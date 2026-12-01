@@ -7385,7 +7385,7 @@ bool ValidateSetDamageRegionKHR(const ValidationContext *val,
 }
 
 bool ValidateQueryDmaBufFormatsEXT(ValidationContext const *val,
-                                   Display const *dpy,
+                                   const ThreadSafeDisplay *dpy,
                                    EGLint max_formats,
                                    const EGLint *formats,
                                    const EGLint *num_formats)
@@ -7414,7 +7414,7 @@ bool ValidateQueryDmaBufFormatsEXT(ValidationContext const *val,
 }
 
 bool ValidateQueryDmaBufModifiersEXT(ValidationContext const *val,
-                                     Display const *dpy,
+                                     const ThreadSafeDisplay *dpy,
                                      EGLint format,
                                      EGLint max_modifiers,
                                      const EGLuint64KHR *modifiers,
