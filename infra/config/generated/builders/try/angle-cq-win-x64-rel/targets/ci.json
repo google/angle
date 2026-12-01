@@ -18,6 +18,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com"
         },
         "test": "angle_deqp_gles2_tests",
@@ -42,6 +43,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com",
           "shards": 10
         },
@@ -67,6 +69,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com"
         },
         "test": "angle_gles1_conformance_tests",
@@ -87,6 +90,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com"
         },
         "test": "angle_unittests",
@@ -110,6 +114,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com"
         },
         "test": "angle_white_box_tests",
@@ -135,6 +140,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com"
         },
         "test": "angle_capture_tests",
@@ -166,6 +172,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com",
           "shards": 5
         },
@@ -194,6 +201,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com",
           "shards": 2
         },
@@ -224,6 +232,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com",
           "shards": 2
         },
@@ -254,6 +263,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com",
           "shards": 3
         },
