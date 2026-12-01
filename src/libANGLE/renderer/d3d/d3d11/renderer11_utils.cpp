@@ -1903,56 +1903,6 @@ void MakeValidSize(bool isImage,
     levelOffset = upsampleCount;
 }
 
-angle::Result GenerateInitialTextureData(
-    const gl::Context *context,
-    GLint internalFormat,
-    const Renderer11DeviceCaps &renderer11DeviceCaps,
-    GLuint width,
-    GLuint height,
-    GLuint depth,
-    GLuint mipLevels,
-    gl::TexLevelArray<D3D11_SUBRESOURCE_DATA> *outSubresourceData)
-{
-    const d3d11::Format &d3dFormatInfo = d3d11::Format::Get(internalFormat, renderer11DeviceCaps);
-    ASSERT(d3dFormatInfo.dataInitializerFunction != nullptr);
-
-    const d3d11::DXGIFormatSize &dxgiFormatInfo =
-        d3d11::GetDXGIFormatSizeInfo(d3dFormatInfo.texFormat);
-
-    using CheckedSize        = angle::CheckedNumeric<size_t>;
-    CheckedSize rowPitch     = CheckedSize(dxgiFormatInfo.pixelBytes) * CheckedSize(width);
-    CheckedSize depthPitch   = rowPitch * CheckedSize(height);
-    CheckedSize maxImageSize = depthPitch * CheckedSize(depth);
-
-    Context11 *context11 = GetImplAs<Context11>(context);
-    ANGLE_CHECK_GL_ALLOC(context11, maxImageSize.IsValid());
-
-    angle::MemoryBuffer *scratchBuffer = nullptr;
-    ANGLE_CHECK_GL_ALLOC(context11,
-                         context->getScratchBuffer(maxImageSize.ValueOrDie(), &scratchBuffer));
-
-    d3dFormatInfo.dataInitializerFunction(width, height, depth, scratchBuffer->data(),
-                                          rowPitch.ValueOrDie(), depthPitch.ValueOrDie());
-
-    for (unsigned int i = 0; i < mipLevels; i++)
-    {
-        unsigned int mipWidth  = std::max(width >> i, 1U);
-        unsigned int mipHeight = std::max(height >> i, 1U);
-
-        using CheckedUINT         = angle::CheckedNumeric<UINT>;
-        CheckedUINT mipRowPitch   = CheckedUINT(dxgiFormatInfo.pixelBytes) * CheckedUINT(mipWidth);
-        CheckedUINT mipDepthPitch = mipRowPitch * CheckedUINT(mipHeight);
-
-        ANGLE_CHECK_GL_ALLOC(context11, mipRowPitch.IsValid() && mipDepthPitch.IsValid());
-
-        outSubresourceData->at(i).pSysMem          = scratchBuffer->data();
-        outSubresourceData->at(i).SysMemPitch      = mipRowPitch.ValueOrDie();
-        outSubresourceData->at(i).SysMemSlicePitch = mipDepthPitch.ValueOrDie();
-    }
-
-    return angle::Result::Continue;
-}
-
 UINT GetPrimitiveRestartIndex()
 {
     return std::numeric_limits<UINT>::max();

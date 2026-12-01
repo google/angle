@@ -4219,11 +4219,10 @@ angle::Result Renderer11::createStagingTexture(const gl::Context *context,
 angle::Result Renderer11::allocateTexture(d3d::Context *context,
                                           const D3D11_TEXTURE2D_DESC &desc,
                                           const d3d11::Format &format,
-                                          const D3D11_SUBRESOURCE_DATA *initData,
                                           TextureHelper11 *textureOut)
 {
     d3d11::Texture2D texture;
-    ANGLE_TRY(mResourceManager11.allocate(context, this, &desc, initData, &texture));
+    ANGLE_TRY(mResourceManager11.allocate(context, this, &desc, nullptr, &texture));
     textureOut->init(std::move(texture), desc, format);
     return angle::Result::Continue;
 }
@@ -4231,11 +4230,10 @@ angle::Result Renderer11::allocateTexture(d3d::Context *context,
 angle::Result Renderer11::allocateTexture(d3d::Context *context,
                                           const D3D11_TEXTURE3D_DESC &desc,
                                           const d3d11::Format &format,
-                                          const D3D11_SUBRESOURCE_DATA *initData,
                                           TextureHelper11 *textureOut)
 {
     d3d11::Texture3D texture;
-    ANGLE_TRY(mResourceManager11.allocate(context, this, &desc, initData, &texture));
+    ANGLE_TRY(mResourceManager11.allocate(context, this, &desc, nullptr, &texture));
     textureOut->init(std::move(texture), desc, format);
     return angle::Result::Continue;
 }
