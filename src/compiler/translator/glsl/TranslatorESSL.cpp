@@ -152,6 +152,16 @@ bool TranslatorESSL::translate(TIntermBlock *root,
         }
     }
 
+    // TOutputESSL outputs every precision qualifier as highp with ignorePrecisionQualifiers.  Make
+    // the default precisions highp as well, so that anything still relying on them (such as
+    // expressions without any precision-qualified operand) is evaluated at highp too.  Like the
+    // rest of the translator, this assumes highp support in fragment shaders.
+    if (compileOptions.ignorePrecisionQualifiers)
+    {
+        sink << "precision highp float;\n";
+        sink << "precision highp int;\n";
+    }
+
     // Write emulated built-in functions if needed.
     BuiltInFunctionEmulator builtInFunctionEmulator;
     if (compileOptions.emulateAtan2FloatFunction)

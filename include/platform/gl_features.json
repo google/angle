@@ -1217,6 +1217,16 @@
                 "program hash table."
             ],
             "issue": "https://crbug.com/590097247"
+        },
+        {
+            "name": "force_highp_precision",
+            "category": "Workarounds",
+            "description": [
+                "Output every precision qualifier as highp in translated shaders, and initialize ",
+                "fragment shader outputs, to work around driver shader compiler bugs with mediump ",
+                "and lowp."
+            ],
+            "issue": "https://crbug.com/587572772"
         }
     ]
 }

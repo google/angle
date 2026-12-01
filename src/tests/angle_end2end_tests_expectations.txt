@@ -2919,6 +2919,8 @@
 42267100 AST WGPU : GLSLTest_ES3.InactiveVaryingStructUnusedInFragmentShader/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.InterfaceVsPrivateVariableNameCollision/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.MixFloatFloatBool*/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.MixedPrecisionFragmentInputArrayCopy/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.MixedPrecisionUniformArrayComparison/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.MultipleDeclarationWithCommaOperator*/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NamelessStructsIdenticalVariableNames/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NestedFloorWithLargeMultiplierInside/* = SKIP

@@ -2913,6 +2913,10 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     // https://crbug.com/590097247
     ANGLE_FEATURE_CONDITION(features, flushBeforeUserFramebufferReadPixels, isPowerVR);
 
+    // Output every precision qualifier as highp to avoid IMG shader compiler bugs with mediump and
+    // lowp.  https://crbug.com/587572772, https://crbug.com/587377038
+    ANGLE_FEATURE_CONDITION(features, forceHighpPrecision, isPowerVR);
+
     // Default to state validation disabled. It is extremely costly and should only be enabled
     // explicitly when debugging.
     ANGLE_FEATURE_CONDITION(features, validateState, false);

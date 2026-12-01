@@ -285,6 +285,20 @@ std::shared_ptr<ShaderTranslateTask> ShaderGL::compile(const gl::Context *contex
         options->limitShaderVariableFieldsAtCompileTime = true;
     }
 
+    if (features.forceHighpPrecision.enabled)
+    {
+        options->ignorePrecisionQualifiers = true;
+
+        // Built-in fragment outputs such as gl_FragData keep their mediump precision, so passing
+        // them to a function whose parameters are promoted to highp copies them between arrays of
+        // different precisions.  PowerVR miscompiles that unless the outputs are initialized first
+        // (see GLSLTest.FragDataPassedToFunction), so initialize them with this workaround.
+        if (mState.getShaderType() == gl::ShaderType::Fragment)
+        {
+            options->initOutputVariables = true;
+        }
+    }
+
     return std::shared_ptr<ShaderTranslateTask>(
         new ShaderTranslateTaskGL(functions, mShaderID, contextGL->hasNativeParallelCompile()));
 }

@@ -26,7 +26,7 @@
 
 // Version number for shader translation API.
 // It is incremented every time the API changes.
-#define ANGLE_SH_VERSION 437
+#define ANGLE_SH_VERSION 438
 
 enum ShShaderSpec
 {
@@ -378,7 +378,11 @@ struct ShCompileOptions
     // in ESSL 3.00 and greater shaders.
     uint64_t rewriteRowMajorMatrices : 1;
 
-    // Drop any explicit precision qualifiers from shader.
+    // Ignore all precision qualifiers, whether explicit or implied by a default precision (such as
+    // the predeclared mediump int in fragment shaders), and generate code at full precision, i.e.
+    // as if everything were highp.  SPIR-V output never emits RelaxedPrecision, and ESSL output
+    // writes every precision qualifier as highp and makes the default float and int precisions
+    // highp.
     uint64_t ignorePrecisionQualifiers : 1;
 
     // Ask compiler to generate code for depth correction to conform to the Vulkan clip space.  If
