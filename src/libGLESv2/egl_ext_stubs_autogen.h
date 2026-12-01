@@ -145,7 +145,7 @@ EGLBoolean QueryDeviceAttribEXT(Thread *thread,
                                 EGLAttrib *value);
 const char *QueryDeviceStringEXT(Thread *thread, egl::Device *devicePacked, EGLint name);
 EGLBoolean QueryDisplayAttribEXT(Thread *thread,
-                                 egl::Display *dpyPacked,
+                                 egl::ThreadSafeDisplay *dpyPacked,
                                  EGLint attribute,
                                  EGLAttrib *value);
 EGLBoolean QueryDmaBufFormatsEXT(Thread *thread,
@@ -270,7 +270,10 @@ EGLint ProgramCacheResizeANGLE(Thread *thread,
                                egl::ThreadSafeDisplay *dpyPacked,
                                EGLint limit,
                                EGLint mode);
-const char *QueryStringiANGLE(Thread *thread, egl::Display *dpyPacked, EGLint name, EGLint index);
+const char *QueryStringiANGLE(Thread *thread,
+                              egl::ThreadSafeDisplay *dpyPacked,
+                              EGLint name,
+                              EGLint index);
 void AcquireExternalContextANGLE(Thread *thread,
                                  egl::ThreadSafeDisplay *dpyPacked,
                                  egl::Surface *drawAndReadPacked);
@@ -288,7 +291,7 @@ void ForceGPUSwitchANGLE(Thread *thread,
                          EGLint gpuIDHigh,
                          EGLint gpuIDLow);
 EGLBoolean QueryDisplayAttribANGLE(Thread *thread,
-                                   egl::Display *dpyPacked,
+                                   egl::ThreadSafeDisplay *dpyPacked,
                                    EGLint attribute,
                                    EGLAttrib *value);
 EGLBoolean ExportVkImageANGLE(Thread *thread,

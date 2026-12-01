@@ -1710,9 +1710,10 @@ Error Display::initialize()
         initializeFrontendFeatures(&frontendFeatures);
     }
 
-    mFeatures.clear();
-    frontendFeatures.populateFeatureList(&mFeatures);
-    mImplementation->populateFeatureList(&mFeatures);
+    angle::FeatureList features;
+    frontendFeatures.populateFeatureList(&features);
+    mImplementation->populateFeatureList(&features);
+    mFeatures.set(initKey, std::move(features));
 
     DisplayExtensions displayExtensions = generateDisplayExtensions();
     mDisplayExtensionString.set(initKey, GenerateExtensionsString(displayExtensions));
@@ -1740,6 +1741,7 @@ Error Display::initialize()
         {
             ERR() << "Failed to initialize display because device creation failed: "
                   << error.getMessage();
+            mFeatures.reset(initKey);
             mImplementation->terminate();
             return error;
         }
@@ -1873,6 +1875,7 @@ Error Display::terminate(Thread *thread, TerminateReason terminateReason)
     mSyncSet.clearPools();
 
     mConfigSet.reset(DisplayInitKey{});
+    mFeatures.reset(DisplayInitKey{});
 
     Device *device = mDevice.get();
     // Displays own the Device that they created in initialize(), except EGL_PLATFORM_DEVICE_EXT
@@ -2911,19 +2914,19 @@ EGLint ThreadSafeDisplay::programCacheResize(EGLint limit, EGLenum mode)
     }
 }
 
-const char *Display::queryStringi(const EGLint name, const EGLint index)
+const char *ThreadSafeDisplay::queryStringi(const EGLint name, const EGLint index) const
 {
     const char *result = nullptr;
     switch (name)
     {
         case EGL_FEATURE_NAME_ANGLE:
-            result = mFeatures[index]->name;
+            result = mFeatures.get()[index]->name;
             break;
         case EGL_FEATURE_CATEGORY_ANGLE:
-            result = angle::FeatureCategoryToString(mFeatures[index]->category);
+            result = angle::FeatureCategoryToString(mFeatures.get()[index]->category);
             break;
         case EGL_FEATURE_STATUS_ANGLE:
-            result = angle::FeatureStatusToString(mFeatures[index]->enabled);
+            result = angle::FeatureStatusToString(mFeatures.get()[index]->enabled);
             break;
         default:
             UNREACHABLE();
@@ -2932,7 +2935,7 @@ const char *Display::queryStringi(const EGLint name, const EGLint index)
     return result;
 }
 
-EGLAttrib Display::queryAttrib(const EGLint attribute)
+EGLAttrib ThreadSafeDisplay::queryAttrib(const EGLint attribute) const
 {
     EGLAttrib value = 0;
     switch (attribute)
@@ -2942,7 +2945,7 @@ EGLAttrib Display::queryAttrib(const EGLint attribute)
             break;
 
         case EGL_FEATURE_COUNT_ANGLE:
-            value = mFeatures.size();
+            value = mFeatures->size();
             break;
 
         default:

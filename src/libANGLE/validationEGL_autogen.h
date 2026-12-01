@@ -253,11 +253,11 @@ bool ValidateReleaseExternalContextANGLE(const ValidationContext *val,
 
 // EGL_ANGLE_feature_control
 bool ValidateQueryStringiANGLE(const ValidationContext *val,
-                               const egl::Display *dpyPacked,
+                               const egl::ThreadSafeDisplay *dpyPacked,
                                EGLint name,
                                EGLint index);
 bool ValidateQueryDisplayAttribANGLE(const ValidationContext *val,
-                                     const egl::Display *dpyPacked,
+                                     const egl::ThreadSafeDisplay *dpyPacked,
                                      EGLint attribute,
                                      const EGLAttrib *value);
 
@@ -362,7 +362,7 @@ bool ValidateQueryDeviceStringEXT(const ValidationContext *val,
                                   const egl::Device *devicePacked,
                                   EGLint name);
 bool ValidateQueryDisplayAttribEXT(const ValidationContext *val,
-                                   const egl::Display *dpyPacked,
+                                   const egl::ThreadSafeDisplay *dpyPacked,
                                    EGLint attribute,
                                    const EGLAttrib *value);
 

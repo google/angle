@@ -1693,7 +1693,7 @@ bool ValidateGetSyncAttribBase(const ValidationContext *val,
 }
 
 bool ValidateQueryDisplayAttribBase(const ValidationContext *val,
-                                    const Display *display,
+                                    const ThreadSafeDisplay *display,
                                     const EGLint attribute)
 {
     ANGLE_VALIDATION_TRY(ValidateDisplay(val, display));
@@ -6607,7 +6607,7 @@ bool ValidateGetFrameTimestampsANDROID(const ValidationContext *val,
 }
 
 bool ValidateQueryStringiANGLE(const ValidationContext *val,
-                               const Display *display,
+                               const ThreadSafeDisplay *display,
                                EGLint name,
                                EGLint index)
 {
@@ -6636,7 +6636,7 @@ bool ValidateQueryStringiANGLE(const ValidationContext *val,
             return false;
     }
 
-    if (static_cast<size_t>(index) >= display->getFeatures().size())
+    if (static_cast<size_t>(index) >= display->getFeatureCount())
     {
         val->setError(EGL_BAD_PARAMETER, "index is too big.");
         return false;
@@ -6646,7 +6646,7 @@ bool ValidateQueryStringiANGLE(const ValidationContext *val,
 }
 
 bool ValidateQueryDisplayAttribEXT(const ValidationContext *val,
-                                   const Display *display,
+                                   const ThreadSafeDisplay *display,
                                    const EGLint attribute,
                                    const EGLAttrib *value)
 {
@@ -6655,7 +6655,7 @@ bool ValidateQueryDisplayAttribEXT(const ValidationContext *val,
 }
 
 bool ValidateQueryDisplayAttribANGLE(const ValidationContext *val,
-                                     const Display *display,
+                                     const ThreadSafeDisplay *display,
                                      const EGLint attribute,
                                      const EGLAttrib *value)
 {

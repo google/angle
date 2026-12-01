@@ -10,6 +10,7 @@
 #define LIBANGLE_RENDERER_GL_CGL_DISPLAYCGL_H_
 
 #include <unordered_set>
+#include <vector>
 
 #include "libANGLE/renderer/gl/DisplayGL.h"
 
@@ -123,6 +124,10 @@ class DisplayCGL : public DisplayGL, public ThreadSafeDisplayGL
     // is unref'd for the last time, this is set to the time of that last unref. If it isn't
     // activated again in 10 seconds, the discrete GPU pixel format is deleted.
     double mLastDiscreteGPUUnrefTime;
+
+    // Init-time snapshot of mRenderer's features so Display::mFeatures does not alias
+    // mRenderer->mFeatures across GPU switches.
+    std::vector<angle::FeatureInfo> mFeatureSnapshot;
 };
 
 }  // namespace rx

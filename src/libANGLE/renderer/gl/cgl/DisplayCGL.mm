@@ -258,6 +258,7 @@ void DisplayCGL::terminate()
     DisplayGL::terminate();
 
     mRenderer.reset();
+    mFeatureSnapshot.clear();
     if (mPixelFormat != nullptr)
     {
         CGLDestroyPixelFormat(mPixelFormat);
@@ -516,7 +517,23 @@ void DisplayCGL::initializeFrontendFeatures(angle::FrontendFeatures *features) c
 
 void DisplayCGL::populateFeatureList(angle::FeatureList *features)
 {
-    mRenderer->getFeatures().populateFeatureList(features);
+    // Snapshot the renderer's features instead of exposing pointers into mRenderer->mFeatures.
+    // RendererGL::handleGPUSwitch() updates shiftInstancedArrayDataWithOffset in place on a GPU
+    // switch, which would otherwise data-race with lockless eglQueryStringiANGLE() reads.  Minor
+    // behavior change on CGL only: after a GPU switch,
+    // eglQueryStringiANGLE(EGL_FEATURE_STATUS_ANGLE) for shiftInstancedArrayDataWithOffset reports
+    // its init-time status instead of the post-switch status (while the workaround itself still
+    // updates on mRenderer->mFeatures).
+    angle::FeatureList rendererFeatures;
+    mRenderer->getFeatures().populateFeatureList(&rendererFeatures);
+
+    mFeatureSnapshot.clear();
+    mFeatureSnapshot.reserve(rendererFeatures.size());
+    for (const angle::FeatureInfo *feature : rendererFeatures)
+    {
+        mFeatureSnapshot.push_back(*feature);
+        features->push_back(&mFeatureSnapshot.back());
+    }
 }
 
 RendererGL *DisplayCGL::getRenderer() const

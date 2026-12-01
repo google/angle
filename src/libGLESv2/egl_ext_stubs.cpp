@@ -396,7 +396,7 @@ const char *QueryDeviceStringEXT(Thread *thread, Device *dev, EGLint name)
 }
 
 EGLBoolean QueryDisplayAttribEXT(Thread *thread,
-                                 Display *display,
+                                 ThreadSafeDisplay *display,
                                  EGLint attribute,
                                  EGLAttrib *value)
 {
@@ -744,7 +744,7 @@ EGLint ProgramCacheResizeANGLE(Thread *thread,
     return display->programCacheResize(limit, mode);
 }
 
-const char *QueryStringiANGLE(Thread *thread, Display *display, EGLint name, EGLint index)
+const char *QueryStringiANGLE(Thread *thread, ThreadSafeDisplay *display, EGLint name, EGLint index)
 {
     thread->setSuccess();
     return display->queryStringi(name, index);
@@ -789,7 +789,7 @@ void WaitUntilWorkScheduledANGLE(Thread *thread, Display *display)
 }
 
 EGLBoolean QueryDisplayAttribANGLE(Thread *thread,
-                                   Display *display,
+                                   ThreadSafeDisplay *display,
                                    EGLint attribute,
                                    EGLAttrib *value)
 {

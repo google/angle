@@ -319,6 +319,10 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
 
     Device *getDevice() const { return mDevice.get(); }
 
+    size_t getFeatureCount() const { return mFeatures->size(); }
+    const char *queryStringi(const EGLint name, const EGLint index) const;
+    EGLAttrib queryAttrib(const EGLint attribute) const;
+
     std::vector<const Config *> getConfigs(const AttributeMap &attribs) const;
     std::vector<const Config *> chooseConfig(const AttributeMap &attribs) const;
     bool isValidConfig(const Config *config) const;
@@ -525,6 +529,7 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
     DisplayInitOnly<std::string> mRendererString;
 
     DisplayInitOnly<Device *> mDevice;
+    DisplayInitOnly<angle::FeatureList> mFeatures;
 
     SyncSet mSyncSet;
     StreamSet mStreamSet;
@@ -662,11 +667,7 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
 
     const DisplayState &getState() const { return mState; }
 
-    const angle::FeatureList &getFeatures() const { return mFeatures; }
-
-    const char *queryStringi(const EGLint name, const EGLint index);
-
-    EGLAttrib queryAttrib(const EGLint attribute);
+    const angle::FeatureList &getFeatures() const { return mFeatures.get(); }
 
     egl::Error handleGPUSwitch();
     egl::Error forceGPUSwitch(EGLint gpuIDHigh, EGLint gpuIDLow);
@@ -735,8 +736,6 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
     gl::MemoryShaderCache mMemoryShaderCache;
     size_t mGlobalTextureShareGroupUsers;
     size_t mGlobalSemaphoreShareGroupUsers;
-
-    angle::FeatureList mFeatures;
 
     void onUnlockMutex();
 
