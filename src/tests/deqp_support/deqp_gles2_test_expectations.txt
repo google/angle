@@ -254,17 +254,6 @@
 // Some array initialization tests began to produce invalid results with added __asm__("") statements in the
 // loop bodies on Ventura. These tests always fail on Sonoma with or without __asm__. crbug.com/1513738
 1513738 MAC METAL AMD : dEQP-GLES2.functional.shaders.indexing.tmp_array.*_const_write_dynamic_read_* = FAIL
-589044955 MAC METAL AMD : dEQP-GLES2.functional.shaders.indexing.tmp_array.float_const_write_static_loop_read_fragment = SKIP
-589044955 MAC METAL AMD : dEQP-GLES2.functional.shaders.indexing.tmp_array.float_const_write_static_loop_read_vertex = SKIP
-589044955 MAC METAL AMD : dEQP-GLES2.functional.shaders.indexing.tmp_array.vec2_const_write_static_loop_read_fragment = SKIP
-589044955 MAC METAL AMD : dEQP-GLES2.functional.shaders.indexing.tmp_array.vec2_const_write_static_loop_read_vertex = SKIP
-589044955 MAC METAL AMD : dEQP-GLES2.functional.shaders.indexing.tmp_array.vec3_const_write_static_loop_read_fragment = SKIP
-589044955 MAC METAL AMD : dEQP-GLES2.functional.shaders.indexing.tmp_array.vec3_const_write_static_loop_read_vertex = SKIP
-589044955 MAC METAL AMD : dEQP-GLES2.functional.shaders.indexing.tmp_array.vec4_const_write_static_loop_read_fragment = SKIP
-589044955 MAC METAL AMD : dEQP-GLES2.functional.shaders.indexing.tmp_array.vec4_const_write_static_loop_read_vertex = SKIP
-589044955 MAC METAL AMD : dEQP-GLES2.functional.shaders.struct.local.loop_nested_struct_array_fragment = SKIP
-589044955 MAC METAL AMD : dEQP-GLES2.functional.shaders.struct.local.loop_nested_struct_array_vertex = SKIP
-589044955 MAC METAL AMD : dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_dynamic_index_fragment = SKIP
 
 42265027 PIXEL4ORXL GLES : dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_vertex = FAIL
 42265027 PIXEL4ORXL GLES : dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_vertex = FAIL

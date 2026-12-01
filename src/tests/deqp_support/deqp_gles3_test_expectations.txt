@@ -546,9 +546,6 @@
 
 // Crashes on MacBook Pro 2019 16" macOS 14.4.1
 369219143 MAC METAL AMD : dEQP-GLES3.functional.shaders.builtin_functions.precision.* = SKIP
-589044955 MAC METAL AMD : dEQP-GLES3.functional.shaders.struct.local.loop_nested_struct_array_fragment = SKIP
-589044955 MAC METAL AMD : dEQP-GLES3.functional.shaders.struct.local.loop_nested_struct_array_vertex = SKIP
-589044955 MAC METAL AMD : dEQP-GLES3.functional.shaders.struct.local.nested_struct_array_dynamic_index_fragment = SKIP
 
 // Test failures introduced by Apple's changes (anglebug.com/40096755)
 40644839 MAC METAL : dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color = FAIL

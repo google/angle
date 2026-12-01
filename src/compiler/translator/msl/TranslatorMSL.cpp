@@ -966,6 +966,8 @@ bool TranslatorMSL::translateImpl(TInfoSinkBase &sink,
     ProgramPreludeConfig ppc(metalShaderTypeFromGLSL(getShaderType()));
     ppc.allowSamplerCompareGradient = compileOptions.metal.allowSamplerCompareGradient;
     ppc.writeHelperSampleMask = compileOptions.metal.writeHelperSampleMask && usesDerivatives();
+    ppc.obscureIndirectIndicesWithExtractBits =
+        compileOptions.metal.obscureIndirectIndicesWithExtractBits;
 
     // The MSL generator prefers every struct to have a name, and is not bound by GLSL's requirement
     // that anonymous structs match their (lack of) name between shader stages.

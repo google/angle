@@ -26,7 +26,7 @@
 
 // Version number for shader translation API.
 // It is incremented every time the API changes.
-#define ANGLE_SH_VERSION 438
+#define ANGLE_SH_VERSION 439
 
 enum ShShaderSpec
 {
@@ -94,6 +94,9 @@ struct ShCompileOptionsMetal
     // XOR dynamic indices with a runtime zero driver uniform before clamping to prevent Metal/LLVM
     // from eliding bounds checks under fast math.
     bool obscureIndirectIndices = false;
+
+    // Use metal::extract_bits(index, 0, 32) to obscure indirect indices before clamping.
+    bool obscureIndirectIndicesWithExtractBits = false;
 };
 
 // For ANGLE_shader_pixel_local_storage.

@@ -350,6 +350,12 @@ struct FeaturesMtl : FeatureSetBase
         &members,
     };
 
+    FeatureInfo obscureIndirectIndicesWithExtractBits = {
+        "obscureIndirectIndicesWithExtractBits",
+        FeatureCategory::MetalWorkarounds,
+        &members,
+    };
+
 };
 
 inline FeaturesMtl::FeaturesMtl()  = default;
