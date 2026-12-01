@@ -347,6 +347,13 @@ config("constructor_and_destructor_warnings") {
   }
 }
 
+config("no_lifetime_safety_warnings") {
+  if (is_clang && angle_has_build) {
+    cflags_cc = [ "-Wno-lifetime-safety" ]
+    cflags_objcc = [ "-Wno-lifetime-safety" ]
+  }
+}
+
 config("no_thread_safety_warnings") {
   if (is_clang) {
     cflags_cc = [ "-Wno-thread-safety" ]
