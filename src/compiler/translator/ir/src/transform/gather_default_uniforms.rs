@@ -135,7 +135,7 @@ fn declare_default_uniforms_block(
     let (_block_var_id, block_typed_id) = ir_meta.declare_variable(
         Name::new_exact(options.instance_name),
         struct_type_id,
-        Precision::High,
+        Precision::NotApplicable,
         false,
         decorations,
         None,

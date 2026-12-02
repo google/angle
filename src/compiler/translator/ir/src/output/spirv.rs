@@ -5,6 +5,13 @@
 use crate::ir::*;
 use crate::*;
 
+// Names must match kDefaultUniformsBlockName in src/compiler/translator/spirv/TranslatorSPIRV.cpp
+// until the IR port is complete.
+//
+// On the other hand, DEFAULT_UNIFORMS_VAR_NAME is immaterial.
+pub const DEFAULT_UNIFORMS_BLOCK_NAME: &str = "defaultUniforms";
+pub const DEFAULT_UNIFORMS_VAR_NAME: &str = "u";
+
 pub fn generate(ir: &mut IR, options: &compile::Options) {
     {
         let transform_options = transform::monomorphize_unsupported_functions::Options {
@@ -47,6 +54,18 @@ pub fn generate(ir: &mut IR, options: &compile::Options) {
         };
         transform::run!(add_driver_uniforms, ir, &transform_options)
     };
+
+    if stats.has_default_uniform {
+        transform::run!(
+            gather_default_uniforms,
+            ir,
+            &transform::gather_default_uniforms::Options {
+                struct_name: DEFAULT_UNIFORMS_BLOCK_NAME,
+                instance_name: DEFAULT_UNIFORMS_VAR_NAME,
+                block_storage: BlockStorage::Std140,
+            }
+        );
+    }
 
     if ir.meta.get_shader_type() == ShaderType::Vertex {
         let transform_options =
