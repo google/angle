@@ -699,7 +699,7 @@ def wait_for_test_warmup(done_event):
             pass
 
 
-def collect_cpu_inst(done_event, test_fixedtime, target_cpu_inst, results):
+def collect_cpu_inst(done_event, target_cpu_inst, results):
     try:
         tmp_data_file = run_adb_shell_command('mktemp /data/local/tmp/tmp.XXXXXX').strip()
 
@@ -1245,7 +1245,6 @@ def run_traces(args, extra_args):
                     done_event = threading.Event()
 
                 if args.cpu_inst:
-                    assert args.fixedtime, '--cpu_inst requires --fixedtime'
                     cpu_inst_results = {
                         "Total": 0,
                         "gles_lib": 0,
@@ -1255,7 +1254,7 @@ def run_traces(args, extra_args):
                     }  # output arg
                     cpu_inst_thread = threading.Thread(
                         target=collect_cpu_inst,
-                        args=(done_event, float(args.fixedtime), args.cpu_inst, cpu_inst_results))
+                        args=(done_event, args.cpu_inst, cpu_inst_results))
                     cpu_inst_thread.daemon = True
                     cpu_inst_thread.start()
 
@@ -1291,7 +1290,7 @@ def run_traces(args, extra_args):
                 gles_cpuinst = 0
                 libc_cpuinst = 0
                 if args.cpu_inst:
-                    cpu_inst_thread.join(timeout=10)
+                    cpu_inst_thread.join(timeout=120)
                     if cpu_inst_thread.is_alive():
                         logging.warning('collect_cpu_inst thread did not terminate')
                     else:
