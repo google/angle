@@ -7,8 +7,11 @@
 #include "test_utils/ANGLETest.h"
 
 #include <array>
+#include <atomic>
+#include <thread>
 #include <vector>
 
+#include "GLSLANG/ShaderLang.h"
 #include "common/debug.h"
 #include "common/span.h"
 #include "test_utils/angle_test_configs.h"
@@ -30578,6 +30581,147 @@ void main()
     drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
     EXPECT_GL_NO_ERROR();
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+}
+
+struct [[nodiscard]] ScopedShInit : angle::NonCopyable
+{
+    bool initialized = false;
+    bool init()
+    {
+        initialized = sh::Initialize();
+        return initialized;
+    }
+    bool finalize()
+    {
+        if (!initialized)
+        {
+            return true;
+        }
+        initialized = false;
+        return sh::Finalize();
+    }
+    ~ScopedShInit() { finalize(); }
+};
+
+bool CompileSimpleShader()
+{
+    ShBuiltInResources resources;
+    sh::InitBuiltInResources(&resources);
+    const ShHandle compiler =
+        sh::ConstructCompiler(GL_VERTEX_SHADER, SH_GLES2_SPEC, SH_NULL_OUTPUT, &resources);
+    if (compiler == nullptr)
+    {
+        return false;
+    }
+    const char *const vertexShader = essl1_shaders::vs::Zero();
+    const ShCompileOptions options = {};
+    const bool compiled            = sh::Compile(compiler, &vertexShader, 1, options);
+    sh::Destruct(compiler);
+    return compiled;
+}
+
+// Verify that sh::Initialize() and sh::Finalize() are reference-counted and thread-safe so that
+// one caller finalizing the translator does not clear PoolIndex TLS while another caller still
+// holds an active initialization reference.
+TEST_P(GLSLTest, NestedInitializeFinalize)
+{
+    // Calling sh::Finalize() when no references are active must be a safe no-op and must not
+    // underflow the reference count.
+    EXPECT_TRUE(sh::Finalize());
+
+    // Acquire two nested initialization references and release only the inner one.
+    {
+        ScopedShInit outerInit;
+        ASSERT_TRUE(outerInit.init());
+        {
+            ScopedShInit innerInit;
+            ASSERT_TRUE(innerInit.init());
+            EXPECT_TRUE(innerInit.finalize());
+        }
+
+        // The outer reference must keep PoolIndex TLS alive for translator operations and GL
+        // rendering.
+        EXPECT_TRUE(CompileSimpleShader());
+
+        {
+            ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), essl1_shaders::fs::Green());
+            drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+            EXPECT_GL_NO_ERROR();
+            EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+        }
+
+        // Destroy the GL program first (releasing Shader::mBoundCompiler) and then release ANGLE's
+        // shader compiler (triggering gl::Compiler::onDestroy -> sh::Finalize) while outerInit is
+        // still active; translator compilation must continue to work.
+        glReleaseShaderCompiler();
+        EXPECT_GL_NO_ERROR();
+        EXPECT_TRUE(CompileSimpleShader());
+
+        EXPECT_TRUE(outerInit.finalize());
+    }
+
+    // Verify the reverse direction: activating ANGLE's gl::Compiler and running a balanced
+    // direct sh::Initialize()/sh::Finalize() pair must not clear PoolIndex TLS while ANGLE's
+    // compiler is still alive for subsequent shader compilations.
+    {
+        ANGLE_GL_PROGRAM(firstProgram, essl1_shaders::vs::Simple(), essl1_shaders::fs::Green());
+        drawQuad(firstProgram, essl1_shaders::PositionAttrib(), 0.5f);
+        EXPECT_GL_NO_ERROR();
+        EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+
+        {
+            ScopedShInit directInit;
+            ASSERT_TRUE(directInit.init());
+            EXPECT_TRUE(CompileSimpleShader());
+            EXPECT_TRUE(directInit.finalize());
+        }
+
+        ANGLE_GL_PROGRAM(secondProgram, essl1_shaders::vs::Simple(), essl1_shaders::fs::Blue());
+        drawQuad(secondProgram, essl1_shaders::PositionAttrib(), 0.5f);
+        EXPECT_GL_NO_ERROR();
+        EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::blue);
+    }
+    glReleaseShaderCompiler();
+    EXPECT_GL_NO_ERROR();
+
+    // With both ANGLE's shader compiler and outerInit released, an extra unmatched sh::Finalize()
+    // must remain a safe no-op.
+    EXPECT_TRUE(sh::Finalize());
+
+    // Re-initializing after the reference count returns to zero must also succeed.
+    {
+        ScopedShInit reInit;
+        ASSERT_TRUE(reInit.init());
+        EXPECT_TRUE(CompileSimpleShader());
+        EXPECT_TRUE(reInit.finalize());
+    }
+
+    // Concurrent balanced Initialize/Finalize calls across threads must not race or free TLS
+    // while another thread is compiling.
+    constexpr int kThreadCount = 4;
+    constexpr int kIterations  = 10;
+    std::atomic<bool> allSucceeded(true);
+    std::vector<std::thread> threads;
+    threads.reserve(kThreadCount);
+    for (int t = 0; t < kThreadCount; ++t)
+    {
+        threads.emplace_back([&allSucceeded]() {
+            for (int i = 0; i < kIterations; ++i)
+            {
+                ScopedShInit threadInit;
+                if (!threadInit.init() || !CompileSimpleShader() || !threadInit.finalize())
+                {
+                    allSucceeded.store(false, std::memory_order_relaxed);
+                    break;
+                }
+            }
+        });
+    }
+    for (std::thread &thread : threads)
+    {
+        thread.join();
+    }
+    EXPECT_TRUE(allSucceeded.load());
 }
 
 // Tests mat2 arr[2] multi-index access chain where sub-index is preserved across mutating comma

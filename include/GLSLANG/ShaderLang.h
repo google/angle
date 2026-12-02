@@ -26,7 +26,7 @@
 
 // Version number for shader translation API.
 // It is incremented every time the API changes.
-#define ANGLE_SH_VERSION 443
+#define ANGLE_SH_VERSION 444
 
 enum ShShaderSpec
 {
@@ -809,12 +809,15 @@ using BinaryBlob       = std::vector<uint32_t>;
 using ShaderBinaryBlob = std::vector<uint8_t>;
 
 //
-// Driver must call this first, once, before doing any other compiler operations.
+// Driver must call this first before doing any other compiler operations.
+// Thread-safe and reference-counted; each successful call should be matched by
+// a call to Finalize().
 // If the function succeeds, the return value is true, else false.
 //
 bool Initialize();
 //
-// Driver should call this at shutdown.
+// Driver should call this at shutdown to release its initialization reference.
+// Global state is freed when the last active reference is released.
 // If the function succeeds, the return value is true, else false.
 //
 bool Finalize();

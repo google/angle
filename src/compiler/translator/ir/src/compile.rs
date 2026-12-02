@@ -382,8 +382,8 @@ mod ffi {
         type IR = crate::ir::IR;
 
         include!("compiler/translator/ir/src/pool_alloc.h");
-        fn initialize_global_pool_index();
-        fn free_global_pool_index();
+        fn initialize_global_pool_index(caller_id: usize) -> bool;
+        fn free_global_pool_index(caller_id: usize);
         // SAFETY: Pointer must be obtained from C++ and passed back unmodified.
         unsafe fn set_global_pool_allocator(allocator: *mut PoolAllocator);
     }
@@ -396,8 +396,8 @@ mod ffi {
             options: &CompileOptions,
         ) -> Output;
 
-        fn initialize_global_pool_index_workaround();
-        fn free_global_pool_index_workaround();
+        fn initialize_global_pool_index_workaround(caller_id: usize) -> bool;
+        fn free_global_pool_index_workaround(caller_id: usize);
     }
 }
 
@@ -777,9 +777,9 @@ fn common_post_variable_collection_transforms(ir: &mut IR, options: &Options) {
     }
 }
 
-fn initialize_global_pool_index_workaround() {
-    ffi::initialize_global_pool_index();
+fn initialize_global_pool_index_workaround(caller_id: usize) -> bool {
+    ffi::initialize_global_pool_index(caller_id)
 }
-fn free_global_pool_index_workaround() {
-    ffi::free_global_pool_index();
+fn free_global_pool_index_workaround(caller_id: usize) {
+    ffi::free_global_pool_index(caller_id);
 }

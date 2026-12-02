@@ -175,7 +175,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         return 0;
     }
 
-    if (!sh::Initialize())
+    static const bool initialized = sh::Initialize();
+    if (!initialized)
     {
         return 0;
     }
