@@ -7177,8 +7177,9 @@ TIntermDeclaration *TParseContext::addInterfaceBlock(
     const bool isGLPerVertex =
         mShaderType != GL_COMPUTE_SHADER && mShaderType != GL_FRAGMENT_SHADER &&
         blockName == "gl_PerVertex" &&
-        (IsVaryingOut(typeQualifier.qualifier) ||
-         (IsVaryingIn(typeQualifier.qualifier) && mShaderType != GL_VERTEX_SHADER));
+        ((IsVaryingOut(typeQualifier.qualifier) && typeQualifier.qualifier != EvqPatchOut) ||
+         (IsVaryingIn(typeQualifier.qualifier) && typeQualifier.qualifier != EvqPatchIn &&
+          mShaderType != GL_VERTEX_SHADER));
     // gl_PerVertex is allowed to be redefined and therefore not reserved
     if (!isGLPerVertex)
     {

@@ -2650,6 +2650,30 @@ void main(){gl_PatchVerticesIn=0;})";
                   "l-value required (can't modify gl_PatchVerticesIn \"gl_PatchVerticesIn\")");
 }
 
+// Test that a uniform/buffer interface block cannot be qualified with patch
+TEST_P(GLSLValidationTest_ES31, PatchInterfaceBlock)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_tessellation_shader"));
+
+    {
+        constexpr char kTCS[] = R"(#version 310 es
+#extension GL_EXT_tessellation_shader : require
+    patch uniform Block { float f; };
+    void main(){})";
+        validateError(GL_TESS_CONTROL_SHADER, kTCS,
+                      "'patch' : invalid qualifier: interface blocks must be uniform or buffer");
+    }
+
+    {
+        constexpr char kTES[] = R"(#version 310 es
+#extension GL_EXT_tessellation_shader : require
+    patch buffer Block { float f; };
+    void main(){})";
+        validateError(GL_TESS_EVALUATION_SHADER, kTES,
+                      "'patch' : invalid qualifier: interface blocks must be uniform or buffer");
+    }
+}
+
 // Test that gl_TessCoord cannot be written to.
 TEST_P(GLSLValidationTest_ES31, TessCoordNoWrite)
 {
@@ -4064,6 +4088,49 @@ void main() {})";
     }
 
     {
+        // Cannot use out gl_PerVertex with a patch qualifier
+        constexpr char kTCS[] = R"(#version 310 es
+#extension GL_EXT_tessellation_shader : require
+layout (vertices=4) out;
+patch out gl_PerVertex{vec4 gl_Position;} gl_out[];
+void main() {})";
+        validateError(GL_TESS_CONTROL_SHADER, kTCS, "'gl_PerVertex' : reserved built-in name");
+    }
+
+    {
+        // Cannot use in gl_PerVertex with a patch qualifier
+        constexpr char kTCS[] = R"(#version 310 es
+#extension GL_EXT_tessellation_shader : require
+layout (vertices=4) out;
+patch in gl_PerVertex{vec4 gl_Position;} gl_in[];
+void main() {})";
+        validateError(GL_TESS_CONTROL_SHADER, kTCS, "'in' : invalid qualifier combination");
+    }
+
+    {
+        // Cannot use out gl_PerVertex with a flat qualifier
+        constexpr char kTCS[] = R"(#version 310 es
+#extension GL_EXT_tessellation_shader : require
+layout (vertices=4) out;
+flat out gl_PerVertex{vec4 gl_Position;} gl_out[];
+void main() {})";
+        validateError(GL_TESS_CONTROL_SHADER, kTCS,
+                      "'flat out' : invalid qualifier: interface blocks must be uniform or buffer");
+    }
+
+    {
+        // Cannot use in gl_PerVertex with a smooth qualifier
+        constexpr char kTCS[] = R"(#version 310 es
+#extension GL_EXT_tessellation_shader : require
+layout (vertices=4) out;
+smooth in gl_PerVertex{vec4 gl_Position;} gl_in[];
+void main() {})";
+        validateError(
+            GL_TESS_CONTROL_SHADER, kTCS,
+            "'smooth in' : invalid qualifier: interface blocks must be uniform or buffer");
+    }
+
+    {
         // out gl_PerVertex with gl_out, and in gl_PerVertex with gl_in are ok.
         constexpr char kTCS[] = R"(#version 310 es
 #extension GL_EXT_tessellation_shader : require
@@ -4158,6 +4225,50 @@ layout (isolines, point_mode) in;
 in gl_PerVertex{vec4 gl_Position;} gl_in;
 void main() {})";
         validateError(GL_TESS_EVALUATION_SHADER, kTES, "'gl_PerVertex' : type must be an array");
+    }
+
+    {
+        // Cannot use out gl_PerVertex with a patch qualifier
+        constexpr char kTES[] = R"(#version 310 es
+#extension GL_EXT_tessellation_shader : require
+layout (isolines, point_mode) in;
+patch out gl_PerVertex{vec4 gl_Position;};
+void main() {})";
+        validateError(GL_TESS_EVALUATION_SHADER, kTES,
+                      "'patch' : invalid qualifier: interface blocks must be uniform or buffer");
+    }
+
+    {
+        // Cannot use in gl_PerVertex with a patch qualifier
+        constexpr char kTES[] = R"(#version 310 es
+#extension GL_EXT_tessellation_shader : require
+layout (isolines, point_mode) in;
+patch in gl_PerVertex{vec4 gl_Position;} gl_in[];
+void main() {})";
+        validateError(GL_TESS_EVALUATION_SHADER, kTES, "'gl_PerVertex' : reserved built-in name");
+    }
+
+    {
+        // Cannot use out gl_PerVertex with a smooth qualifier
+        constexpr char kTES[] = R"(#version 310 es
+#extension GL_EXT_tessellation_shader : require
+layout (isolines, point_mode) in;
+smooth out gl_PerVertex{vec4 gl_Position;};
+void main() {})";
+        validateError(
+            GL_TESS_EVALUATION_SHADER, kTES,
+            "'smooth out' : invalid qualifier: interface blocks must be uniform or buffer");
+    }
+
+    {
+        // Cannot use in gl_PerVertex with a flat qualifier
+        constexpr char kTES[] = R"(#version 310 es
+#extension GL_EXT_tessellation_shader : require
+layout (isolines, point_mode) in;
+flat in gl_PerVertex{vec4 gl_Position;} gl_in[];
+void main() {})";
+        validateError(GL_TESS_EVALUATION_SHADER, kTES,
+                      "'flat in' : invalid qualifier: interface blocks must be uniform or buffer");
     }
 
     {
