@@ -3599,6 +3599,8 @@ void FramebufferVk::clearWithCommand(ContextVk *contextVk,
                 renderPassCommands->getRenderPassDesc().hasColorUnresolveAttachment(colorIndexGL) ||
                 !optimizeWithLoadOp)
             {
+                // Explicitly do not skip scissored clears to avoid having empty started RP.  Also
+                // such situation is not likely to happen in real apps.  Same for depth and stencil.
                 if (!scissoredClear && renderPassCommands->handleRedundantColorClear(
                                            colorIndexVk, (*clears)[colorIndexGL]))
                 {
@@ -3612,11 +3614,8 @@ void FramebufferVk::clearWithCommand(ContextVk *contextVk,
                                                                (*clears)[colorIndexGL]});
 
                     renderPassCommands->onColorAccess(colorIndexVk, vk::ResourceAccess::ReadWrite);
-                    if (!scissoredClear)
-                    {
-                        renderPassCommands->setColorAttachmentCleared(
-                            colorIndexVk, cmdCountAfterClear, (*clears)[colorIndexGL]);
-                    }
+                    renderPassCommands->setColorAttachmentCleared(
+                        colorIndexVk, scissoredClear, cmdCountAfterClear, (*clears)[colorIndexGL]);
 
                     clears->reset(colorIndexGL);
                     ++contextVk->getPerfCounters().colorClearAttachments;
@@ -3654,11 +3653,8 @@ void FramebufferVk::clearWithCommand(ContextVk *contextVk,
             dsAspectFlags |= VK_IMAGE_ASPECT_DEPTH_BIT;
             // Explicitly mark a depth write because we are clearing the depth buffer.
             renderPassCommands->onDepthAccess(vk::ResourceAccess::ReadWrite);
-            if (!scissoredClear)
-            {
-                renderPassCommands->setDepthAttachmentCleared(contextVk->getState(),
-                                                              cmdCountAfterClear, dsClearValue);
-            }
+            renderPassCommands->setDepthAttachmentCleared(contextVk->getState(), scissoredClear,
+                                                          cmdCountAfterClear, dsClearValue);
             clears->reset(vk::kUnpackedDepthIndex);
             ++contextVk->getPerfCounters().depthClearAttachments;
         }
@@ -3670,7 +3666,7 @@ void FramebufferVk::clearWithCommand(ContextVk *contextVk,
          renderPassCommands->getRenderPassDesc().hasStencilUnresolveAttachment() ||
          !optimizeWithLoadOp))
     {
-        if (renderPassCommands->handleRedundantStencilClear(dsClearValue))
+        if (!scissoredClear && renderPassCommands->handleRedundantStencilClear(dsClearValue))
         {
             clears->reset(vk::kUnpackedStencilIndex);
             ++redundantClearSkipped;
@@ -3680,12 +3676,9 @@ void FramebufferVk::clearWithCommand(ContextVk *contextVk,
             dsAspectFlags |= VK_IMAGE_ASPECT_STENCIL_BIT;
             // Explicitly mark a stencil write because we are clearing the stencil buffer.
             renderPassCommands->onStencilAccess(vk::ResourceAccess::ReadWrite);
-            if (!scissoredClear)
-            {
-                renderPassCommands->setStencilAttachmentCleared(contextVk->getState(),
-                                                                mState.getStencilBitCount(),
-                                                                cmdCountAfterClear, dsClearValue);
-            }
+            renderPassCommands->setStencilAttachmentCleared(
+                contextVk->getState(), mState.getStencilBitCount(), scissoredClear,
+                cmdCountAfterClear, dsClearValue);
             clears->reset(vk::kUnpackedStencilIndex);
             ++contextVk->getPerfCounters().stencilClearAttachments;
         }

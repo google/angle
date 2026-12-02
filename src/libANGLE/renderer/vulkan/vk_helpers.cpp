@@ -979,8 +979,8 @@ void RenderPassAttachment::setClearLoadOp(const VkClearValue &clearValue)
     ASSERT(mDisabledCmdCount <= kInitialCmdCount);
     ASSERT(mClearedCmdCount == kInitialCmdCount || mClearedCmdCount == kInfiniteCmdCount);
     // Attachment is disabled at the renderpass start until it is explicitly enabled.
-    constexpr AttachmentClearFlags kAttachmentDisabled;
-    setClearedImpl(kAttachmentDisabled, kInitialCmdCount, clearValue);
+    constexpr AttachmentClearFlags kAttachmentDisabledNotScissored;
+    setClearedImpl(kAttachmentDisabledNotScissored, kInitialCmdCount, clearValue);
 }
 
 void RenderPassAttachment::setCleared(AttachmentClearFlags flags,
@@ -1005,8 +1005,11 @@ void RenderPassAttachment::setClearedImpl(AttachmentClearFlags flags,
         // Always update the disabled command count since clear is a write operation.
         mDisabledCmdCount = clearedCmdCount;
     }
-    mClearedCmdCount = clearedCmdCount;
-    mClearValue      = clearValue;
+    if (!flags[AttachmentClearFlag::Scissored])
+    {
+        mClearedCmdCount = clearedCmdCount;
+        mClearValue      = clearValue;
+    }
 }
 
 bool RenderPassAttachment::isAttachmentCleared(uint32_t currentCmdCount) const
@@ -2571,33 +2574,41 @@ void RenderPassCommandBufferHelper::invalidateRenderPassStencilAttachment(
 }
 
 void RenderPassCommandBufferHelper::setColorAttachmentCleared(PackedAttachmentIndex index,
+                                                              bool isScissored,
                                                               uint32_t cmdCountAfterClear,
                                                               const VkClearValue &clearValue)
 {
     ASSERT(index < mColorAttachmentsCount);
     // Color clear is only possible when color write is enabled
-    const auto colorClearFlags = AttachmentClearFlags().set(AttachmentClearFlag::Enabled);
+    const auto colorClearFlags = AttachmentClearFlags()
+                                     .set(AttachmentClearFlag::Enabled)
+                                     .set(AttachmentClearFlag::Scissored, isScissored);
     mColorAttachments[index].setCleared(colorClearFlags, cmdCountAfterClear, clearValue);
 }
 
 void RenderPassCommandBufferHelper::setDepthAttachmentCleared(const gl::State &state,
+                                                              bool isScissored,
                                                               uint32_t cmdCountAfterClear,
                                                               const VkClearValue &clearValue)
 {
     ASSERT(!state.getDepthStencilState().isDepthMaskedOut());
-    const auto depthClearFlags =
-        AttachmentClearFlags().set(AttachmentClearFlag::Enabled, state.isDepthTestEnabled());
+    const auto depthClearFlags = AttachmentClearFlags()
+                                     .set(AttachmentClearFlag::Enabled, state.isDepthTestEnabled())
+                                     .set(AttachmentClearFlag::Scissored, isScissored);
     mDepthAttachment.setCleared(depthClearFlags, cmdCountAfterClear, clearValue);
 }
 
 void RenderPassCommandBufferHelper::setStencilAttachmentCleared(const gl::State &state,
                                                                 GLuint framebufferStencilSize,
+                                                                bool isScissored,
                                                                 uint32_t cmdCountAfterClear,
                                                                 const VkClearValue &clearValue)
 {
     ASSERT(!state.getDepthStencilState().isStencilMaskedOut(framebufferStencilSize));
-    const auto stencilClearFlags = AttachmentClearFlags().set(
-        AttachmentClearFlag::Enabled, state.isStencilWriteEnabled(framebufferStencilSize));
+    const auto stencilClearFlags =
+        AttachmentClearFlags()
+            .set(AttachmentClearFlag::Enabled, state.isStencilWriteEnabled(framebufferStencilSize))
+            .set(AttachmentClearFlag::Scissored, isScissored);
     mStencilAttachment.setCleared(stencilClearFlags, cmdCountAfterClear, clearValue);
 }
 

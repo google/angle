@@ -1210,6 +1210,7 @@ class PackedClearValuesArray final
 enum class AttachmentClearFlag
 {
     Enabled,
+    Scissored,
 
     InvalidEnum,
     EnumCount = InvalidEnum,
@@ -2035,13 +2036,16 @@ class RenderPassCommandBufferHelper final : public CommandBufferHelperCommon
     }
 
     void setColorAttachmentCleared(PackedAttachmentIndex index,
+                                   bool isScissored,
                                    uint32_t cmdCountAfterClear,
                                    const VkClearValue &clearValue);
     void setDepthAttachmentCleared(const gl::State &state,
+                                   bool isScissored,
                                    uint32_t cmdCountAfterClear,
                                    const VkClearValue &clearValue);
     void setStencilAttachmentCleared(const gl::State &state,
                                      GLuint framebufferStencilSize,
+                                     bool isScissored,
                                      uint32_t cmdCountAfterClear,
                                      const VkClearValue &clearValue);
 
