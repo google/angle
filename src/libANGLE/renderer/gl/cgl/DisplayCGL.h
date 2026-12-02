@@ -12,6 +12,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "common/SimpleMutex.h"
 #include "libANGLE/renderer/gl/DisplayGL.h"
 
 struct _CGLContextObject;
@@ -78,7 +79,7 @@ class DisplayCGL : public DisplayGL, public ThreadSafeDisplayGL
     DeviceImpl *createDevice() override;
 
     egl::Error waitClient(const gl::Context *context) override;
-    egl::Error waitUntilWorkScheduled() override;
+    egl::Error waitUntilWorkScheduled(egl::ThreadSafeDisplay *display) override;
     egl::Error waitNative(const gl::Context *context, EGLint engine) override;
 
     gl::Version getMaxSupportedESVersion() const override;
@@ -114,7 +115,10 @@ class DisplayCGL : public DisplayGL, public ThreadSafeDisplayGL
 
     egl::Display *mEGLDisplay;
     CGLContextObj mContext;
+
+    angle::SimpleMutex mContextFlushMutex;
     std::unordered_set<uint64_t> mThreadsWithCurrentContext;
+
     CGLPixelFormatObj mPixelFormat;
     bool mSupportsGPUSwitching;
     uint64_t mCurrentGPUID;

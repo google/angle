@@ -780,7 +780,7 @@ void ForceGPUSwitchANGLE(Thread *thread, Display *display, EGLint gpuIDHigh, EGL
     thread->setSuccess();
 }
 
-void WaitUntilWorkScheduledANGLE(Thread *thread, Display *display)
+void WaitUntilWorkScheduledANGLE(Thread *thread, ThreadSafeDisplay *display)
 {
     ANGLE_EGL_TRY(thread, display->waitUntilWorkScheduled(), "eglWaitUntilWorkScheduledANGLE",
                   display);

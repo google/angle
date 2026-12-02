@@ -12,10 +12,16 @@
 #import <EGL/eglext.h>
 #import <dlfcn.h>
 
+#include <algorithm>
+#include <functional>
+#include <vector>
+
 #import "common/debug.h"
 #import "common/gl/cgl/FunctionsCGL.h"
 #import "common/system_utils.h"
 #import "gpu_info_util/SystemInfo_internal.h"
+#import "libANGLE/Context.h"
+#import "libANGLE/ContextMutex.h"
 #import "libANGLE/Display.h"
 #import "libANGLE/Error.h"
 #import "libANGLE/renderer/gl/RendererGL.h"
@@ -112,6 +118,95 @@ static std::optional<GLint> GetFirstAcceleratedVirtualScreen(CGLPixelFormatObj p
     }
     return std::nullopt;
 }
+
+// Locks the distinct "root" ContextMutexes of all contexts in |contexts| at once, in ascending
+// address order (consistent with egl::ScopedContextMutexesLock), retrying if any "root" is
+// concurrently merged before all are locked.
+class [[nodiscard]] ScopedContextMutexListLock final : angle::NonCopyable
+{
+  public:
+    explicit ScopedContextMutexListLock(const std::vector<egl::ScopedContextRef> &contexts)
+    {
+        if (contexts.empty())
+        {
+            return;
+        }
+
+        std::vector<egl::ContextMutex *> roots;
+        roots.reserve(contexts.size());
+
+        for (;;)
+        {
+            roots.clear();
+            for (const egl::ScopedContextRef &contextRef : contexts)
+            {
+                roots.push_back(contextRef.get()->getContextMutex().getRoot());
+            }
+
+            std::sort(roots.begin(), roots.end(), std::less<egl::ContextMutex *>());
+            roots.erase(std::unique(roots.begin(), roots.end()), roots.end());
+
+            if (roots.size() == 1)
+            {
+                // All contexts observed the same root, so they belong to the same merged
+                // equivalence class.  Locking any one of them locks their shared stable root.
+                egl::ContextMutex &firstMutex = contexts[0].get()->getContextMutex();
+                firstMutex.lock();
+                egl::ContextMutex *root = firstMutex.getRoot();
+                ASSERT(root->isReferenced());
+                root->addRef();
+                mRoots.push_back(root);
+                for (const egl::ScopedContextRef &contextRef : contexts)
+                {
+                    ASSERT(contextRef.get()->getContextMutex().getRoot() == root);
+                }
+                return;
+            }
+
+            size_t lockedCount = 0;
+            for (egl::ContextMutex *root : roots)
+            {
+                if (!root->lockIfRootImpl())
+                {
+                    break;
+                }
+                ++lockedCount;
+            }
+
+            if (lockedCount == roots.size())
+            {
+                for (egl::ContextMutex *root : roots)
+                {
+                    ASSERT(root->isReferenced());
+                    root->addRef();
+                }
+                mRoots = std::move(roots);
+                for (const egl::ScopedContextRef &contextRef : contexts)
+                {
+                    contextRef.get()->getContextMutex().assertLocked();
+                }
+                return;
+            }
+
+            // Roll back any roots locked so far and retry with updated roots.
+            for (size_t i = lockedCount; i > 0; --i)
+            {
+                roots[i - 1]->unlock();
+            }
+        }
+    }
+
+    ~ScopedContextMutexListLock()
+    {
+        for (size_t i = mRoots.size(); i > 0; --i)
+        {
+            mRoots[i - 1]->releaseAndUnlock();
+        }
+    }
+
+  private:
+    std::vector<egl::ContextMutex *> mRoots;
+};
 
 }  // anonymous namespace
 
@@ -492,9 +587,27 @@ egl::Error DisplayCGL::waitNative(const gl::Context *context, EGLint engine)
     return egl::NoError();
 }
 
-egl::Error DisplayCGL::waitUntilWorkScheduled()
+egl::Error DisplayCGL::waitUntilWorkScheduled(egl::ThreadSafeDisplay *display)
 {
-    mState.contextMap.forEach([](gl::Context *context) { context->flush(); });
+    // Snapshot context references while holding ContextMap's mutex, then release it before locking
+    // ContextMutexes (respecting the ContextMutex -> ContextMap::mMutex lock order).
+    std::vector<egl::ScopedContextRef> contexts = display->getContextRefs();
+    if (contexts.empty())
+    {
+        return egl::NoError();
+    }
+
+    {
+        // All CGL contexts share a single native CGLContextObj (mContext) and RendererGL
+        // (mRenderer), so lock all contexts' distinct root ContextMutexes together in address order
+        // before flushing once.
+        ScopedContextMutexListLock contextsLock(contexts);
+
+        std::lock_guard<angle::SimpleMutex> flushLock(mContextFlushMutex);
+        EnsureCGLContextIsCurrent ensureContextCurrent(mContext);
+        (void)mRenderer->flush();
+    }
+
     return egl::NoError();
 }
 
@@ -644,18 +757,25 @@ egl::Error DisplayCGL::forceGPUSwitch(EGLint gpuIDHigh, EGLint gpuIDLow)
 
 void DisplayCGL::setContextToGPU(uint64_t gpuID, GLint virtualScreen)
 {
-    CGLError error = CGLSetVirtualScreen(mContext, virtualScreen);
-    ASSERT(error == kCGLNoError);
+    CGLError error = kCGLNoError;
+    {
+        std::lock_guard<angle::SimpleMutex> flushLock(mContextFlushMutex);
+        error = CGLSetVirtualScreen(mContext, virtualScreen);
+        ASSERT(error == kCGLNoError);
+        if (error == kCGLNoError)
+        {
+            // Performing the above operation seems to need a call to CGLSetCurrentContext to make
+            // the context work properly again. Failing to do this returns null strings for
+            // GL_VENDOR and GL_RENDERER.
+            CGLUpdateContext(mContext);
+            CGLSetCurrentContext(mContext);
+            mCurrentGPUID = gpuID;
+            mRenderer->handleGPUSwitch();
+        }
+    }
     if (error == kCGLNoError)
     {
-        // Performing the above operation seems to need a call to CGLSetCurrentContext to make
-        // the context work properly again. Failing to do this returns null strings for
-        // GL_VENDOR and GL_RENDERER.
-        CGLUpdateContext(mContext);
-        CGLSetCurrentContext(mContext);
         onStateChange(angle::SubjectMessage::SubjectChanged);
-        mCurrentGPUID = gpuID;
-        mRenderer->handleGPUSwitch();
     }
 }
 

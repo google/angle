@@ -1905,6 +1905,8 @@ def is_egl_threadsafe_display_entry_point(cmd_name):
             # EGL_EXT_image_dma_buf_import_modifiers entry points
             "eglQueryDmaBufFormatsEXT",
             "eglQueryDmaBufModifiersEXT",
+            # EGL_ANGLE_wait_until_work_scheduled entry points
+            "eglWaitUntilWorkScheduledANGLE",
     ]:
         return True
     return False

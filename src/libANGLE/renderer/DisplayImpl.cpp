@@ -69,11 +69,6 @@ egl::Error DisplayImpl::forceGPUSwitch(EGLint gpuIDHigh, EGLint gpuIDLow)
     return egl::NoError();
 }
 
-egl::Error DisplayImpl::waitUntilWorkScheduled()
-{
-    return egl::NoError();
-}
-
 egl::Error DisplayImpl::validateClientBuffer(const egl::Config *configuration,
                                              EGLenum buftype,
                                              EGLClientBuffer clientBuffer,
@@ -153,6 +148,11 @@ egl::Error ThreadSafeDisplayImpl::querySupportedCompressionRates(
     EGLint *num_rates) const
 {
     UNREACHABLE();
+    return egl::NoError();
+}
+
+egl::Error ThreadSafeDisplayImpl::waitUntilWorkScheduled(egl::ThreadSafeDisplay *display)
+{
     return egl::NoError();
 }
 }  // namespace rx

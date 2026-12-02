@@ -1348,6 +1348,13 @@ ScopedContextRef ThreadSafeDisplay::getContextRef(gl::ContextID contextID) const
     return mState.contextMap.getContextRef(const_cast<ThreadSafeDisplay *>(this), contextID);
 }
 
+std::vector<ScopedContextRef> ThreadSafeDisplay::getContextRefs() const
+{
+    // Looking up contexts does not modify the display, but the returned ScopedContextRefs release
+    // the contexts through ThreadSafeDisplay::releaseContextRef(), which may.
+    return mState.contextMap.getContextRefs(const_cast<ThreadSafeDisplay *>(this));
+}
+
 Error ThreadSafeDisplay::releaseContextRef(gl::Context *context)
 {
     if (!mState.contextMap.releaseRef(context))
@@ -2945,7 +2952,7 @@ EGLAttrib ThreadSafeDisplay::queryAttrib(const EGLint attribute) const
             break;
 
         case EGL_FEATURE_COUNT_ANGLE:
-            value = mFeatures->size();
+            value = getFeatureCount();
             break;
 
         default:
@@ -2964,9 +2971,9 @@ Error Display::forceGPUSwitch(EGLint gpuIDHigh, EGLint gpuIDLow)
     return mImplementation->forceGPUSwitch(gpuIDHigh, gpuIDLow);
 }
 
-Error Display::waitUntilWorkScheduled()
+Error ThreadSafeDisplay::waitUntilWorkScheduled()
 {
-    ANGLE_TRY(mImplementation->waitUntilWorkScheduled());
+    ANGLE_TRY(mThreadSafeImpl->waitUntilWorkScheduled(this));
     return NoError();
 }
 

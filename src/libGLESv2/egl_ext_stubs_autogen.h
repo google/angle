@@ -302,7 +302,7 @@ EGLBoolean ExportVkImageANGLE(Thread *thread,
 void *CopyMetalSharedEventANGLE(Thread *thread,
                                 egl::ThreadSafeDisplay *dpyPacked,
                                 egl::Sync *syncPacked);
-void WaitUntilWorkScheduledANGLE(Thread *thread, egl::Display *dpyPacked);
+void WaitUntilWorkScheduledANGLE(Thread *thread, egl::ThreadSafeDisplay *dpyPacked);
 void SetValidationEnabledANGLE(Thread *thread, EGLBoolean validationState);
 }  // namespace egl
 #endif  // LIBGLESV2_EGL_EXT_STUBS_AUTOGEN_H_

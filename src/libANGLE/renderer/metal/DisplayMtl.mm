@@ -14,6 +14,7 @@
 #include "common/unsafe_buffers.h"
 #include "gpu_info_util/SystemInfo.h"
 #include "libANGLE/Context.h"
+#include "libANGLE/ContextMutex.h"
 #include "libANGLE/Display.h"
 #include "libANGLE/Surface.h"
 #include "libANGLE/renderer/driver_utils.h"
@@ -332,12 +333,25 @@ egl::Error DisplayMtl::waitNative(const gl::Context *context, EGLint engine)
     return egl::NoError();
 }
 
-egl::Error DisplayMtl::waitUntilWorkScheduled()
+egl::Error ThreadSafeDisplayMtl::waitUntilWorkScheduled(egl::ThreadSafeDisplay *display)
 {
-    mState.contextMap.forEach([](gl::Context *context) {
-        auto contextMtl = GetImplAs<ContextMtl>(context);
-        contextMtl->flushCommandBuffer(mtl::WaitUntilScheduled);
-    });
+    // Snapshot context references while holding ContextMap's mutex, then release it before locking
+    // each ContextMutex (respecting the ContextMutex -> ContextMap::mMutex lock order and keeping
+    // each Context alive across flushCommandBuffer()).
+    std::vector<egl::ScopedContextRef> contexts = display->getContextRefs();
+    for (egl::ScopedContextRef &contextRef : contexts)
+    {
+        {
+            gl::Context *context = contextRef.get();
+            egl::ScopedContextMutexLock lock(context->getContextMutex());
+            auto contextMtl = GetImplAs<ContextMtl>(context);
+            contextMtl->flushCommandBuffer(mtl::WaitUntilScheduled);
+        }
+        // Drop the reference while not holding any ContextMutex, in case this was the last
+        // reference to a destroyed context and releaseContextRef() locks its ContextMutex to free
+        // it.
+        contextRef = {};
+    }
     return egl::NoError();
 }
 

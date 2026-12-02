@@ -98,6 +98,8 @@ class ThreadSafeDisplayImpl : angle::NonCopyable
                                             EGLuint64KHR *modifiers,
                                             EGLBoolean *external_only,
                                             EGLint *num_modifiers);
+
+    virtual egl::Error waitUntilWorkScheduled(egl::ThreadSafeDisplay *display);
 };
 
 inline EGLSyncImpl *ThreadSafeDisplayImpl::createSync()
@@ -162,8 +164,6 @@ class DisplayImpl : public EGLImplFactory, public angle::Subject
 
     virtual egl::Error handleGPUSwitch();
     virtual egl::Error forceGPUSwitch(EGLint gpuIDHigh, EGLint gpuIDLow);
-
-    virtual egl::Error waitUntilWorkScheduled();
 
     virtual void lockVulkanQueue() { UNREACHABLE(); }
     virtual void unlockVulkanQueue() { UNREACHABLE(); }

@@ -7001,7 +7001,8 @@ bool ValidateForceGPUSwitchANGLE(const ValidationContext *val,
     return true;
 }
 
-bool ValidateWaitUntilWorkScheduledANGLE(const ValidationContext *val, const Display *display)
+bool ValidateWaitUntilWorkScheduledANGLE(const ValidationContext *val,
+                                         const ThreadSafeDisplay *display)
 {
     ANGLE_VALIDATION_TRY(ValidateDisplay(val, display));
     return true;

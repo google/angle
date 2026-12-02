@@ -35,6 +35,7 @@ angle_end2end_tests_sources = [
   "egl_tests/EGLSurfaceTest.cpp",
   "egl_tests/EGLSurfacelessContextTest.cpp",
   "egl_tests/EGLSyncTest.cpp",
+  "egl_tests/EGLWaitUntilWorkScheduledTest.cpp",
   "gl_tests/ActiveTextureCacheTest.cpp",
   "gl_tests/AdvancedBlendTest.cpp",
   "gl_tests/AppBugWorkAroundTest.cpp",
@@ -246,7 +247,6 @@ angle_end2end_tests_mac_sources = [
   "egl_tests/EGLSurfaceTestMac.mm",
   "egl_tests/EGLSyncTestMetalCommandsScheduled.mm",
   "egl_tests/EGLSyncTestMetalSharedEvent.mm",
-  "egl_tests/EGLWaitUntilWorkScheduledTest.cpp",
   "gl_tests/ImageTestMetal.mm",
 ]
 angle_end2end_tests_win_sources = [

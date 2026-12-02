@@ -55,6 +55,8 @@ class ThreadSafeDisplayMtl : public ThreadSafeDisplayImpl
 
     EGLSyncImpl *createSync() override;
 
+    egl::Error waitUntilWorkScheduled(egl::ThreadSafeDisplay *display) override;
+
   private:
 };
 
@@ -77,8 +79,6 @@ class DisplayMtl : public DisplayImpl, public ThreadSafeDisplayMtl
 
     egl::Error waitClient(const gl::Context *context) override;
     egl::Error waitNative(const gl::Context *context, EGLint engine) override;
-
-    egl::Error waitUntilWorkScheduled() override;
 
     SurfaceImpl *createWindowSurface(const egl::SurfaceState &state,
                                      EGLNativeWindowType window,

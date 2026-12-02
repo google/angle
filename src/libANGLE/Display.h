@@ -402,9 +402,12 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
     // points that take a context handle hold one until they return, and pass the context on
     // instead of its handle.  eglDestroyContext() hands its reference over to destroyContext().
     ScopedContextRef getContextRef(gl::ContextID contextID) const;
+    std::vector<ScopedContextRef> getContextRefs() const;
     // Drops a reference to a context, see ~ScopedContextRef().  If it was the last one to a
     // destroyed context, this frees the context on the calling thread (see destroyContextImpl()).
     Error releaseContextRef(gl::Context *context);
+
+    Error waitUntilWorkScheduled();
 
     angle::ScratchBuffer requestScratchBuffer() { return mScratchBuffers.requestScratchBuffer(); }
     void returnScratchBuffer(angle::ScratchBuffer scratchBuffer)
@@ -671,8 +674,6 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
 
     egl::Error handleGPUSwitch();
     egl::Error forceGPUSwitch(EGLint gpuIDHigh, EGLint gpuIDLow);
-
-    egl::Error waitUntilWorkScheduled();
 
     void lockVulkanQueue();
     void unlockVulkanQueue();

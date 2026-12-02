@@ -343,7 +343,7 @@ bool ValidateExportVkImageANGLE(const ValidationContext *val,
 
 // EGL_ANGLE_wait_until_work_scheduled
 bool ValidateWaitUntilWorkScheduledANGLE(const ValidationContext *val,
-                                         const egl::Display *dpyPacked);
+                                         const egl::ThreadSafeDisplay *dpyPacked);
 
 // EGL_CHROMIUM_sync_control
 bool ValidateGetSyncValuesCHROMIUM(const ValidationContext *val,
