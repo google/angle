@@ -725,7 +725,7 @@ def collect_cpu_inst(done_event, test_fixedtime, target_cpu_inst, results):
             -e {event} \
             -f 4000 \
             -g \
-            -p $(pidof com.android.angle.test:test_process)''')
+            --app com.android.angle.test''')
 
         # Get the start time of simple perf to filter simpleperf data file
         start_ns = run_adb_shell_command(f'''simpleperf report-sample \
