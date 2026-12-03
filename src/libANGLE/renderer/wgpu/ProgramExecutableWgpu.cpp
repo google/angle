@@ -90,12 +90,10 @@ angle::Result ProgramExecutableWgpu::updateUniformsAndGetBindGroup(
         auto addBindingToGroupIfNecessary = [&](uint32_t bindingIndex, gl::ShaderType shaderType) {
             if (mDefaultUniformBlocks[shaderType]->uniformData.size() != 0)
             {
-                WGPUBindGroupEntry bindGroupEntry = WGPU_BIND_GROUP_ENTRY_INIT;
-                bindGroupEntry.binding = bindingIndex;
-                bindGroupEntry.buffer             = defaultUniformBuffer.getBuffer().get();
-                bindGroupEntry.offset  = offsets[shaderType];
-                bindGroupEntry.size    = mDefaultUniformBlocks[shaderType]->uniformData.size();
-                bindings.push_back(bindGroupEntry);
+                bindings.push_back(webgpu::MakeBufferBindGroupEntry(
+                    bindingIndex, defaultUniformBuffer.slice().subslice(
+                                      offsets[shaderType],
+                                      mDefaultUniformBlocks[shaderType]->uniformData.size())));
             }
         };
 

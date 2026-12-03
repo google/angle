@@ -2840,9 +2840,6 @@
 // Can't handle the resize of the texture
 389145696 WGPU : MipmapTestES3.ResizeBaseMipTo1x1ThenDelete/* = SKIP
 // Can't glReadPixels from a cube map face correctly.
-// 383356846 ubyte index formats are not fully supported yet.
-383356846 WGPU : LineLoopTest.*UShort* = SKIP
-383356846 WGPU : LineLoopTest.*BufferBlend* = SKIP
 
 42266907 WGPU : AttributeLayoutBufferIndexed.Test/* = SKIP
 42266907 WGPU : AttributeLayoutMemoryIndexed.Test/* = SKIP

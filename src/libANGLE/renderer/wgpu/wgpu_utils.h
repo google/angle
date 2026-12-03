@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <webgpu/webgpu.h>
 #include <climits>
+#include <utility>
 
 #include "libANGLE/Caps.h"
 #include "libANGLE/Error.h"
@@ -235,6 +236,87 @@ class WrapperBase
 
 ANGLE_WGPU_OBJECTS_X(ANGLE_DECLARE_WGPU_OBJECT_WRAPPER)
 #undef ANGLE_DECLARE_WGPU_OBJECT_WRAPPER
+
+// A range of a buffer. Holds a reference to the buffer.
+class BufferSlice
+{
+  public:
+    BufferSlice()                               = default;
+    BufferSlice(const BufferSlice &)            = default;
+    BufferSlice(BufferSlice &&)                 = default;
+    BufferSlice &operator=(const BufferSlice &) = default;
+    BufferSlice &operator=(BufferSlice &&)      = default;
+
+    // Slice of the whole buffer.
+    inline BufferSlice(const DawnProcTable *wgpu, const BufferHandle &buffer);
+
+    bool empty() const { return mSize == 0; }
+    const BufferHandle &buffer() const { return mBuffer; }
+    uint64_t size() const { return mSize; }
+    uint64_t offset() const { return mOffset; }
+
+    inline BufferSlice subslice(uint64_t offset, uint64_t size) const &;
+    inline BufferSlice subslice(uint64_t offset) const &;
+    // Overloads for temporaries move the buffer reference instead of copying it.
+    inline BufferSlice subslice(uint64_t offset, uint64_t size) &&;
+    inline BufferSlice subslice(uint64_t offset) &&;
+
+  private:
+    inline BufferSlice(BufferHandle buffer, uint64_t offset, uint64_t size);
+
+    BufferHandle mBuffer;
+    uint64_t mOffset = 0;
+    uint64_t mSize   = 0;
+};
+
+inline BufferSlice::BufferSlice(const DawnProcTable *wgpu, const BufferHandle &buffer)
+    : mBuffer(buffer), mOffset(0), mSize(buffer ? wgpu->bufferGetSize(buffer.get()) : 0)
+{}
+
+inline BufferSlice::BufferSlice(BufferHandle buffer, uint64_t offset, uint64_t size)
+    : mBuffer(std::move(buffer)), mOffset(offset), mSize(size)
+{}
+
+inline BufferSlice BufferSlice::subslice(uint64_t offset, uint64_t size) const &
+{
+    RELEASE_ASSERT(offset <= mSize && size <= mSize - offset);
+    return BufferSlice(mBuffer, mOffset + offset, size);
+}
+
+inline BufferSlice BufferSlice::subslice(uint64_t offset) const &
+{
+    RELEASE_ASSERT(offset <= mSize);
+    return BufferSlice(mBuffer, mOffset + offset, mSize - offset);
+}
+
+inline BufferSlice BufferSlice::subslice(uint64_t offset, uint64_t size) &&
+{
+    RELEASE_ASSERT(offset <= mSize && size <= mSize - offset);
+    return BufferSlice(std::move(mBuffer), mOffset + offset, size);
+}
+
+inline BufferSlice BufferSlice::subslice(uint64_t offset) &&
+{
+    RELEASE_ASSERT(offset <= mSize);
+    return BufferSlice(std::move(mBuffer), mOffset + offset, mSize - offset);
+}
+
+// Returns a bind group entry for `slice`. The entry does not hold a reference to the buffer.
+inline WGPUBindGroupEntry MakeBufferBindGroupEntry(uint32_t binding, const BufferSlice &slice)
+{
+    WGPUBindGroupEntry entry = WGPU_BIND_GROUP_ENTRY_INIT;
+    entry.binding            = binding;
+    entry.buffer             = slice.buffer().get();
+    entry.offset             = slice.offset();
+    entry.size               = slice.size();
+    return entry;
+}
+
+// Records a copy of `src` to `dst`. The slices must be of the same size.
+void CopyBufferToBuffer(const DawnProcTable *wgpu,
+                        const CommandEncoderHandle &encoder,
+                        const BufferSlice &src,
+                        const BufferSlice &dst);
 
 template <typename T>
 struct ImplTypeHelper;

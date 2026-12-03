@@ -9,7 +9,6 @@
 #include "libANGLE/renderer/wgpu/UtilsWgpu.h"
 
 #include <sstream>
-#include "common/unsafe_buffers.h"
 #include "dawn/dawn_proc_table.h"
 #include "libANGLE/Constants.h"
 #include "libANGLE/Error.h"
@@ -52,10 +51,12 @@ fn vs_main(in: VertexInput) -> VertexOutput {
 
 struct ClearParamsUniforms
 {
-    float clearColor[4];
+    gl::ColorF clearColor;
     float clearDepth;
     float padding[3];
 };
+static_assert(sizeof(ClearParamsUniforms) == 8 * sizeof(float),
+              "ClearParamsUniforms must match the WGSL struct layout");
 
 const char *GetWgslTextureComponentTypeFromGlComponent(GLenum componentType)
 {
@@ -709,20 +710,14 @@ angle::Result UtilsWgpu::clear(ContextWgpu *context, ClearParams params)
 
     ClearParamsUniforms *bufferData = reinterpret_cast<ClearParamsUniforms *>(
         clearParamsUniformBuffer.getMapWritePointer(0, sizeof(ClearParamsUniforms)));
-    ANGLE_UNSAFE_BUFFERS(
-        memcpy(&bufferData->clearColor,
-               params.clearColorValue.value_or(gl::ColorF(0.0, 0.0, 0.0, 0.0)).data(),
-               sizeof(bufferData->clearColor)));
+    bufferData->clearColor = params.clearColorValue.value_or(gl::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
     bufferData->clearDepth = params.clearDepthValue.value_or(0.0);
 
     ANGLE_TRY(clearParamsUniformBuffer.unmap());
 
     // Now create the bind group containing the clear params uniform buffer.
-    WGPUBindGroupEntry bgEntry = WGPU_BIND_GROUP_ENTRY_INIT;
-    bgEntry.binding            = 0;
-    bgEntry.buffer             = clearParamsUniformBuffer.getBuffer().get();
-    bgEntry.offset             = 0;
-    bgEntry.size               = sizeof(ClearParamsUniforms);
+    WGPUBindGroupEntry bgEntry = webgpu::MakeBufferBindGroupEntry(
+        0, clearParamsUniformBuffer.slice().subslice(0, sizeof(ClearParamsUniforms)));
 
     WGPUBindGroupDescriptor bgDesc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
     bgDesc.layout                  = cachedPipeline->bindGroupLayout.get();
@@ -931,7 +926,7 @@ angle::Result UtilsWgpu::drawQuad(ContextWgpu *context,
 
     wgpu->queueWriteBuffer(context->getQueue().get(), vertexBuffer.get(), 0, vertices,
                            sizeof(vertices));
-    commandBuffer.setVertexBuffer(0, vertexBuffer, 0, sizeof(vertices));
+    commandBuffer.setVertexBuffer(0, webgpu::BufferSlice(wgpu, vertexBuffer));
 
     commandBuffer.draw(4, 1, 0, 0);
 
