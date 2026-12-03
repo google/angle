@@ -80,7 +80,8 @@ class ProgramGL : public ProgramImpl
 
     angle::Result passthroughLinkJobImpl(const gl::Extensions &extensions);
     angle::Result linkJobImpl(const gl::Extensions &extensions);
-    angle::Result postLinkJobImpl(const gl::ProgramLinkedResources &resources);
+    angle::Result postLinkJobImpl(const gl::ProgramLinkedResources &resources,
+                                  bool passthroughShaders);
 
     void attachShaders();
     void applyTransformFeedbackState();

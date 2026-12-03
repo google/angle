@@ -19,7 +19,11 @@ pub fn generate(ir: &mut IR, _options: &compile::Options) {
         transform::run!(monomorphize_unsupported_functions, ir, &transform_options);
     }
 
-    transform::run!(rewrite_struct_samplers, ir);
+    transform::run!(
+        rewrite_struct_samplers,
+        ir,
+        &transform::rewrite_struct_samplers::Options { name_by_path: false }
+    );
 
     {
         let transform_options = transform::add_driver_uniforms::Options {

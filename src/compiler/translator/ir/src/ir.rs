@@ -1562,6 +1562,16 @@ pub enum NameSource {
     Temporary,
 }
 
+// A suffix used for generated shader interface names, for example extracted samplers.  Having
+// this be separate allows `Name::name` to continue to be a `&'static` string instead of one that's
+// built.
+#[derive(Copy, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(debug_assertions, derive(Debug))]
+pub enum NameSuffix {
+    Decimal(u32),
+    Hex64(u64),
+}
+
 // A name associated with a variable, struct, struct field etc.
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(debug_assertions, derive(Debug))]
@@ -1573,10 +1583,8 @@ pub struct Name {
     // should never really access this, and having Unicode in the mix will either cause trouble or
     // add binary size for no good reason.
     pub name: &'static str,
-    // A suffix used for generated shader interface names, for example extracted samplers.  Having
-    // this be separate allows `name` to continue to be a `&'static` string instead of one that's
-    // built.
-    pub suffix: Option<u32>,
+    // A suffix used for generated shader interface names, for example extracted samplers.
+    pub suffix: Option<NameSuffix>,
     // Whether the name has any significance other than being debug info.  For example, it may be a
     // name that needs to be output exactly in text because the backend/driver looks for it.
     pub source: NameSource,
@@ -1615,7 +1623,11 @@ impl Name {
     }
     pub fn new_exact_with_suffix(name: &'static str, suffix: u32) -> Name {
         Self::verify_no_user_prefix(name);
-        Name { name, suffix: Some(suffix), source: NameSource::Internal }
+        Name { name, suffix: Some(NameSuffix::Decimal(suffix)), source: NameSource::Internal }
+    }
+    pub fn new_exact_with_hash_suffix(name: &'static str, hash: u64) -> Name {
+        Self::verify_no_user_prefix(name);
+        Name { name, suffix: Some(NameSuffix::Hex64(hash)), source: NameSource::Internal }
     }
 }
 

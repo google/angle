@@ -17,6 +17,8 @@
 #include "compiler/translator/tree_ops/MonomorphizeUnsupportedFunctions.h"
 #include "compiler/translator/tree_ops/RecordConstantPrecision.h"
 #include "compiler/translator/tree_ops/RemoveDynamicIndexing.h"
+#include "compiler/translator/tree_ops/RewriteArrayOfArrayOfOpaqueUniforms.h"
+#include "compiler/translator/tree_ops/RewriteStructSamplers.h"
 #include "compiler/translator/tree_ops/glsl/WrapStructConstructors.h"
 #include "compiler/translator/tree_util/FindSymbolNode.h"
 #include "compiler/translator/tree_util/ReplaceClipCullDistanceVariable.h"
@@ -121,9 +123,36 @@ bool TranslatorESSL::translate(TIntermBlock *root,
 
         // anglebug.com/42265954: The ESSL spec has a bug with images as function arguments. The
         // recommended workaround is to inline functions that accept image arguments.
-        if (shaderVer >= 310 && !MonomorphizeUnsupportedFunctions(
-                                    this, root, &getSymbolTable(),
-                                    UnsupportedFunctionArgsBitSet{UnsupportedFunctionArgs::Image}))
+        //
+        // Additionally, some drivers don't handle structs with samplers passed to functions
+        // correctly.  RewriteStructSamplers and RewriteArrayOfArrayOfOpaqueUniforms also require
+        // that such structs, arrays of arrays of opaque uniforms and atomic counters are not
+        // passed to functions.
+        UnsupportedFunctionArgsBitSet monomorphizeFlags{
+            UnsupportedFunctionArgs::StructContainingSamplers,
+            UnsupportedFunctionArgs::ArrayOfArrayOfSamplerOrImage,
+            UnsupportedFunctionArgs::AtomicCounter};
+        if (shaderVer >= 310)
+        {
+            monomorphizeFlags.set(UnsupportedFunctionArgs::Image);
+        }
+        if (!MonomorphizeUnsupportedFunctions(this, root, &getSymbolTable(), monomorphizeFlags))
+        {
+            return false;
+        }
+
+        // Extract samplers out of structs to avoid driver bugs with samplers in structs.  The
+        // extracted samplers are named after a hash of their path, so that the same uniform has
+        // the same name in every shader stage.
+        if (!RewriteStructSamplers(this, root, &getSymbolTable(), ExtractedSamplerNaming::Path))
+        {
+            return false;
+        }
+
+        // Flatten the arrays of arrays of opaque uniforms, which may have been produced by
+        // RewriteStructSamplers for samplers in arrays of structs and are not supported by ESSL
+        // 1.00 and 3.00.
+        if (!RewriteArrayOfArrayOfOpaqueUniforms(this, root, &getSymbolTable()))
         {
             return false;
         }

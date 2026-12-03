@@ -268,7 +268,10 @@ fn name_str(name: &Name, temp_prefix: &'static str, user_prefix: &'static str, i
         if name.source == NameSource::Temporary {
             format!("_{id}")
         } else if let Some(suffix) = name.suffix {
-            format!("_{}", suffix)
+            match suffix {
+                NameSuffix::Decimal(n) => format!("_{n}"),
+                NameSuffix::Hex64(h) => format!("_{h:016x}"),
+            }
         } else {
             "".to_string()
         }

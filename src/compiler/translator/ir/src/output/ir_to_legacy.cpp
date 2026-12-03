@@ -40,8 +40,10 @@ ImmutableString Str(rust::Str str)
 ImmutableString Str(const SymbolName &name)
 {
     constexpr uint32_t kNoId = 0xFFFF'FFFF;
-    const bool appendId      = name.id != kNoId;
-    const uint32_t appendExtraChars = appendId ? 1 + 11 : 0;  // underscore + 32-bit number
+    const bool appendHash    = name.has_hash_suffix;
+    const bool appendId      = !appendHash && name.id != kNoId;
+    const uint32_t appendExtraChars =
+        appendHash ? 1 + 16 : (appendId ? 1 + 11 : 0);  // underscore + 64-bit hex or 32-bit number
     ImmutableStringBuilder builder(name.name.length() + appendExtraChars);
     // If appending ID and the name is too long, cut off the end of the name.  The ID makes it
     // unique anyway.
@@ -67,7 +69,16 @@ ImmutableString Str(const SymbolName &name)
         builder << ImmutableString(
             name.name.data(),
             std::min<size_t>(name.name.length(), kESSLMaxIdentifierLength - appendExtraChars));
-        if (appendId)
+        if (appendHash)
+        {
+            builder << '_';
+            for (int i = 15; i >= 0; --i)
+            {
+                const uint64_t digit = (name.hash_suffix >> (i * 4)) & 0xFULL;
+                builder << static_cast<char>(digit < 10 ? ('0' + digit) : ('a' + (digit - 10)));
+            }
+        }
+        else if (appendId)
         {
             builder << '_';
             builder << name.id;

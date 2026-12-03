@@ -75,6 +75,9 @@ pub mod ffi {
         // duplicate_block().  The ID is appended to temporary names to ensure no duplication.
         // When ID is SYMBOL_NAME_NO_ID, the ID should not be appended.
         id: u32,
+        // When true, `hash_suffix` is appended as 16 lowercase hex digits instead of `id`.
+        has_hash_suffix: bool,
+        hash_suffix: u64,
     }
 
     struct Expression {
@@ -1311,14 +1314,23 @@ impl<'options> Generator<'options> {
         }
     }
 
-    fn id_to_append(name: &Name, id: u32) -> u32 {
-        if name.source == NameSource::Temporary && !name.name.is_empty() {
-            id
-        } else if let Some(suffix) = name.suffix {
-            suffix
-        } else {
-            SYMBOL_NAME_NO_ID
-        }
+    fn symbol_name(
+        name: &'static str,
+        source_name: &Name,
+        symbol_type: ffi::ASTSymbolType,
+        id: u32,
+    ) -> ffi::SymbolName {
+        let (id, has_hash_suffix, hash_suffix) =
+            if source_name.source == NameSource::Temporary && !source_name.name.is_empty() {
+                (id, false, 0)
+            } else {
+                match source_name.suffix {
+                    Some(NameSuffix::Decimal(n)) => (n, false, 0),
+                    Some(NameSuffix::Hex64(h)) => (SYMBOL_NAME_NO_ID, true, h),
+                    None => (SYMBOL_NAME_NO_ID, false, 0),
+                }
+            };
+        ffi::SymbolName { name, symbol_type, id, has_hash_suffix, hash_suffix }
     }
 
     // For structs, an id is always appended if the name is not empty.  This makes sure there is no
@@ -2060,6 +2072,8 @@ impl ast::Target for Generator<'_> {
                             name: name.name,
                             symbol_type,
                             id: Self::struct_id_to_append(name, *specialization, id.id),
+                            has_hash_suffix: false,
+                            hash_suffix: 0,
                         },
                         &fields,
                         is_interface_block,
@@ -2204,11 +2218,7 @@ impl ast::Target for Generator<'_> {
         let legacy_variable = unsafe {
             ffi::make_variable(
                 self.legacy_compiler,
-                &ffi::SymbolName {
-                    name: var_name,
-                    symbol_type,
-                    id: Self::id_to_append(&variable.name, id.id),
-                },
+                &Self::symbol_name(var_name, &variable.name, symbol_type, id.id),
                 var_type,
                 &ast_type,
                 is_redeclared_built_in,
@@ -2268,6 +2278,8 @@ impl ast::Target for Generator<'_> {
                             name: field_name,
                             symbol_type: field_symbol_type,
                             id: SYMBOL_NAME_NO_ID,
+                            has_hash_suffix: false,
+                            hash_suffix: 0,
                         },
                         field_type,
                         &field_ast_type,
@@ -2308,11 +2320,7 @@ impl ast::Target for Generator<'_> {
         let legacy_function = unsafe {
             ffi::make_function(
                 self.legacy_compiler,
-                &ffi::SymbolName {
-                    name: function.name.name,
-                    symbol_type,
-                    id: Self::id_to_append(&function.name, id.id),
-                },
+                &Self::symbol_name(function.name.name, &function.name, symbol_type, id.id),
                 return_type,
                 &return_ast_type,
                 &params,

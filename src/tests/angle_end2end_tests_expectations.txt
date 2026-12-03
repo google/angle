@@ -131,6 +131,11 @@
 // Using a non-zero offset non-aligned with the stride.
 468923885 WGPU : VertexAttributeTest.BufferOffsetNonAlignedWithStride/* = SKIP
 
+// Samplers extracted from structs are named by declaration order, which differs between the shader
+// stages.
+593511057 METAL : GLSLTest.StructSamplersInVertexAndFragmentShaders/* = SKIP
+593511057 WGPU : GLSLTest.StructSamplersInVertexAndFragmentShaders/* = SKIP
+
 // Propagate buffer changes to VertexArray fail on some desktop drivers
 433331119 LINUX NVIDIA OPENGL : ValidationStateChangeTest.RebindBufferShouldPickupBufferChange/* = SKIP
 433331119 LINUX NVIDIA OPENGL : ValidationStateChangeTestES31.RebindVertexBufferShouldPickupBufferChange/* = SKIP
@@ -167,6 +172,9 @@
 42266900 VULKAN : EGLContextSharingTestNoFixture.*/*ForceDelayedDeviceCreationForTesting* = SKIP
 42266900 VULKAN : EGLSurfacelessContextTest.*/*ForceDelayedDeviceCreationForTesting* = SKIP
 510376884 VULKAN : ComputeShaderTest.DeleteTextureBoundToImageUnit/* = SKIP
+// M158 does not have crbug.com/584258900 fixed yet
+584258900 VULKAN : GLSLTest.UnusedStructSamplersBeforeUsedStructSamplers/* = SKIP
+584258900 VULKAN : GLSLTest.TwoUnusedStructSamplersBeforeTwoUsedStructSamplers/* = SKIP
 
 500721361 VULKAN SWIFTSHADER : VertexAttributeTestES3.StoreStaticAttribWithLargeOffset/* = SKIP
 
@@ -1452,9 +1460,6 @@
 565371513 PIXEL10 GLES : Texture3DTestES3.GenMipmapThenBlend/* = SKIP
 565453056 PIXEL10 GLES : Texture3DTestES3.UploadLayerThenBlend/* = SKIP
 565453056 PIXEL10 GLES : RobustResourceInitTestES3.DrawToSliceOf3DBlendReadback/* = SKIP
-567159166 PIXEL10 GLES : GLSLTest_ES3.StructWithOnlySamplersRHSOfCommaWithSideEffect/* = SKIP
-567159166 PIXEL10 GLES : GLSLTest_ES3.StructWithOnlySamplersRHSOfCommaWithSideEffectAsFuncArg/* = SKIP
-573760547 PIXEL10 GLES : GLSLTest_ES3.SamplerInStructAsFunctionArgInCommaCornerCase/* = SKIP
 580873376 PIXEL10 GLES : GLSLTest_ES3.InterpolateOnVaryingWithPrecisionMismatch/* = SKIP
 
 480069042 PIXEL10 VULKAN : ClearTextureEXTTestES31Unrenderable.Clear/ES3_1_Vulkan*__GL_RG16_SNORM_EXT_GL_RG_GL_SHORT_GL_TEXTURE_2D_ARRAY = SKIP

@@ -140,7 +140,7 @@ class ProgramGL::LinkTaskGL final : public LinkTask
         // If there is no native parallel compile, do the post-link right away.
         if (mResult == angle::Result::Continue && !mHasNativeParallelCompile)
         {
-            mResult = mProgram->postLinkJobImpl(resources);
+            mResult = mProgram->postLinkJobImpl(resources, mPassthroughShaders);
         }
 
         // See comment on mResources
@@ -154,7 +154,7 @@ class ProgramGL::LinkTaskGL final : public LinkTask
 
         if (mResult == angle::Result::Continue && mHasNativeParallelCompile)
         {
-            mResult = mProgram->postLinkJobImpl(*mResources);
+            mResult = mProgram->postLinkJobImpl(*mResources, mPassthroughShaders);
         }
 
         return mResult;
@@ -236,7 +236,8 @@ angle::Result ProgramGL::load(const gl::Context *context,
         return angle::Result::Continue;
     }
 
-    executableGL->postLink(mFunctions, mStateManager, mFeatures, mProgramID);
+    executableGL->postLink(mFunctions, mStateManager, mFeatures, mProgramID,
+                           context->getState().usesPassthroughShaders());
     executableGL->reapplyUBOBindings();
 
     *loadTaskOut = {};
@@ -567,7 +568,8 @@ angle::Result ProgramGL::linkJobImpl(const gl::Extensions &extensions)
     return angle::Result::Continue;
 }
 
-angle::Result ProgramGL::postLinkJobImpl(const gl::ProgramLinkedResources &resources)
+angle::Result ProgramGL::postLinkJobImpl(const gl::ProgramLinkedResources &resources,
+                                         bool passthroughShaders)
 {
     ANGLE_TRACE_EVENT0("gpu.angle", "ProgramGL::postLinkJobImpl");
 
@@ -598,7 +600,7 @@ angle::Result ProgramGL::postLinkJobImpl(const gl::ProgramLinkedResources &resou
     }
 
     linkResources(resources);
-    getExecutable()->postLink(mFunctions, mStateManager, mFeatures, mProgramID);
+    getExecutable()->postLink(mFunctions, mStateManager, mFeatures, mProgramID, passthroughShaders);
 
     return angle::Result::Continue;
 }
