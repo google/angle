@@ -326,13 +326,21 @@ fn can_reorder_expressions_after_op(opcode: &OpCode) -> (bool, bool) {
             // have modified.
             (false, false)
         }
-        OpCode::BuiltIn(BuiltInOpCode::BeginInvocationInterlockNV, _)
+        OpCode::BuiltIn(BuiltInOpCode::MemoryBarrier, _)
+        | OpCode::BuiltIn(BuiltInOpCode::MemoryBarrierAtomicCounter, _)
+        | OpCode::BuiltIn(BuiltInOpCode::MemoryBarrierBuffer, _)
+        | OpCode::BuiltIn(BuiltInOpCode::MemoryBarrierImage, _)
+        | OpCode::BuiltIn(BuiltInOpCode::Barrier, _)
+        | OpCode::BuiltIn(BuiltInOpCode::MemoryBarrierShared, _)
+        | OpCode::BuiltIn(BuiltInOpCode::GroupMemoryBarrier, _)
+        | OpCode::BuiltIn(BuiltInOpCode::EmitVertex, _)
+        | OpCode::BuiltIn(BuiltInOpCode::EndPrimitive, _)
+        | OpCode::BuiltIn(BuiltInOpCode::BeginInvocationInterlockNV, _)
         | OpCode::BuiltIn(BuiltInOpCode::EndInvocationInterlockNV, _)
         | OpCode::BuiltIn(BuiltInOpCode::BeginFragmentShaderOrderingINTEL, _)
         | OpCode::BuiltIn(BuiltInOpCode::BeginInvocationInterlockARB, _)
         | OpCode::BuiltIn(BuiltInOpCode::EndInvocationInterlockARB, _) => {
-            // Reads should not be deferred to after the interlock operation (especially _end_ of
-            // the interlock).
+            // Reads should not be deferred past barrier, vertex-emit, or interlock operations.
             (false, false)
         }
         _ => (true, false),

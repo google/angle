@@ -778,18 +778,8 @@ pub fn inspect_pointer_access<State, OnAccess>(
         // Read accesses
         &OpCode::Load(pointer)
         | &OpCode::Unary(UnaryOpCode::ArrayLength, pointer)
-        | &OpCode::Unary(UnaryOpCode::AtomicCounter, pointer)
-        | &OpCode::Binary(BinaryOpCode::AtomicAdd, pointer, _)
-        | &OpCode::Binary(BinaryOpCode::AtomicMin, pointer, _)
-        | &OpCode::Binary(BinaryOpCode::AtomicMax, pointer, _)
-        | &OpCode::Binary(BinaryOpCode::AtomicAnd, pointer, _)
-        | &OpCode::Binary(BinaryOpCode::AtomicOr, pointer, _)
-        | &OpCode::Binary(BinaryOpCode::AtomicXor, pointer, _)
-        | &OpCode::Binary(BinaryOpCode::AtomicExchange, pointer, _) => {
+        | &OpCode::Unary(UnaryOpCode::AtomicCounter, pointer) => {
             on_access(state, pointer, PointerAccess::Read);
-        }
-        OpCode::BuiltIn(BuiltInOpCode::AtomicCompSwap, args) => {
-            on_access(state, args[0], PointerAccess::Read);
         }
 
         // Write accesses
@@ -814,8 +804,18 @@ pub fn inspect_pointer_access<State, OnAccess>(
         | &OpCode::Unary(UnaryOpCode::PostfixIncrement, pointer)
         | &OpCode::Unary(UnaryOpCode::PostfixDecrement, pointer)
         | &OpCode::Unary(UnaryOpCode::AtomicCounterIncrement, pointer)
-        | &OpCode::Unary(UnaryOpCode::AtomicCounterDecrement, pointer) => {
+        | &OpCode::Unary(UnaryOpCode::AtomicCounterDecrement, pointer)
+        | &OpCode::Binary(BinaryOpCode::AtomicAdd, pointer, _)
+        | &OpCode::Binary(BinaryOpCode::AtomicMin, pointer, _)
+        | &OpCode::Binary(BinaryOpCode::AtomicMax, pointer, _)
+        | &OpCode::Binary(BinaryOpCode::AtomicAnd, pointer, _)
+        | &OpCode::Binary(BinaryOpCode::AtomicOr, pointer, _)
+        | &OpCode::Binary(BinaryOpCode::AtomicXor, pointer, _)
+        | &OpCode::Binary(BinaryOpCode::AtomicExchange, pointer, _) => {
             on_access(state, pointer, PointerAccess::ReadWrite);
+        }
+        OpCode::BuiltIn(BuiltInOpCode::AtomicCompSwap, args) => {
+            on_access(state, args[0], PointerAccess::ReadWrite);
         }
 
         // Calls could read or write from variables depending on the parameter direction.
