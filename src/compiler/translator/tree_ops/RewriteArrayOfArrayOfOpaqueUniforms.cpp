@@ -11,6 +11,7 @@
 #include "common/span.h"
 #include "compiler/translator/Compiler.h"
 #include "compiler/translator/ImmutableStringBuilder.h"
+#include "compiler/translator/StaticType.h"
 #include "compiler/translator/SymbolTable.h"
 #include "compiler/translator/tree_util/IntermNode_util.h"
 #include "compiler/translator/tree_util/IntermTraverse.h"
@@ -200,6 +201,14 @@ TIntermTyped *RewriteArrayOfArraySubscriptExpression(TCompiler *compiler,
                 // with an array of array of opaque uniform inside that needs to be rewritten.
                 TIntermTyped *indexExpression = node->getRight();
                 RewriteIndexExpression(compiler, indexExpression, uniformMap);
+
+                // Make sure the type of all indices match by using int for all.  GLSL does not
+                // allow mixing int and uint in arithmetic.
+                if (indexExpression->getType().getBasicType() != EbtInt)
+                {
+                    indexExpression = TIntermAggregate::CreateConstructor(
+                        *StaticType::GetBasic<EbtInt, EbpHigh>(), {indexExpression});
+                }
 
                 // Scale and accumulate.
                 if (subArraySize != 1)

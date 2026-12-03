@@ -16649,10 +16649,9 @@ void main()
 
     drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
 
-    // Only correctly handled by the IR.  Skipped on all backends except GL, which does not use
-    // RewriteArrayOfArrayOfOpaqueUniforms.  The test is run this far to make sure compilation
-    // itself doesn't crash with AST.
-    ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::UseIr) && !IsOpenGL());
+    // Only correctly handled by the IR.  The test is run this far to make sure compilation itself
+    // doesn't crash with AST.
+    ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::UseIr));
 
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
     ASSERT_GL_NO_ERROR();
@@ -16696,10 +16695,9 @@ void main()
 
     drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
 
-    // Only correctly handled by the IR.  Skipped on all backends except GL, which does not use
-    // RewriteArrayOfArrayOfOpaqueUniforms.  The test is run this far to make sure compilation
-    // itself doesn't crash with AST.
-    ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::UseIr) && !IsOpenGL());
+    // Only correctly handled by the IR.  The test is run this far to make sure compilation itself
+    // doesn't crash with AST.
+    ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::UseIr));
 
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
     ASSERT_GL_NO_ERROR();
@@ -31305,6 +31303,245 @@ void main(){
 
     drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::yellow);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Binds a 1x1 texture of the given color to the given texture unit.
+void BindColorTexture(GLenum textureUnit, GLuint texture, const GLColor &color)
+{
+    glActiveTexture(textureUnit);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &color);
+}
+
+// Test that unused samplers in structs (including in arrays, nested structs and uniforms only
+// referenced by an uncalled function) declared before used samplers in structs don't affect the
+// used samplers.  PowerVR drivers crash at draw time on this shader if the samplers are left in the
+// structs.  https://crbug.com/587142703
+TEST_P(GLSLTest, UnusedStructSamplersBeforeUsedStructSamplers)
+{
+    GLTexture texRed;
+    GLTexture texGreen;
+    GLTexture texBlue;
+    BindColorTexture(GL_TEXTURE0, texRed, GLColor::red);
+    BindColorTexture(GL_TEXTURE1, texGreen, GLColor::green);
+    BindColorTexture(GL_TEXTURE2, texBlue, GLColor::blue);
+
+    constexpr char kFS[] = R"(precision mediump float;
+struct S
+{
+    sampler2D s;
+};
+struct Nested
+{
+    S inner;
+};
+uniform S u0;
+uniform S u1;
+uniform S u_arr[4];
+uniform Nested u_nested0;
+uniform Nested u_nested1;
+uniform S u_uncalled;
+uniform S c0;
+uniform S c1;
+vec4 uncalled()
+{
+    return texture2D(u_uncalled.s, vec2(0.5));
+}
+void main()
+{
+    vec4 s0 = texture2D(c0.s, vec2(0.5));
+    vec4 s1 = texture2D(c1.s, vec2(0.5));
+    gl_FragColor = vec4(s0.r + s1.r, s0.g, s1.b, 1.0);
+})";
+
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), kFS);
+    glUseProgram(program);
+    GLint c0Loc = glGetUniformLocation(program, "c0.s");
+    GLint c1Loc = glGetUniformLocation(program, "c1.s");
+    ASSERT_NE(-1, c0Loc);
+    ASSERT_NE(-1, c1Loc);
+    glUniform1i(c0Loc, 1);
+    glUniform1i(c1Loc, 2);
+
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::cyan);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test that two unused samplers in structs declared before two used samplers in structs don't
+// affect the used samplers.  PowerVR drivers sample from the wrong texture unit on this shader if
+// the samplers are left in the structs.  https://crbug.com/587142703
+TEST_P(GLSLTest, TwoUnusedStructSamplersBeforeTwoUsedStructSamplers)
+{
+    GLTexture texRed;
+    GLTexture texGreen;
+    GLTexture texBlue;
+    BindColorTexture(GL_TEXTURE0, texRed, GLColor::red);
+    BindColorTexture(GL_TEXTURE1, texGreen, GLColor::green);
+    BindColorTexture(GL_TEXTURE2, texBlue, GLColor::blue);
+
+    constexpr char kFS[] = R"(precision mediump float;
+struct S
+{
+    sampler2D s;
+};
+uniform S u0;
+uniform S u1;
+uniform S c0;
+uniform S c1;
+void main()
+{
+    vec4 s0 = texture2D(c0.s, vec2(0.5));
+    vec4 s1 = texture2D(c1.s, vec2(0.5));
+    gl_FragColor = vec4(s0.r + s1.r, s0.g, s1.b, 1.0);
+})";
+
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), kFS);
+    glUseProgram(program);
+    GLint c0Loc = glGetUniformLocation(program, "c0.s");
+    GLint c1Loc = glGetUniformLocation(program, "c1.s");
+    ASSERT_NE(-1, c0Loc);
+    ASSERT_NE(-1, c1Loc);
+    glUniform1i(c0Loc, 1);
+    glUniform1i(c1Loc, 2);
+
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::cyan);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test samplers in structs where the vertex and fragment shaders declare some of the same uniforms
+// (in a different order) and some different uniforms.  Each uniform must map to the same sampler in
+// both shader stages.
+TEST_P(GLSLTest, StructSamplersInVertexAndFragmentShaders)
+{
+    GLint maxVertexTextureImageUnits = 0;
+    glGetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, &maxVertexTextureImageUnits);
+    ANGLE_SKIP_TEST_IF(maxVertexTextureImageUnits < 2);
+
+    GLTexture texBlack;
+    GLTexture texGreen;
+    GLTexture texBlue;
+    GLTexture texRed;
+    BindColorTexture(GL_TEXTURE0, texBlack, GLColor::black);
+    BindColorTexture(GL_TEXTURE1, texGreen, GLColor::green);
+    BindColorTexture(GL_TEXTURE2, texBlue, GLColor::blue);
+    BindColorTexture(GL_TEXTURE3, texRed, GLColor::red);
+
+    constexpr char kVS[] = R"(precision mediump float;
+attribute vec4 position;
+struct S
+{
+    sampler2D s;
+};
+uniform S u_vs;
+uniform S u_shared;
+varying vec4 v_color;
+void main()
+{
+    v_color = vec4(0.0, texture2D(u_vs.s, vec2(0.5)).g * 0.5,
+                   texture2D(u_shared.s, vec2(0.5)).b * 0.5, 1.0);
+    gl_Position = position;
+})";
+
+    constexpr char kFS[] = R"(precision mediump float;
+struct S
+{
+    sampler2D s;
+};
+uniform S u_shared;
+uniform S u_fs;
+varying vec4 v_color;
+void main()
+{
+    gl_FragColor = vec4(texture2D(u_fs.s, vec2(0.5)).r, v_color.g,
+                        v_color.b + texture2D(u_shared.s, vec2(0.5)).b * 0.25, 1.0);
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+    glUseProgram(program);
+    GLint sharedLoc = glGetUniformLocation(program, "u_shared.s");
+    GLint vsLoc     = glGetUniformLocation(program, "u_vs.s");
+    GLint fsLoc     = glGetUniformLocation(program, "u_fs.s");
+    ASSERT_NE(-1, sharedLoc);
+    ASSERT_NE(-1, vsLoc);
+    ASSERT_NE(-1, fsLoc);
+    glUniform1i(vsLoc, 1);
+    glUniform1i(sharedLoc, 2);
+    glUniform1i(fsLoc, 3);
+
+    drawQuad(program, "position", 0.5f);
+    EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(255, 128, 191, 255), 1);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test samplers in structs where the path to the sampler is longer than the maximum length of an
+// identifier.  The extracted sampler is named after a hash of the path, which is short.
+TEST_P(GLSLTest, StructSamplerWithLongPath)
+{
+    GLTexture texRed;
+    GLTexture texGreen;
+    BindColorTexture(GL_TEXTURE0, texRed, GLColor::red);
+    BindColorTexture(GL_TEXTURE1, texGreen, GLColor::green);
+
+    const std::string uniformName(400, 'u');
+    const std::string fieldName(400, 'f');
+    const std::string samplerName(400, 's');
+    const std::string path = uniformName + "." + fieldName + "." + samplerName;
+
+    std::stringstream fs;
+    fs << "precision mediump float;\n"
+       << "struct Inner { sampler2D " << samplerName << "; };\n"
+       << "struct Outer { Inner " << fieldName << "; };\n"
+       << "uniform Outer " << uniformName << ";\n"
+       << "void main()\n"
+       << "{\n"
+       << "    gl_FragColor = texture2D(" << path << ", vec2(0.5));\n"
+       << "}\n";
+    const std::string fsSource = fs.str();
+
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), fsSource.c_str());
+    glUseProgram(program);
+    GLint location = glGetUniformLocation(program, path.c_str());
+    ASSERT_NE(-1, location);
+    glUniform1i(location, 1);
+
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test that samplers in structs work with the shader passthrough feature, in which case they are
+// not extracted from the structs.
+TEST_P(GLSLTestPassthrough, StructWithSampler)
+{
+    GLTexture texRed;
+    GLTexture texGreen;
+    BindColorTexture(GL_TEXTURE0, texRed, GLColor::red);
+    BindColorTexture(GL_TEXTURE1, texGreen, GLColor::green);
+
+    constexpr char kFS[] = R"(precision mediump float;
+struct S
+{
+    sampler2D s;
+};
+uniform S u;
+void main()
+{
+    gl_FragColor = texture2D(u.s, vec2(0.5));
+})";
+
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), kFS);
+    glUseProgram(program);
+    GLint location = glGetUniformLocation(program, "u.s");
+    ASSERT_NE(-1, location);
+    glUniform1i(location, 1);
+
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
     ASSERT_GL_NO_ERROR();
 }
 }  // anonymous namespace

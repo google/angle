@@ -746,7 +746,8 @@ bool TranslatorSPIRV::translateImpl(TIntermBlock *root,
 
         if (structUniformCount > 0)
         {
-            if (!RewriteStructSamplers(this, root, &getSymbolTable()))
+            if (!RewriteStructSamplers(this, root, &getSymbolTable(),
+                                       ExtractedSamplerNaming::Index))
             {
                 return false;
             }

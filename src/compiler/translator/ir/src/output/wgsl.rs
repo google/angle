@@ -2036,7 +2036,11 @@ pub fn generate(ir: &mut IR, _options: &compile::Options) {
     // Must run after `monomorphize_unsupported_functions` (so sampler-in-struct parameters are
     // gone) and before `gather_default_uniforms` (which assumes no structs contain samplers).
     if stats.has_struct_uniform {
-        transform::run!(rewrite_struct_samplers, ir);
+        transform::run!(
+            rewrite_struct_samplers,
+            ir,
+            &transform::rewrite_struct_samplers::Options { name_by_path: false }
+        );
 
         // Flatten multi-dimensional opaque uniform arrays (including arrays produced by
         // `rewrite_struct_samplers` for GLES2/3 arrays of structs containing sampler arrays) to 1D.

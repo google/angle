@@ -7,6 +7,9 @@
 
 #include "libANGLE/renderer/gl/ProgramExecutableGL.h"
 
+#include <string_view>
+
+#include "GLSLANG/ShaderLang.h"
 #include "common/FastVector.h"
 #include "common/mathutil.h"
 #include "common/span.h"
@@ -19,10 +22,63 @@
 #include "libANGLE/renderer/gl/FunctionsGL.h"
 #include "libANGLE/renderer/gl/RendererGL.h"
 #include "libANGLE/renderer/gl/StateManagerGL.h"
+#include "libANGLE/renderer/renderer_utils.h"
 #include "platform/autogen/FeaturesGL_autogen.h"
 
 namespace rx
 {
+namespace
+{
+// Returns the name of element |arrayIndex| of |uniform| in the native program.
+std::string GetNativeUniformElementName(const gl::LinkedUniform &uniform,
+                                        const std::string &name,
+                                        const std::string &mappedName,
+                                        unsigned int arrayIndex,
+                                        bool passthroughShaders)
+{
+    // Remove the [0] that is added to the name of array uniforms.
+    std::string_view mappedNameWithoutIndex = mappedName;
+    if (uniform.isArray())
+    {
+        ASSERT(angle::EndsWith(mappedName, "[0]"));
+        mappedNameWithoutIndex.remove_suffix(3);
+    }
+
+    // Unless the shaders are passed through, the translator extracts samplers out of structs (see
+    // GetExtractedSamplerNameFromPath()) and flattens arrays of arrays of opaque uniforms.  In both
+    // cases, the native uniform is a (possibly flattened) array in which the element can be found
+    // at the outer array offset calculated by the front-end, plus the index in the innermost
+    // array.
+    if (!passthroughShaders && (uniform.isSampler() || uniform.isImage()))
+    {
+        const bool isSamplerInStruct = uniform.isSampler() && name.find('.') != std::string::npos;
+        if (isSamplerInStruct || mappedNameWithoutIndex.find('[') != std::string_view::npos)
+        {
+            const std::string nativeName =
+                isSamplerInStruct ? sh::GetExtractedSamplerNameFromPath(RemoveArraySubscripts(name))
+                                  : RemoveArraySubscripts(mappedName);
+
+            // Element 0 can be referred to by the name of the array itself, which is also the name
+            // of the uniform if it's not an array.
+            const unsigned int flattenedIndex = uniform.getOuterArrayOffset() + arrayIndex;
+            if (flattenedIndex == 0)
+            {
+                return nativeName;
+            }
+            return nativeName + "[" + std::to_string(flattenedIndex) + "]";
+        }
+    }
+
+    // From the GLES 3.0.5 spec:
+    // "Locations for sequential array indices are not required to be sequential."
+    if (uniform.isArray())
+    {
+        return std::string(mappedNameWithoutIndex) + "[" + std::to_string(arrayIndex) + "]";
+    }
+    return mappedName;
+}
+}  // anonymous namespace
+
 ProgramExecutableGL::ProgramExecutableGL(const gl::ProgramExecutable *executable)
     : ProgramExecutableImpl(executable),
       mTransposeUniformMatricesOnCpu(false),
@@ -52,7 +108,8 @@ void ProgramExecutableGL::reset()
 void ProgramExecutableGL::postLink(const FunctionsGL *functions,
                                    StateManagerGL *stateManager,
                                    const angle::FeaturesGL &features,
-                                   GLuint programID)
+                                   GLuint programID,
+                                   bool passthroughShaders)
 {
     // Cache the following so the executable is capable of making the appropriate GL calls without
     // having to involve ProgramGL.
@@ -74,22 +131,11 @@ void ProgramExecutableGL::postLink(const FunctionsGL *functions,
             continue;
         }
 
-        // From the GLES 3.0.5 spec:
-        // "Locations for sequential array indices are not required to be sequential."
         const gl::LinkedUniform &uniform     = uniforms[entry.index];
+        const std::string &uniformName       = mExecutable->getUniformNames()[entry.index];
         const std::string &uniformMappedName = mExecutable->getUniformMappedNames()[entry.index];
-        std::stringstream fullNameStr;
-        if (uniform.isArray())
-        {
-            ASSERT(angle::EndsWith(uniformMappedName, "[0]"));
-            fullNameStr << uniformMappedName.substr(0, uniformMappedName.length() - 3);
-            fullNameStr << "[" << entry.arrayIndex << "]";
-        }
-        else
-        {
-            fullNameStr << uniformMappedName;
-        }
-        const std::string &fullName = fullNameStr.str();
+        const std::string fullName           = GetNativeUniformElementName(
+            uniform, uniformName, uniformMappedName, entry.arrayIndex, passthroughShaders);
 
         GLint realLocation = functions->getUniformLocation(programID, fullName.c_str());
         mUniformRealLocationMap[uniformLocation] = realLocation;

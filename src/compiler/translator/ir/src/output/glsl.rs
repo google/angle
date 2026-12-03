@@ -1589,16 +1589,32 @@ impl ast::Target for Generator {
 pub fn generate(ir: &mut IR, options: &compile::Options) {
     {
         let transform_options = transform::monomorphize_unsupported_functions::Options {
-            struct_containing_samplers: false,
+            // rewrite_struct_samplers and rewrite_array_of_array_of_opaque_uniforms require that
+            // structs containing samplers, arrays of arrays of opaque uniforms and atomic counters
+            // are not passed to functions.
+            struct_containing_samplers: true,
             image: options.shader_version >= 310,
-            atomic_counter: false,
-            array_of_array_of_sampler_or_image: false,
+            atomic_counter: true,
+            array_of_array_of_sampler_or_image: true,
             // Already done by common code.
             pixel_local_storage: false,
             sampler: false,
         };
         transform::run!(monomorphize_unsupported_functions, ir, &transform_options);
     }
+
+    // Extract samplers out of structs to avoid driver bugs with samplers in structs.  The extracted
+    // samplers are named after a hash of their path, so that the same uniform has the same name in
+    // every shader stage.
+    transform::run!(
+        rewrite_struct_samplers,
+        ir,
+        &transform::rewrite_struct_samplers::Options { name_by_path: true }
+    );
+    // Flatten the arrays of arrays of opaque uniforms, which may have been produced by
+    // rewrite_struct_samplers for samplers in arrays of structs and are not supported by every GLSL
+    // version.
+    transform::run!(rewrite_array_of_array_of_opaque_uniforms, ir);
 
     if options.rewrite_texel_fetch_offset {
         let transform_options = transform::glsl::pass1::Options {

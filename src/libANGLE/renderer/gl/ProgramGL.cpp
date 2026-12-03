@@ -146,7 +146,7 @@ class ProgramGL::LinkTaskGL final : public LinkTask
         // If there is no native parallel compile, do the post-link right away.
         if (mResult == angle::Result::Continue && !mHasNativeParallelCompile)
         {
-            mResult = mProgram->postLinkJobImpl(resources, mLinkStateManager);
+            mResult = mProgram->postLinkJobImpl(resources, mLinkStateManager, mPassthroughShaders);
         }
         mLinkStateManager = nullptr;
 
@@ -162,7 +162,7 @@ class ProgramGL::LinkTaskGL final : public LinkTask
         if (mResult == angle::Result::Continue && mHasNativeParallelCompile)
         {
             StateManagerGL *stateManager = GetStateManagerGL(context);
-            mResult                      = mProgram->postLinkJobImpl(*mResources, stateManager);
+            mResult = mProgram->postLinkJobImpl(*mResources, stateManager, mPassthroughShaders);
         }
 
         return mResult;
@@ -249,7 +249,8 @@ angle::Result ProgramGL::load(const gl::Context *context,
         return angle::Result::Continue;
     }
 
-    executableGL->postLink(mFunctions, mStateManager, mFeatures, mProgramID);
+    executableGL->postLink(mFunctions, mStateManager, mFeatures, mProgramID,
+                           context->getState().usesPassthroughShaders());
     executableGL->reapplyUBOBindings();
     // Use |= because glProgramBinary replaces only the linked executable, not any pre-link
     // glTransformFeedbackVaryings previously staged on mProgramID.
@@ -612,7 +613,8 @@ angle::Result ProgramGL::linkJobImpl(const gl::Extensions &extensions,
 }
 
 angle::Result ProgramGL::postLinkJobImpl(const gl::ProgramLinkedResources &resources,
-                                         StateManagerGL *stateManager)
+                                         StateManagerGL *stateManager,
+                                         bool passthroughShaders)
 {
     ANGLE_TRACE_EVENT0("gpu.angle", "ProgramGL::postLinkJobImpl");
 
@@ -647,7 +649,7 @@ angle::Result ProgramGL::postLinkJobImpl(const gl::ProgramLinkedResources &resou
     }
 
     linkResources(resources);
-    getExecutable()->postLink(mFunctions, mStateManager, mFeatures, mProgramID);
+    getExecutable()->postLink(mFunctions, mStateManager, mFeatures, mProgramID, passthroughShaders);
 
     return angle::Result::Continue;
 }

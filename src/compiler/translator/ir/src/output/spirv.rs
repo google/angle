@@ -37,7 +37,11 @@ pub fn generate(ir: &mut IR, options: &compile::Options) {
     let stats = util::gather_interface_variable_statistics(&ir.meta);
 
     if stats.has_struct_uniform {
-        transform::run!(rewrite_struct_samplers, ir);
+        transform::run!(
+            rewrite_struct_samplers,
+            ir,
+            &transform::rewrite_struct_samplers::Options { name_by_path: false }
+        );
     }
     transform::run!(rewrite_array_of_array_of_opaque_uniforms, ir);
 

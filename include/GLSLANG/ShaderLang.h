@@ -26,7 +26,7 @@
 
 // Version number for shader translation API.
 // It is incremented every time the API changes.
-#define ANGLE_SH_VERSION 442
+#define ANGLE_SH_VERSION 443
 
 enum ShShaderSpec
 {
@@ -1039,6 +1039,11 @@ enum class MetadataFlags
 // If samplers are extracted from structs, their names will be <prefix><N>, where <N> is a
 // zero-based index assigned in DFS-order of declaration.
 extern const char kExtractedSamplerNamePrefix[];
+
+// In GLSL and ESSL output, samplers extracted from structs are instead named after a hash of the
+// path to the sampler, given as the uniform and field names separated by '.' (such as
+// "uniformName.fieldName.samplerFieldName", without array subscripts).  Returns that name.
+std::string GetExtractedSamplerNameFromPath(const std::string &samplerPath);
 
 namespace vk
 {
