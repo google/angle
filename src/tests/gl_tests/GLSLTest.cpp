@@ -25450,6 +25450,50 @@ void main()
     ASSERT_GL_NO_ERROR();
 }
 
+// Test nested constant switch statements, with an outer loop, and a continue in the inner switch.
+// The continue branch is after another loop whose body is a constant switch that folds to nothing.
+// Regression test for a bug where the switch that folds to nothing messed up the target of the
+// continue branch.
+TEST_P(GLSLTest_ES3, NestedConstantSwitchWithContinue)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+out vec4 color;
+void main()
+{
+    int result = 0;
+    for (int i = 0; i < 4; ++i)
+    {
+        switch (0)
+        {
+        case 0:
+            result += i;
+            // For loop with a switch that gets removed
+            for (int j = 0; j < 1; ++j)
+            {
+                switch (2)
+                {
+                case 3: result += 1000; break;
+                }
+            }
+            // Continue should target the outermost for loop.  It should be inside a constant folded
+            // switch itself.
+            switch (3)
+            {
+            case 3:
+                continue;
+            }
+            break;
+        }
+    }
+    color = (result == 6) ? vec4(0, 1, 0, 1) : vec4(1, 0, 0, 1);
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+    ASSERT_GL_NO_ERROR();
+}
 // Test nested constant switch statements (the pattern from https://crbug.com/548066294).
 // The selector is length() in this test.
 TEST_P(GLSLTest_ES3, NestedConstantSwitchWithLength)
