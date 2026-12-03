@@ -7378,6 +7378,18 @@ void ImageHelper::setCurrentImageAccess(Renderer *renderer, ImageAccess newAcces
                                       ? renderer->getImageMemoryBarrierData(newAccess).dstStageMask
                                       : 0;
     mCurrentAccess              = newAccess;
+
+    // This function is called in situations where ANGLE has to override its previous tracking of
+    // the image access, in some cases because it was accessed outside of ANGLE.  Update
+    // content-defined tracking, assuming external accesses have defined the contents.
+    if (newAccess == ImageAccess::Undefined)
+    {
+        setEntireContentUndefined();
+    }
+    else
+    {
+        setEntireContentDefined();
+    }
 }
 
 VkImageLayout ImageHelper::getCurrentLayout(Renderer *renderer) const
