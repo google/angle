@@ -10516,6 +10516,13 @@ void TParseContext::checkTexelFetch(TIntermAggregate *functionCall)
         return;
     }
 
+    // A global initializer has no enclosing function.  Only uniform samplers can be declared at
+    // global scope, and those return above, so the shader is already erroneous here.
+    if (mCurrentFunction == nullptr)
+    {
+        return;
+    }
+
     // Otherwise, it must be a function parameter that's passed to texelFetch, find out which one it
     // is.
     for (size_t paramIndex = 0; paramIndex < mCurrentFunction->getParamCount(); ++paramIndex)

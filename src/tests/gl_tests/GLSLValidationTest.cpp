@@ -1464,6 +1464,84 @@ TEST_P(GLSLValidationTest_ES31, DynamicallyIndexedStorageBuffer)
                   "expressions");
 }
 
+// A texture built-in call in a global initializer has no enclosing function.  The shader is
+// invalid because samplers at global scope must be uniform, but the translator must report the
+// errors rather than crash while attributing the sampler argument to a function parameter.  The
+// non-uniform sampler is required: with `uniform sampler2D s;` the translator takes the EvqUniform
+// branch in checkTexelFetch and never reaches the function-parameter lookup, so the crash path
+// stays untested.  The expected errors are the sampler-must-be-uniform declaration diagnostic and
+// the non-constant global-initializer diagnostic from the built-in call.
+TEST_P(GLSLValidationTest_ES31, TextureBuiltinsAtGlobalScope)
+{
+    constexpr const char *kExpressions[] = {
+        "texture(s, vec2(0))",
+        "textureProj(s, vec3(0))",
+        "textureProj(s, vec4(0))",
+        "textureLod(s, vec2(0), 0.0)",
+        "textureOffset(s, vec2(0), ivec2(0))",
+        "texelFetch(s, ivec2(0), 0)",
+        "texelFetchOffset(s, ivec2(0), 0, ivec2(0))",
+        "textureProjOffset(s, vec3(0), ivec2(0))",
+        "textureLodOffset(s, vec2(0), 0.0, ivec2(0))",
+        "textureProjLod(s, vec3(0), 0.0)",
+        "textureProjLodOffset(s, vec3(0), 0.0, ivec2(0))",
+        "textureGrad(s, vec2(0), vec2(0), vec2(0))",
+        "textureGradOffset(s, vec2(0), vec2(0), vec2(0), ivec2(0))",
+        "textureProjGrad(s, vec3(0), vec2(0), vec2(0))",
+        "textureProjGradOffset(s, vec3(0), vec2(0), vec2(0), ivec2(0))",
+        "textureGather(s, vec2(0))",
+        "textureGatherOffset(s, vec2(0), ivec2(0))",
+        "vec4(float(textureSize(s, 0).x))",
+    };
+
+    constexpr std::array<const char *, 2> kExpectedErrors = {
+        "must be uniform",
+        "global variable initializers must be constant expressions",
+    };
+
+    for (const char *expr : kExpressions)
+    {
+        const std::string shader = std::string(R"(#version 310 es
+precision mediump float;
+sampler2D s;
+vec4 a = )") + expr + R"(;
+out vec4 my_FragColor;
+void main() { my_FragColor = a; })";
+        validateErrors(GL_FRAGMENT_SHADER, shader.c_str(), kExpectedErrors);
+    }
+}
+
+// Same regression as above for texelFetch specifically, exercising the GetSamplerAccess paths
+// through sampler-array indexing and sampler-in-struct field access.
+TEST_P(GLSLValidationTest_ES31, TexelFetchOnIndirectSamplerAtGlobalScope)
+{
+    constexpr const char *kShaders[] = {
+        R"(#version 310 es
+precision mediump float;
+sampler2D s[2];
+vec4 a = texelFetch(s[0], ivec2(0), 0);
+out vec4 my_FragColor;
+void main() { my_FragColor = a; })",
+        R"(#version 310 es
+precision mediump float;
+struct S { sampler2D s; };
+S gs;
+vec4 a = texelFetch(gs.s, ivec2(0), 0);
+out vec4 my_FragColor;
+void main() { my_FragColor = a; })",
+    };
+
+    constexpr std::array<const char *, 2> kExpectedErrors = {
+        "must be uniform",
+        "global variable initializers must be constant expressions",
+    };
+
+    for (const char *shader : kShaders)
+    {
+        validateErrors(GL_FRAGMENT_SHADER, shader, kExpectedErrors);
+    }
+}
+
 // Test that indexing a sampler array with a non-constant expression is forbidden, even if ANGLE is
 // able to constant fold the index expression. ESSL 3.00 section 4.1.7.1.
 TEST_P(GLSLValidationTest_ES3, DynamicallyIndexedSampler)
