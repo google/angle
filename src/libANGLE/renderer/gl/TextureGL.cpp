@@ -312,6 +312,21 @@ bool TextureGL::isVirtualMipchainType() const
     }
 }
 
+bool TextureGL::shouldClampMaxLevel(const gl::Context *context) const
+{
+    const angle::FeaturesGL &features = GetFeaturesGL(context);
+    if (!features.clampTextureMaxLevelToConsistentMipChain.enabled || mState.getImmutableFormat() ||
+        mVirtualMipChain.has_value() || !isVirtualMipchainType() ||
+        (!context->isRobustResourceInitEnabled() && !context->isWebGL()))
+    {
+        return false;
+    }
+    const FunctionsGL *functions = GetFunctionsGL(context);
+    return functions->isAtLeastGL(gl::Version(1, 2)) ||
+           functions->isAtLeastGLES(gl::Version(3, 0)) ||
+           functions->hasGLESExtension("GL_APPLE_texture_max_level");
+}
+
 TextureGL::NativeLevelTarget TextureGL::getNativeLevelTarget(gl::TextureTarget target,
                                                              size_t level,
                                                              bool invalidateCpuData) const
@@ -3858,6 +3873,21 @@ angle::Result TextureGL::generateMipmap(const gl::Context *context)
 
     stateManager->bindTexture(getType(), mTextureID);
 
+    // Restore GL_TEXTURE_MAX_LEVEL before native glGenerateMipmap in case it was clamped to the
+    // consistent mip chain prior to mipmap generation.
+    if (shouldClampMaxLevel(context))
+    {
+        const GLuint maxLevelLimit   = GetMaxMipmapLevel(context->getCaps(), getType());
+        const GLuint clampedMaxLevel = std::min(mState.getEffectiveMaxLevel(), maxLevelLimit);
+        if (mAppliedMaxLevel != clampedMaxLevel)
+        {
+            mAppliedMaxLevel = clampedMaxLevel;
+            ANGLE_GL_TRY(context,
+                         functions->texParameteri(nativegl::GetTextureBindingTarget(getType()),
+                                                  GL_TEXTURE_MAX_LEVEL, mAppliedMaxLevel));
+        }
+    }
+
     // This must run before any level is redefined below, natively by glGenerateMipmap or
     // explicitly by allocateMipmapLevelsForGeneration().
     if (features.recreateTextureOnTexImage3dDepthIncrease.enabled &&
@@ -4311,6 +4341,13 @@ angle::Result TextureGL::syncState(const gl::Context *context,
         {
             syncDirtyBits.set(gl::Texture::DIRTY_BIT_BORDER_COLOR);
         }
+
+        // Changing base level changes the consistent mip chain that GL_TEXTURE_MAX_LEVEL is
+        // clamped to for robust resource initialization.
+        if (shouldClampMaxLevel(context))
+        {
+            syncDirtyBits.set(gl::Texture::DIRTY_BIT_MAX_LEVEL);
+        }
     }
 
     if (mVirtualMipChain.has_value())
@@ -4561,8 +4598,11 @@ angle::Result TextureGL::syncState(const gl::Context *context,
             case gl::Texture::DIRTY_BIT_MAX_LEVEL:
             {
                 const GLuint maxLevelLimit = GetMaxMipmapLevel(context->getCaps(), getType());
-                const GLuint clampedMaxLevel =
-                    std::min(mState.getEffectiveMaxLevel(), maxLevelLimit);
+                GLuint clampedMaxLevel     = std::min(mState.getEffectiveMaxLevel(), maxLevelLimit);
+                if (shouldClampMaxLevel(context))
+                {
+                    clampedMaxLevel = mState.getLastConsistentMipLevel(clampedMaxLevel);
+                }
                 const GLuint targetMaxLevel =
                     mVirtualMipChain.has_value()
                         ? ((mState.getEffectiveMaxLevel() == gl::kInitialMaxLevel)
@@ -5033,7 +5073,9 @@ void TextureGL::setLevelInfo(const gl::Context *context,
     updateBorderColor = updateBorderColor && (context->getClientVersion() >= gl::ES_3_2 ||
                                               context->getExtensions().textureBorderClampAny());
 
-    if (updateWorkarounds || updateDepthStencilTextureMode || updateBorderColor)
+    const bool updateMaxLevel = shouldClampMaxLevel(context);
+
+    if (updateWorkarounds || updateDepthStencilTextureMode || updateBorderColor || updateMaxLevel)
     {
         if (updateWorkarounds)
         {
@@ -5046,6 +5088,10 @@ void TextureGL::setLevelInfo(const gl::Context *context,
         if (updateBorderColor)
         {
             mLocalDirtyBits.set(gl::Texture::DIRTY_BIT_BORDER_COLOR);
+        }
+        if (updateMaxLevel)
+        {
+            mLocalDirtyBits.set(gl::Texture::DIRTY_BIT_MAX_LEVEL);
         }
         onStateChange(angle::SubjectMessage::DirtyBitsFlagged);
     }

@@ -322,6 +322,7 @@ class TextureGL : public TextureImpl
     };
 
     bool isVirtualMipchainType() const;
+    bool shouldClampMaxLevel(const gl::Context *context) const;
     angle::Result allocateTexStorage(const gl::Context *context,
                                      GLuint texID,
                                      gl::TextureType type,

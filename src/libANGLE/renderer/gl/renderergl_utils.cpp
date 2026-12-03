@@ -2966,6 +2966,13 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     // https://crbug.com/591758812
     ANGLE_FEATURE_CONDITION(features, disableRobustBufferAccessBehavior, isMesa && isAMD);
 
+    // On Intel and AMD OpenGL drivers (including Mesa radeonsi), defining a mip level above an
+    // undefined gap allocates a full mipchain backing resource and exposes uninitialized gap
+    // levels to texelFetch up to GL_TEXTURE_MAX_LEVEL. Clamp native GL_TEXTURE_MAX_LEVEL to the
+    // last consistent mip level starting at base level.
+    // https://crbug.com/591720795
+    ANGLE_FEATURE_CONDITION(features, clampTextureMaxLevelToConsistentMipChain, isIntel || isAMD);
+
     // Default to state validation disabled. It is extremely costly and should only be enabled
     // explicitly when debugging.
     ANGLE_FEATURE_CONDITION(features, validateState, false);

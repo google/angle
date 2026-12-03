@@ -58,6 +58,14 @@
 555873652 WIN NVIDIA OPENGL : CopyTextureTest.Texture2DDestLevelPastStorageMips/* = SKIP
 536664909 PIXEL10 GLES : CopyTextureTest.CubeMapDestLevelPastStorageMips/* = SKIP
 
+// On NVIDIA OpenGL/GLES, texelFetch on an undefined gap mip level crashes/resets the GPU
+// (GL_CONTEXT_LOST_KHR) without clamping, and clamping GL_TEXTURE_MAX_LEVEL to 0 for a draw and
+// later raising it fails to preserve previously uploaded higher mip levels.
+591720795 NVIDIA OPENGL : RobustResourceInitSparseMipTest.TexelFetchUndefinedGapMipLevel/* = SKIP
+591720795 NVIDIA GLES : RobustResourceInitSparseMipTest.TexelFetchUndefinedGapMipLevel/* = SKIP
+// On Pixel 10 (PowerVR) GLES, texelFetch(uLod > 0) returns level 0 after a single-level draw.
+591720795 PIXEL10 GLES : RobustResourceInitSparseMipTest.TexelFetchUndefinedGapMipLevel/* = SKIP
+
 // Increasing the number of images of a layered texture attached to a framebuffer is unsafe on
 // PowerVR drivers without the ReattachTextureToFboAfterLayerIncrease workaround.
 569165856 PIXEL10 GLES : Texture2DArrayTestES3_ReattachTextureToFbo.*/*_NoReattachTextureToFboAfterLayerIncrease = SKIP

@@ -3131,6 +3131,107 @@ TEST_P(RobustResourceInitTestES3, RGBASwizzleUndefinedMipCachedThenInitialized)
     ASSERT_GL_NO_ERROR();
 }
 
+class RobustResourceInitSparseMipTest : public RobustResourceInitTestES3
+{
+  protected:
+    void expectOutOfRangeSafe(GLColor fetched)
+    {
+        EXPECT_TRUE(fetched == GLColor::transparentBlack || fetched == GLColor::black ||
+                    fetched == GLColor::blue)
+            << "Unexpected color: " << fetched;
+    }
+};
+
+// Test that texelFetch beyond an undefined gap mip level in a mutable texture cannot access
+// disconnected or undefined mip levels, and that filling the gap or calling glGenerateMipmap
+// afterward exposes the newly consistent mip levels.
+TEST_P(RobustResourceInitSparseMipTest, TexelFetchUndefinedGapMipLevel)
+{
+    ANGLE_SKIP_TEST_IF(!hasGLExtension());
+
+    constexpr char kTexelFetchFS[] = R"(#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform int uLod;
+out vec4 outColor;
+void main() {
+    outColor = texelFetch(uTex, ivec2(gl_FragCoord.xy), uLod);
+})";
+    ANGLE_GL_PROGRAM(prog, essl3_shaders::vs::Simple(), kTexelFetchFS);
+    glUseProgram(prog);
+    GLint lodLoc = glGetUniformLocation(prog, "uLod");
+    ASSERT_NE(-1, lodLoc);
+
+    constexpr GLsizei kWidth  = 64;
+    constexpr GLsizei kHeight = 64;
+    std::vector<GLColor> level0Pixels(kWidth * kHeight, GLColor::blue);
+    std::vector<GLColor> level1Pixels((kWidth / 2) * (kHeight / 2), GLColor::green);
+
+    // Define level 2 (null) and level 0 (blue), leaving level 1 undefined.
+    GLTexture texture;
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 2, GL_RGBA8, kWidth / 4, kHeight / 4, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kWidth, kHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 level0Pixels.data());
+
+    // Fetch level 0: returns defined blue data.
+    glUniform1i(lodLoc, 0);
+    drawQuad(prog, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::blue);
+
+    // Fetch undefined level 1 and null-initialized level 2: must return zero or clamped level 0
+    // blue, never uninitialized memory.
+    glUniform1i(lodLoc, 1);
+    drawQuad(prog, essl3_shaders::PositionAttrib(), 0.5f);
+    expectOutOfRangeSafe(ReadColor(0, 0));
+
+    glUniform1i(lodLoc, 2);
+    drawQuad(prog, essl3_shaders::PositionAttrib(), 0.5f);
+    expectOutOfRangeSafe(ReadColor(0, 0));
+    ASSERT_GL_NO_ERROR();
+
+    // Now fill the gap at level 1 and make the texture mipmap-complete (levels 0..2), then verify
+    // texelFetch reads level 1 (green) and zero-initialized level 2 (transparent black).
+    glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA8, kWidth / 2, kHeight / 2, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 level1Pixels.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 2);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+    glUniform1i(lodLoc, 1);
+    drawQuad(prog, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+
+    glUniform1i(lodLoc, 2);
+    drawQuad(prog, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::transparentBlack);
+
+    // Also verify glGenerateMipmap still generates levels > 0 after a single-level draw clamped
+    // native GL_TEXTURE_MAX_LEVEL.
+    std::vector<GLColor> alternatingPixels(kWidth * kHeight);
+    for (size_t i = 0; i < alternatingPixels.size(); ++i)
+    {
+        alternatingPixels[i] = (i % 2 == 0) ? GLColor::red : GLColor::blue;
+    }
+    GLTexture genMipTex;
+    glBindTexture(GL_TEXTURE_2D, genMipTex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kWidth, kHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 alternatingPixels.data());
+    glUniform1i(lodLoc, 0);
+    drawQuad(prog, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
+
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+    glUniform1i(lodLoc, 1);
+    drawQuad(prog, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(128, 0, 128, 255), 2);
+    ASSERT_GL_NO_ERROR();
+}
+
 // Test that defining or updating a swizzled 2D texture level from a PBO (fastUnpackPixels)
 // invalidates the swizzle cache, including when GL_TEXTURE_MAX_LEVEL is left at its default during
 // the initial non-mipmapped draw.
@@ -7605,6 +7706,12 @@ ANGLE_INSTANTIATE_TEST_ES3_AND(RobustResourceInitTestES3,
                                ES3_METAL().enable(Feature::EmulateDontCareLoadWithRandomClear),
                                ES3_METAL().enable(Feature::AllocateNonZeroTextures),
                                ES3_VULKAN().enable(Feature::AllocateNonZeroMemory));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(RobustResourceInitSparseMipTest);
+ANGLE_INSTANTIATE_TEST_ES3_AND(
+    RobustResourceInitSparseMipTest,
+    ES3_OPENGL().enable(Feature::ClampTextureMaxLevelToConsistentMipChain),
+    ES3_OPENGLES().enable(Feature::ClampTextureMaxLevelToConsistentMipChain));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(RobustResourceInitWithInvalidationTest);
 ANGLE_INSTANTIATE_TEST_ES3_AND(RobustResourceInitWithInvalidationTest,

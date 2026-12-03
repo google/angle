@@ -78,6 +78,7 @@ constexpr PackedEnumMap<Feature, const char *> kFeatureNames = {{
     {Feature::ClampFragDepth, "clampFragDepth"},
     {Feature::ClampMscRate, "clampMscRate"},
     {Feature::ClampPointSize, "clampPointSize"},
+    {Feature::ClampTextureMaxLevelToConsistentMipChain, "clampTextureMaxLevelToConsistentMipChain"},
     {Feature::ClBestUniformFitWGS, "clBestUniformFitWGS"},
     {Feature::ClDumpVkSpirv, "clDumpVkSpirv"},
     {Feature::ClearsWithGapsNeedFlush, "clearsWithGapsNeedFlush"},

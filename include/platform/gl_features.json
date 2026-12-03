@@ -1271,6 +1271,16 @@
                 "element size."
             ],
             "issue": "https://crbug.com/591758812"
+        },
+        {
+            "name": "clamp_texture_max_level_to_consistent_mip_chain",
+            "category": "Workarounds",
+            "description": [
+                "Clamp native GL_TEXTURE_MAX_LEVEL on mutable mipmappable textures to the last ",
+                "consistent mip level starting at GL_TEXTURE_BASE_LEVEL so undefined gap levels ",
+                "cannot be read via texelFetch."
+            ],
+            "issue": "https://crbug.com/591720795"
         }
     ]
 }

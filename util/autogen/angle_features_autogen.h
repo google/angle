@@ -78,6 +78,7 @@ enum class Feature
     ClampFragDepth,
     ClampMscRate,
     ClampPointSize,
+    ClampTextureMaxLevelToConsistentMipChain,
     ClBestUniformFitWGS,
     ClDumpVkSpirv,
     ClearsWithGapsNeedFlush,

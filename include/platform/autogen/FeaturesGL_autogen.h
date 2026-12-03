@@ -938,6 +938,12 @@ struct FeaturesGL : FeatureSetBase
         &members,
     };
 
+    FeatureInfo clampTextureMaxLevelToConsistentMipChain = {
+        "clampTextureMaxLevelToConsistentMipChain",
+        FeatureCategory::OpenGLWorkarounds,
+        &members,
+    };
+
 };
 
 inline FeaturesGL::FeaturesGL()  = default;
