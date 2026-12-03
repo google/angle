@@ -254,6 +254,8 @@
 # Replay timeout
 42264614 LINUX : VulkanExternalImageTest.PreInitializedOnGLImport/* = SKIP_FOR_CAPTURE
 42264614 LINUX : VulkanExternalImageTest.PreInitializedOnGLImportWithFlags/* = SKIP_FOR_CAPTURE
+42264614 LINUX : VulkanExternalImageTest.PreInitializedOnGLImportAndBlend/* = SKIP_FOR_CAPTURE
+42264614 LINUX : VulkanExternalImageTest.PreInitializedOnGLImportAndBlendWithFlags/* = SKIP_FOR_CAPTURE
 
 # Multiple tests, failures and timeout
 42264614 LINUX : VulkanExternalImageTest.UninitializedOnGLImport* = SKIP_FOR_CAPTURE
