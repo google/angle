@@ -353,27 +353,25 @@ impl Generator {
 
     fn name_str(
         name: &Name,
-        temp_prefix: &'static str,
-        user_prefix: &'static str,
+        temp_prefix: &'static IrStr,
+        user_prefix: &'static IrStr,
         id: u32,
     ) -> String {
-        format!(
-            "{}{}{}",
-            match name.source {
-                // Make sure unnamed interface blocks remain unnamed.
-                NameSource::ShaderInterface if !name.name.is_empty() => user_prefix,
-                NameSource::Temporary => temp_prefix,
-                _ => "",
-            },
-            name.name,
-            if name.source == NameSource::Temporary {
-                format!("_{id}")
-            } else if let Some(suffix) = &name.suffix {
-                format!("_{}", suffix)
-            } else {
-                "".to_string()
-            }
-        )
+        let prefix = match name.source {
+            // Make sure unnamed interface blocks remain unnamed.
+            NameSource::ShaderInterface if !name.name.is_empty() => user_prefix,
+            NameSource::Temporary => temp_prefix,
+            _ => b"",
+        };
+        let prefix = utils::display_name(prefix);
+        let base = utils::display_name(name.name);
+        if name.source == NameSource::Temporary {
+            format!("{prefix}{base}_{id}")
+        } else if let Some(suffix) = &name.suffix {
+            format!("{prefix}{base}_{}", utils::display_name(suffix))
+        } else {
+            format!("{prefix}{base}")
+        }
     }
 
     fn variable_declaration_str(
@@ -386,7 +384,7 @@ impl Generator {
         decorations: &Decorations,
         built_in: Option<BuiltIn>,
         initializer: Option<ConstantId>,
-        temp_prefix: &'static str,
+        temp_prefix: &'static IrStr,
         id: u32,
     ) -> (String, String) {
         let type_info = &self.types[&type_id];

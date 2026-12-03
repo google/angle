@@ -38,19 +38,21 @@ fn split_sampler_arrays(ir_meta: &mut IRMeta) -> HashMap<VariableId, Vec<TypedId
             continue;
         }
 
-        let base_name = if let Some(suffix) = &var.name.suffix {
-            format!("{}_{suffix}", var.name.name)
-        } else {
-            var.name.name.to_string()
-        };
+        let base_name = var.name.name;
+        let base_suffix = var.name.suffix.clone();
         let precision = var.precision;
         let precise = var.precise;
         let base_decorations = var.decorations.clone();
 
         let mut elements = Vec::with_capacity(count as usize);
         for element_index in 0..count {
-            let elem_name =
-                Name::new_exact_with_suffix("ANGLE_array", format!("{element_index}_{base_name}"));
+            let index = element_index.to_string();
+            let suffix = if let Some(base_suffix) = &base_suffix {
+                [index.as_bytes(), b"_", base_name, b"_", base_suffix].concat()
+            } else {
+                [index.as_bytes(), b"_", base_name].concat()
+            };
+            let elem_name = Name::new_exact_with_suffix(b"ANGLE_array", suffix);
             let (_, elem_typed_id) = ir_meta.declare_variable(
                 elem_name,
                 element_type_id,

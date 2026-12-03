@@ -9,8 +9,8 @@ use crate::*;
 // until the IR port is complete.
 //
 // On the other hand, DEFAULT_UNIFORMS_VAR_NAME is immaterial.
-pub const DEFAULT_UNIFORMS_BLOCK_NAME: &str = "defaultUniforms";
-pub const DEFAULT_UNIFORMS_VAR_NAME: &str = "u";
+pub const DEFAULT_UNIFORMS_BLOCK_NAME: &IrStr = b"defaultUniforms";
+pub const DEFAULT_UNIFORMS_VAR_NAME: &IrStr = b"u";
 
 pub fn generate(ir: &mut IR, options: &compile::Options) {
     {

@@ -668,7 +668,7 @@ fn declare_temp_variable_if_high_precision_constant(
             != other_operands_precision
     {
         let (variable_id, variable_typed_id) = state.ir_meta.declare_private_variable(
-            Name::new_temp(""),
+            Name::new_temp(b""),
             id.type_id,
             id.precision,
             Some(constant_id),
@@ -881,7 +881,7 @@ fn transform_instruction(
             //               Store %new_variable %new_id
             //     %id     = Load %new_variable
             let (variable_id, variable_typed_id) = state.ir_meta.declare_private_variable(
-                Name::new_temp(""),
+                Name::new_temp(b""),
                 id.type_id,
                 id.precision,
                 None,
@@ -928,7 +928,7 @@ fn replace_merge_input_with_variable<'block>(
         && let Some(input) = merge_block.input
     {
         let (variable_id, variable_typed_id) = state.ir_meta.declare_private_variable(
-            Name::new_temp(""),
+            Name::new_temp(b""),
             input.type_id,
             input.precision,
             None,
@@ -1154,7 +1154,7 @@ fn transform_continue_add_variable_to_enclosing_switch_blocks(
                 let variable_id = state
                     .ir_meta
                     .declare_private_variable(
-                        Name::new_temp("propagate_break"),
+                        Name::new_temp(b"propagate_break"),
                         TYPE_ID_BOOL,
                         Precision::NotApplicable,
                         Some(CONSTANT_ID_FALSE),

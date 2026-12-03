@@ -196,7 +196,7 @@ fn declare_parts(
 
 // Properties of a shader input or output shared by all of its IOVarParts, used to declare them.
 struct IOVarParts {
-    name: &'static str,
+    name: &'static IrStr,
     // How many IOVarParts have been declared so far.
     count: u32,
     precise: bool,
@@ -263,8 +263,8 @@ impl IOVarParts {
     fn declare(&mut self, ir_meta: &mut IRMeta, type_id: TypeId, precision: Precision) -> TypedId {
         // The name is `ANGLE_io` and everything after its underscore is the suffix.
         let name = Name::new_exact_with_suffix(
-            "ANGLE_io",
-            format!("{}{USER_VARIABLE_PREFIX}{}", self.count, self.name),
+            b"ANGLE_io",
+            [self.count.to_string().as_bytes(), USER_VARIABLE_PREFIX, self.name].concat(),
         );
         self.count += 1;
         ir_meta

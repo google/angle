@@ -22,8 +22,8 @@ fn is_opaque_type(ir_meta: &IRMeta, type_id: TypeId) -> bool {
 }
 
 pub struct Options {
-    pub struct_name: &'static str,
-    pub instance_name: &'static str,
+    pub struct_name: &'static IrStr,
+    pub instance_name: &'static IrStr,
     pub block_storage: BlockStorage,
 }
 

@@ -30,7 +30,7 @@ fn init_depth_range(ir: &mut IR, driver_uniforms: &DriverUniforms) {
     };
     // Replace the built-in with a private global.
     let depth_range = ir.meta.get_variable_mut(depth_range_var_id);
-    depth_range.name = Name::new_temp("DepthRange");
+    depth_range.name = Name::new_temp(b"DepthRange");
     depth_range.built_in = None;
 
     let depth_range_var = TypedId::from_variable_id(&ir.meta, depth_range_var_id);
@@ -131,7 +131,7 @@ fn flip_frag_coord(ir: &mut IR, driver_uniforms: &DriverUniforms) {
     // Replace `gl_FragCoord` with a private global so existing reads use the adjusted value,
     // and initialize it from the built-in input at the start of `main()`.
     let built_in_frag_coord =
-        ir.meta.declare_cached_global_for_variable(frag_coord_var_id, "FragCoord", None).1;
+        ir.meta.declare_cached_global_for_variable(frag_coord_var_id, b"FragCoord", None).1;
     let cached_frag_coord = TypedId::from_variable_id(&ir.meta, frag_coord_var_id);
 
     let mut preamble = Block::new();

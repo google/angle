@@ -30,18 +30,18 @@ namespace ffi
 
 namespace
 {
-ImmutableString Str(rust::Str str)
+ImmutableString Str(rust::Slice<const uint8_t> str)
 {
     ImmutableStringBuilder builder(str.length());
-    builder << ImmutableString(str.data(), str.length());
+    builder << ImmutableString(reinterpret_cast<const char *>(str.data()), str.length());
     return builder;
 }
 
 ImmutableString Str(const SymbolName &name)
 {
-    constexpr uint32_t kNoId = 0xFFFF'FFFF;
+    constexpr uint32_t kNoId             = 0xFFFF'FFFF;
     constexpr uint32_t kAppendExtraChars = 1 + 11;  // underscore + 32-bit number
-    const bool appendId      = name.id != kNoId;
+    const bool appendId                  = name.id != kNoId;
     const bool appendSuffix              = !name.suffix.empty();
     const uint32_t appendExtraChars =
         (appendId ? kAppendExtraChars : 0) +
@@ -73,7 +73,7 @@ ImmutableString Str(const SymbolName &name)
     else
     {
         builder << ImmutableString(
-            name.name.data(),
+            reinterpret_cast<const char *>(name.name.data()),
             std::min<size_t>(name.name.length(), kESSLMaxIdentifierLength - appendExtraChars));
         if (appendId)
         {
@@ -83,7 +83,8 @@ ImmutableString Str(const SymbolName &name)
         if (appendSuffix)
         {
             builder << '_';
-            builder << ImmutableString(name.suffix.data(), name.suffix.length());
+            builder << ImmutableString(reinterpret_cast<const char *>(name.suffix.data()),
+                                       name.suffix.length());
         }
     }
     return builder;
@@ -242,29 +243,29 @@ TType *make_struct_type(TCompiler *compiler,
     fieldList->reserve(fields.size());
     for (const ASTFieldInfo &fieldInfo : fields)
     {
-        TType *fieldType = Type(fieldInfo.base_type, fieldInfo.ast_type);
+        TType *fieldType                = Type(fieldInfo.base_type, fieldInfo.ast_type);
+        const ImmutableString fieldName = Str(fieldInfo.name);
         if (fieldSymbolType == SymbolType::BuiltIn)
         {
-            if (fieldInfo.name == "gl_Position")
+            if (fieldName == "gl_Position")
             {
                 ASSERT(fieldType->getQualifier() == EvqPosition);
             }
-            if (fieldInfo.name == "gl_PointSize")
+            if (fieldName == "gl_PointSize")
             {
                 ASSERT(fieldType->getQualifier() == EvqPointSize);
             }
-            if (fieldInfo.name == "gl_ClipDistance")
+            if (fieldName == "gl_ClipDistance")
             {
                 ASSERT(fieldType->getQualifier() == EvqClipDistance);
             }
-            if (fieldInfo.name == "gl_CullDistance")
+            if (fieldName == "gl_CullDistance")
             {
                 ASSERT(fieldType->getQualifier() == EvqCullDistance);
             }
         }
 
-        fieldList->push_back(
-            new TField(fieldType, Str(fieldInfo.name), TSourceLoc(), fieldSymbolType));
+        fieldList->push_back(new TField(fieldType, fieldName, TSourceLoc(), fieldSymbolType));
     }
 
     if (isInterfaceBlock)

@@ -1139,9 +1139,7 @@ mod const_fold {
                     // Note: For negative numbers, look for zero instead of one in value. Using
                     // complement handles the intValue == -1 special case, where the return value
                     // needs to be -1.
-                    println!("Got {i}");
                     let i = if i < 0 { !i } else { i };
-                    println!("Maybe complement: {i}");
                     ir_meta.get_constant_int(if i == 0 {
                         -1
                     } else {

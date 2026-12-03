@@ -267,12 +267,12 @@ mod ffi {
     struct ShaderVariable {
         gl_type: u32,
         gl_precision: u32,
-        name: String,
-        mapped_name: String,
+        name: Vec<u8>,
+        mapped_name: Vec<u8>,
 
         // Used by varyings of struct type, or I/O blocks.
-        struct_or_block_name: String,
-        mapped_struct_or_block_name: String,
+        struct_or_block_name: Vec<u8>,
+        mapped_struct_or_block_name: Vec<u8>,
         fields: Vec<ShaderVariable>,
 
         // Outermost array size is stored at the end of the vector.
@@ -322,9 +322,9 @@ mod ffi {
 
     // Corresponding to sh::InterfaceBlock
     struct InterfaceBlock {
-        name: String,
-        mapped_name: String,
-        instance_name: String,
+        name: Vec<u8>,
+        mapped_name: Vec<u8>,
+        instance_name: Vec<u8>,
 
         fields: Vec<ShaderVariable>,
 

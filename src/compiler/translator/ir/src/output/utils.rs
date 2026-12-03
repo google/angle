@@ -4,6 +4,28 @@
 //
 // Output utilities for code generators.
 
+use crate::ir::IrStr;
+use std::fmt::Write;
+
+/// Wraps a byte slice such that it will be formatted
+/// as an array of ASCII characters, letting us display
+/// it without having to do UTF-8 validation.
+pub struct DisplayName<'a>(&'a IrStr);
+
+impl std::fmt::Display for DisplayName<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        debug_assert!(self.0.is_ascii());
+        for &byte in self.0 {
+            f.write_char(char::from(byte))?;
+        }
+        Ok(())
+    }
+}
+
+pub fn display_name(name: &IrStr) -> DisplayName<'_> {
+    DisplayName(name)
+}
+
 pub fn get_swizzle(index: u32) -> &'static str {
     match index {
         0 => "x",

@@ -13,8 +13,8 @@ mod prelude;
 
 // Names and bindings of the default uniform block synthesized by
 // `transform::gather_default_uniforms`.
-const DEFAULT_UNIFORM_BLOCK_STRUCT_NAME: &str = "ANGLE_DefaultUniformBlock";
-const DEFAULT_UNIFORM_BLOCK_INSTANCE_NAME: &str = "ANGLE_defaultUniformBlock";
+const DEFAULT_UNIFORM_BLOCK_STRUCT_NAME: &IrStr = b"ANGLE_DefaultUniformBlock";
+const DEFAULT_UNIFORM_BLOCK_INSTANCE_NAME: &IrStr = b"ANGLE_defaultUniformBlock";
 const DEFAULT_UNIFORM_BLOCK_BIND_GROUP: u32 = 0;
 const DEFAULT_VERTEX_UNIFORM_BLOCK_BINDING: u32 = 0;
 const DEFAULT_FRAGMENT_UNIFORM_BLOCK_BINDING: u32 = 1;
@@ -243,26 +243,24 @@ impl WgslOutputGenerator {
         }
     }
 
-    fn name_str(name: &Name, temp_prefix: &'static str, id: u32) -> String {
+    fn name_str(name: &Name, temp_prefix: &'static IrStr, id: u32) -> String {
         if name.name.is_empty() {
-            return format!("{temp_prefix}_{id}");
+            return format!("{}_{id}", utils::display_name(temp_prefix));
         }
-        format!(
-            "{}{}{}",
-            match name.source {
-                NameSource::ShaderInterface => USER_VARIABLE_PREFIX,
-                NameSource::Temporary => temp_prefix,
-                _ => "",
-            },
-            name.name,
-            if name.source == NameSource::Temporary {
-                format!("_{id}")
-            } else if let Some(suffix) = &name.suffix {
-                format!("_{suffix}")
-            } else {
-                "".to_string()
-            }
-        )
+        let prefix = match name.source {
+            NameSource::ShaderInterface => USER_VARIABLE_PREFIX,
+            NameSource::Temporary => temp_prefix,
+            _ => b"",
+        };
+        let prefix = utils::display_name(prefix);
+        let base = utils::display_name(name.name);
+        if name.source == NameSource::Temporary {
+            format!("{prefix}{base}_{id}")
+        } else if let Some(suffix) = &name.suffix {
+            format!("{prefix}{base}_{}", utils::display_name(suffix))
+        } else {
+            format!("{prefix}{base}")
+        }
     }
 
     fn builtin_annotation_str(built_in: BuiltIn) -> String {
@@ -584,10 +582,11 @@ impl WgslOutputGenerator {
     }
 
     fn raw_sampler_name(name: &Name) -> String {
+        let base = utils::display_name(name.name);
         if let Some(suffix) = &name.suffix {
-            format!("{}_{suffix}", name.name)
+            format!("{base}_{}", utils::display_name(suffix))
         } else {
-            name.name.to_string()
+            format!("{base}")
         }
     }
 
@@ -823,11 +822,13 @@ impl ast::Target for WgslOutputGenerator {
         let (name, sampler_name) = if is_sampled_image {
             debug_assert!(is_global);
             debug_assert!(!variable.name.name.is_empty());
-            if variable.name.source == NameSource::Internal && variable.name.name == "ANGLE_array" {
+            if variable.name.source == NameSource::Internal && variable.name.name == b"ANGLE_array"
+            {
                 let suffix =
                     variable.name.suffix.as_deref().expect(
                         "Internal error: Flattened sampler array element must have a suffix",
                     );
+                let suffix = utils::display_name(suffix);
                 (
                     format!("{ANGLE_ARRAY_TEXTURE_PREFIX}{suffix}"),
                     Some(format!("{ANGLE_ARRAY_SAMPLER_PREFIX}{suffix}")),
@@ -880,9 +881,9 @@ impl ast::Target for WgslOutputGenerator {
                 // group (`DRIVER_UNIFORMS_BIND_GROUP` = 2). The default uniform block uses
                 // bind group 0 at binding 0 (vertex) or 1 (fragment), matching the WebGPU
                 // backend's default uniform bind group layout.
-                let (bind_group, binding_val) = if name == DRIVER_UNIFORMS_VAR_NAME {
+                let (bind_group, binding_val) = if name.as_bytes() == DRIVER_UNIFORMS_VAR_NAME {
                     (DRIVER_UNIFORMS_BIND_GROUP, 0)
-                } else if name == DEFAULT_UNIFORM_BLOCK_INSTANCE_NAME {
+                } else if name.as_bytes() == DEFAULT_UNIFORM_BLOCK_INSTANCE_NAME {
                     let default_uniform_binding = if self.shader_type == ShaderType::Vertex {
                         DEFAULT_VERTEX_UNIFORM_BLOCK_BINDING
                     } else {

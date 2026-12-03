@@ -254,25 +254,28 @@ fn image_type_str(basic_type: ImageBasicType, image_type: ImageType) -> String {
     format!("{prefix}{base_name}{suffix}{multisample_suffix}{array_suffix}{shadow_suffix}")
 }
 
-fn name_str(name: &Name, temp_prefix: &'static str, user_prefix: &'static str, id: u32) -> String {
+fn name_str(
+    name: &Name,
+    temp_prefix: &'static IrStr,
+    user_prefix: &'static IrStr,
+    id: u32,
+) -> String {
     // Some names are expected to be output exactly, and are known to be unique.  Others will
     // be disambiguated with an `_N` suffix if they clash with any other name in text outputs.
-    format!(
-        "'{}{}{}'",
-        match name.source {
-            NameSource::ShaderInterface => user_prefix,
-            NameSource::Temporary => temp_prefix,
-            _ => "",
-        },
-        name.name,
-        if name.source == NameSource::Temporary {
-            format!("_{id}")
-        } else if let Some(suffix) = &name.suffix {
-            format!("_{}", suffix)
-        } else {
-            "".to_string()
-        }
-    )
+    let prefix = match name.source {
+        NameSource::ShaderInterface => user_prefix,
+        NameSource::Temporary => temp_prefix,
+        _ => b"",
+    };
+    let prefix = prefix.escape_ascii();
+    let base = name.name.escape_ascii();
+    if name.source == NameSource::Temporary {
+        format!("'{prefix}{base}_{id}'")
+    } else if let Some(suffix) = &name.suffix {
+        format!("'{prefix}{base}_{}'", suffix.escape_ascii())
+    } else {
+        format!("'{prefix}{base}'")
+    }
 }
 
 fn block_storage_str(storage: BlockStorage) -> String {

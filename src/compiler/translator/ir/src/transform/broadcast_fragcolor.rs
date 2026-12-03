@@ -18,14 +18,14 @@ pub fn run(ir: &mut IR, options: &Options) {
     let uses_secondary = broadcast(
         ir,
         BuiltIn::SecondaryFragColorEXT,
-        "angle_SecondaryFragColor",
+        b"angle_SecondaryFragColor",
         BuiltIn::SecondaryFragDataEXT,
         options.max_dual_source_draw_buffers,
     );
     broadcast(
         ir,
         BuiltIn::FragColor,
-        "angle_FragColor",
+        b"angle_FragColor",
         BuiltIn::FragData,
         if uses_secondary {
             options.max_dual_source_draw_buffers
@@ -38,7 +38,7 @@ pub fn run(ir: &mut IR, options: &Options) {
 fn broadcast(
     ir: &mut IR,
     built_in: BuiltIn,
-    name: &'static str,
+    name: &'static IrStr,
     broadcast_to: BuiltIn,
     array_size: u32,
 ) -> bool {

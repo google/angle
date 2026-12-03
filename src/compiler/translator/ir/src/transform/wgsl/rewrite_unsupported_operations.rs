@@ -283,14 +283,14 @@ fn compare_arrays_in_loop<C: instruction::InstructionContainer>(
     count: u32,
 ) -> TypedId {
     let (equal_id, equal) = ir_meta.declare_private_variable(
-        Name::new_temp("equal"),
+        Name::new_temp(b"equal"),
         TYPE_ID_BOOL,
         Precision::NotApplicable,
         Some(CONSTANT_ID_TRUE),
         VariableScope::Local,
     );
     let (index_id, index) = ir_meta.declare_private_variable(
-        Name::new_temp("i"),
+        Name::new_temp(b"i"),
         TYPE_ID_UINT,
         Precision::High,
         Some(CONSTANT_ID_UINT_ZERO),

@@ -403,7 +403,10 @@ fn extract_sampler(
     // Note: the name must match kExtractedSamplerNamePrefix.
     let sampler = ir_meta
         .declare_variable(
-            Name::new_exact_with_suffix("extractedSampler", next_sampler_index.to_string()),
+            Name::new_exact_with_suffix(
+                b"extractedSampler",
+                next_sampler_index.to_string().into_bytes(),
+            ),
             type_id,
             precision,
             false,

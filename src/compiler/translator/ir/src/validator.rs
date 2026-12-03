@@ -30,7 +30,7 @@
 //   - NameSource::ShaderInterface and NameSource::Internal are never found inside body blocks,
 //     those should always be Temporary: validate_block_variable_name_sources_are_temporary()
 //   - NameSource::Internal names don't start with the user and temporary name prefixes (*_PREFIX
-//     constants): validate_internal_name_prefixes()
+//     constants), and all Name values (name and suffix) contain only ASCII bytes: validate_names()
 //   - A NameSource::Internal interface block or struct variable is never given an empty ("") name:
 //     validate_internal_interface_block_and_struct_variable_names()
 //
@@ -319,7 +319,7 @@ impl<'a> Validator<'a> {
         self.validate_interface_variables_have_unique_names();
         self.validate_block_variable_name_sources_are_temporary();
         self.validate_internal_interface_block_and_struct_variable_names();
-        self.validate_internal_name_prefixes();
+        self.validate_names();
         self.validate_decorations();
         self.validate_no_pointer_to_pointer_type();
         self.validate_all_variables_are_declared_in_scope();
@@ -953,11 +953,11 @@ impl<'a> Validator<'a> {
         for variable in
             self.ir.meta.all_variables().iter().filter(|variable| !variable.is_dead_code_eliminated)
         {
-            if variable.name.name.starts_with("gl_") {
+            if variable.name.name.starts_with(b"gl_") {
                 self.on_error(format_args!(
-                    "invalid variable name: {:?}, names starting with 'gl_' are reserved for \
+                    "invalid variable name: \"{}\", names starting with 'gl_' are reserved for \
                      built-in variables",
-                    variable.name.name
+                    variable.name.name.escape_ascii()
                 ));
             }
 
@@ -2812,8 +2812,14 @@ impl<'a> Validator<'a> {
         }
     }
 
-    fn validate_internal_name_prefixes(&self) {
-        let validate_name_prefix = |name: &Name, user_prefix: &str, temp_prefix: &str| {
+    fn validate_names(&self) {
+        let validate_ascii = |name: &Name| {
+            if !name.name.is_ascii() || !name.suffix.iter().all(|suffix| suffix.is_ascii()) {
+                self.on_error(format_args!("invalid name {:?}, names must be ASCII", name));
+            }
+        };
+        let validate_name = |name: &Name, user_prefix: &IrStr, temp_prefix: &IrStr| {
+            validate_ascii(name);
             if name.source != NameSource::Internal {
                 return;
             }
@@ -2834,24 +2840,27 @@ impl<'a> Validator<'a> {
         for variable in
             self.ir.meta.all_variables().iter().filter(|variable| !variable.is_dead_code_eliminated)
         {
-            validate_name_prefix(&variable.name, USER_VARIABLE_PREFIX, TEMP_VARIABLE_PREFIX);
+            validate_name(&variable.name, USER_VARIABLE_PREFIX, TEMP_VARIABLE_PREFIX);
         }
         // Check all struct names.  Struct fields are unrestricted as they do cannot collide with
         // user defined variables, given ANGLE internal structs and interface blocks are always
         // given a variable name themselves (so the field is accessed as something.field, not just
-        // field alone).
+        // field alone).  Struct field names must still be ASCII.
         for ir_type in self.ir.meta.all_types().iter().filter(|t| !t.is_dead_code_eliminated()) {
-            if let Type::Struct(struct_name, _, specialization) = ir_type {
+            if let Type::Struct(struct_name, fields, specialization) = ir_type {
                 let user_prefix = match specialization {
                     StructSpecialization::Struct => USER_VARIABLE_PREFIX,
                     StructSpecialization::InterfaceBlock => USER_BLOCK_PREFIX,
                 };
-                validate_name_prefix(struct_name, user_prefix, TEMP_STRUCT_PREFIX);
+                validate_name(struct_name, user_prefix, TEMP_STRUCT_PREFIX);
+                for field in fields {
+                    validate_ascii(&field.name);
+                }
             }
         }
         // Check all function names
         for function in self.ir.meta.all_functions() {
-            validate_name_prefix(&function.name, USER_VARIABLE_PREFIX, TEMP_FUNCTION_PREFIX);
+            validate_name(&function.name, USER_VARIABLE_PREFIX, TEMP_FUNCTION_PREFIX);
         }
     }
 
@@ -3624,14 +3633,19 @@ impl<'a> Validator<'a> {
                     let Some(result) = result else {
                         self.on_error(format_args!(
                             "invalid instruction: {:?}, expecting a result for function call {}",
-                            opcode, func.name.name
+                            opcode,
+                            func.name.name.escape_ascii()
                         ));
                     };
                     if !are_base_type_ids_equal(&[result.type_id, func.return_type_id]) {
                         self.on_error(format_args!(
                             "invalid instruction: {:?} = {:?}, expecting the function call {} to \
                              return a result of type {:?}, actual returned result type is {:?}",
-                            result, opcode, func.name.name, func.return_type_id, result.type_id
+                            result,
+                            opcode,
+                            func.name.name.escape_ascii(),
+                            func.return_type_id,
+                            result.type_id
                         ));
                     }
                 }
@@ -3660,7 +3674,12 @@ impl<'a> Validator<'a> {
                                 "invalid instruction: {:?}, expecting function parameter {} to \
                                  have base type {:?}, actual parameter base type {:?}",
                                 opcode,
-                                self.ir.meta.get_variable(expected_param.variable_id).name.name,
+                                self.ir
+                                    .meta
+                                    .get_variable(expected_param.variable_id)
+                                    .name
+                                    .name
+                                    .escape_ascii(),
                                 expected_param_type_id,
                                 actual_param_type_id
                             ));
