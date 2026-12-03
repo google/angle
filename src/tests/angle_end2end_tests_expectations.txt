@@ -1824,9 +1824,9 @@
 550607402 IOS METAL : ASTCCompressedWithBaseLevelRobustInitTest.MutableToImmutableASTC8x5WithNonZeroBaseLevel/* = SKIP
 
 // Simulator does not support compare functions in the sampler state
-365066518 IOS METAL : ShadowSamplerFunctionTexture2DTest.Test/* = SKIP
-365066518 IOS METAL : ShadowSamplerFunctionTexture2DArrayTest.Test/* = SKIP
-365066518 IOS METAL : ShadowSamplerFunctionTextureCubeTest.Test/* = SKIP
+365066518 IOSSIMULATOR METAL : ShadowSamplerFunctionTexture2DTest.Test/* = SKIP
+365066518 IOSSIMULATOR METAL : ShadowSamplerFunctionTexture2DArrayTest.Test/* = SKIP
+365066518 IOSSIMULATOR METAL : ShadowSamplerFunctionTextureCubeTest.Test/* = SKIP
 
 // ARM64-specific failures below. The failures above that were originally found
 // on Intel-based machines may no longer needed on ARM64 machines.
@@ -3592,6 +3592,9 @@
 569367111 MAC INTEL METAL : VertexAttributeTestES3.MaxVaryings/* = SKIP
 
 589730385 METAL : Texture2DTestES3RobustInit.DepthStencilPartialSubImageThenBaseLevelChange/* = SKIP
+
+// Fails with Metal debug layers on the iOS simulator
+592763560 METAL IOSSIMULATOR DEBUGLAYERS : DrawBuffersTestES3.CubeMapTextures/* = SKIP
 
 // !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 // Slow tests, should appear last in this file

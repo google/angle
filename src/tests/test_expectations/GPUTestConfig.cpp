@@ -13,6 +13,7 @@
 #include "common/debug.h"
 #include "common/platform_helpers.h"
 #include "common/string_utils.h"
+#include "common/system_utils.h"
 #include "gpu_info_util/SystemInfo.h"
 
 #if defined(ANGLE_PLATFORM_APPLE)
@@ -521,6 +522,7 @@ GPUTestConfig::GPUTestConfig(bool isSwiftShader)
     mConditions[kConditionMacMojave]       = IsMacMojave();
     mConditions[kConditionMac]             = IsMac();
     mConditions[kConditionIOS]             = IsIOS();
+    mConditions[kConditionIOSSimulator]    = IsIOSSimulator();
     mConditions[kConditionLinux]           = IsLinux();
     mConditions[kConditionAndroid]         = IsAndroid();
     // HW vendors are irrelevant if we are running on SW
@@ -536,6 +538,11 @@ GPUTestConfig::GPUTestConfig(bool isSwiftShader)
 
     mConditions[kConditionRelease] = IsRelease();
     mConditions[kConditionDebug]   = IsDebug();
+#if defined(ANGLE_PLATFORM_APPLE)
+    mConditions[kConditionDebugLayers] = GetEnvironmentVar("MTL_DEBUG_LAYER") == "1";
+#else
+    mConditions[kConditionDebugLayers] = false;
+#endif
     // If no API provided, pass these conditions by default
     mConditions[kConditionD3D11]     = true;
     mConditions[kConditionGLDesktop] = true;
