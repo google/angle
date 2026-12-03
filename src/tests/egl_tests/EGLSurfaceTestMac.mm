@@ -32,7 +32,7 @@ class EGLSurfaceTestMac : public ANGLETest<>
     {
         mOSWindow = OSWindow::New();
         mOSWindow->initialize("EGLSurfaceTestMac", kWindowWidth, kWindowHeight);
-        setWindowVisible(mOSWindow, true);
+        setWindowVisible(mOSWindow, shouldShowWindow());
 
         // Get display.
         EGLAttrib dispattrs[] = {EGL_PLATFORM_ANGLE_TYPE_ANGLE, GetParam().getRenderer(),
