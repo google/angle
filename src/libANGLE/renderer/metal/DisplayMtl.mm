@@ -324,7 +324,7 @@ angle::ObjCPtr<id<MTLDevice>> DisplayMtl::getMetalDeviceMatchingAttribute(
             if ([device.name.lowercaseString
                     containsString:[NSString stringWithUTF8String:preferredDeviceString.c_str()]])
             {
-                NSLog(@"Using Metal Device: %@", [device name]);
+                INFO() << "Using Metal Device: " << device.name.UTF8String;
                 return device;
             }
         }
