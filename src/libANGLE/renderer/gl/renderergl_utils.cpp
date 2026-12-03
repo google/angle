@@ -1740,7 +1740,7 @@ void GenerateCaps(const FunctionsGL *functions,
                                 functions->hasGLESExtension("GL_KHR_robustness");
 
     extensions->robustBufferAccessBehaviorKHR =
-        extensions->robustnessEXT &&
+        !features.disableRobustBufferAccessBehavior.enabled && extensions->robustnessEXT &&
         (functions->hasGLExtension("GL_ARB_robust_buffer_access_behavior") ||
          functions->hasGLESExtension("GL_KHR_robust_buffer_access_behavior"));
 
@@ -2932,6 +2932,13 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     // uploading transposed uniform matrix arrays on PowerVR.
     // https://crbug.com/590378716
     ANGLE_FEATURE_CONDITION(features, transposeUniformMatricesOnCpu, isPowerVR);
+
+    // On Mesa radeonsi, si_set_vb_descriptor computes num_records with signed arithmetic that can
+    // underflow to a large unsigned value when a vertex attribute starts closer to the end of its
+    // buffer than one element size. Disable GL_KHR_robust_buffer_access_behavior so ANGLE keeps
+    // CPU-side vertex-range validation enabled.
+    // https://crbug.com/591758812
+    ANGLE_FEATURE_CONDITION(features, disableRobustBufferAccessBehavior, isMesa && isAMD);
 
     // Default to state validation disabled. It is extremely costly and should only be enabled
     // explicitly when debugging.

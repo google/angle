@@ -123,6 +123,7 @@ constexpr PackedEnumMap<Feature, const char *> kFeatureNames = {{
     {Feature::DisableRasterOrderGroups, "disableRasterOrderGroups"},
     {Feature::DisableRenderSnorm, "disableRenderSnorm"},
     {Feature::DisableRGB888RecordableBit, "disableRGB888RecordableBit"},
+    {Feature::DisableRobustBufferAccessBehavior, "disableRobustBufferAccessBehavior"},
     {Feature::DisableRWTextureTier2Support, "disableRWTextureTier2Support"},
     {Feature::DisableSemaphoreFd, "disableSemaphoreFd"},
     {Feature::DisableSeparateShaderObjects, "disableSeparateShaderObjects"},

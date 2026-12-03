@@ -123,6 +123,7 @@ enum class Feature
     DisableRasterOrderGroups,
     DisableRenderSnorm,
     DisableRGB888RecordableBit,
+    DisableRobustBufferAccessBehavior,
     DisableRWTextureTier2Support,
     DisableSemaphoreFd,
     DisableSeparateShaderObjects,

@@ -1251,6 +1251,17 @@
                 "Simulate a device reset during glReadPixels for testing purposes."
             ],
             "issue": "http://crbug.com/558111285"
+        },
+        {
+            "name": "disable_robust_buffer_access_behavior",
+            "category": "Workarounds",
+            "description": [
+                "Disable GL_KHR_robust_buffer_access_behavior so ANGLE keeps CPU-side vertex ",
+                "buffer range validation enabled on drivers whose hardware bounds check can ",
+                "underflow when an attribute starts closer to the end of its buffer than one ",
+                "element size."
+            ],
+            "issue": "https://crbug.com/591758812"
         }
     ]
 }
