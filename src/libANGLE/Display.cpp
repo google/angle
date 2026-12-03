@@ -359,16 +359,13 @@ class PlatformDisplayMap : angle::NonCopyable
 
     Display *getDisplayFromDevice(Device *device)
     {
-        std::lock_guard<angle::SimpleMutex> lock(mMutex);
-        for (const auto &displayMapEntry : mDisplays)
-        {
-            Display *iterDisplay = displayMapEntry.second;
-            if (iterDisplay->getDevice() == device)
-            {
-                return iterDisplay;
-            }
-        }
-        return nullptr;
+        // A display created through the ANGLE platform only ever uses the Device that it created
+        // itself, so the owner of the Device identifies the display.  This avoids reading the
+        // mDevice of the displays in the map, which other threads may concurrently modify in
+        // Display::initialize() and Display::terminate().  Devices created with
+        // eglCreateDeviceANGLE() have no owning display.
+        Display *owningDisplay = device->getOwningDisplay();
+        return owningDisplay != nullptr && contains(owningDisplay) ? owningDisplay : nullptr;
     }
 
     // Erasing by identity spares the caller of getOrInsert() from having to
@@ -1499,11 +1496,10 @@ Display *Display::GetDisplayFromDevice(Device *device, const AttributeMap &attri
 }
 
 Display::Display(EGLenum platform, EGLNativeDisplayType displayId, Device *eglDevice)
-    : ThreadSafeDisplay(displayId),
+    : ThreadSafeDisplay(displayId, eglDevice),
       mImplementation(nullptr),
       mGPUSwitchedBinding(this, kGPUSwitchedSubjectIndex),
       mAttributeMap(),
-      mDevice(eglDevice),
       mSurface(nullptr),
       mPlatform(platform),
       mManagersMutex(nullptr),
@@ -1528,7 +1524,7 @@ Display::~Display()
         }
         case EGL_PLATFORM_DEVICE_EXT:
         {
-            GetDevicePlatformDisplayMap()->erase(mDevice);
+            GetDevicePlatformDisplayMap()->erase(mDevice.get());
             break;
         }
         default:
@@ -1537,7 +1533,18 @@ Display::~Display()
         }
     }
 
-    SafeDelete(mDevice);
+    // Only delete the Device that this display created in initialize().  The Device of an
+    // EGL_PLATFORM_DEVICE_EXT display is created externally with eglCreateDeviceANGLE(), and the
+    // application may have already released it with eglReleaseDeviceANGLE(), so it must not be
+    // dereferenced here.
+    Device *device = mDevice.get();
+    mDevice.reset(DisplayInitKey{});
+    if (mPlatform != EGL_PLATFORM_DEVICE_EXT)
+    {
+        ASSERT(device == nullptr || device->getOwningDisplay() == this);
+        delete device;
+    }
+
     SafeDelete(mImplementation);
 }
 
@@ -1722,7 +1729,7 @@ Error Display::initialize()
     {
         // For EGL_PLATFORM_DEVICE_EXT, mDevice should always be populated using
         // an external device
-        ASSERT(mDevice != nullptr);
+        ASSERT(mDevice.get() != nullptr);
     }
     else if (GetClientExtensions().deviceQueryEXT)
     {
@@ -1737,12 +1744,12 @@ Error Display::initialize()
             return error;
         }
         // Don't leak Device memory.
-        ASSERT(mDevice == nullptr);
-        mDevice = new Device(this, impl.release());
+        ASSERT(mDevice.get() == nullptr);
+        mDevice.set(initKey, new Device(this, impl.release()));
     }
     else
     {
-        mDevice = nullptr;
+        mDevice.set(initKey, nullptr);
     }
 
     mState.singleThreadPool = angle::WorkerThreadPool::Create(angle::ThreadPoolType::Synchronous, 0,
@@ -1867,11 +1874,17 @@ Error Display::terminate(Thread *thread, TerminateReason terminateReason)
 
     mConfigSet.reset(DisplayInitKey{});
 
-    if (mDevice != nullptr && mDevice->getOwningDisplay() != nullptr)
+    Device *device = mDevice.get();
+    // Displays own the Device that they created in initialize(), except EGL_PLATFORM_DEVICE_EXT
+    // displays, whose Device is created externally with eglCreateDeviceANGLE() and has no owner.
+    ASSERT(device == nullptr ||
+           device->getOwningDisplay() == (mPlatform == EGL_PLATFORM_DEVICE_EXT ? nullptr : this));
+    if (device != nullptr && device->getOwningDisplay() == this)
     {
         // Don't delete the device if it was created externally using eglCreateDeviceANGLE
         // We also shouldn't set it to null in case eglInitialize() is called again later
-        SafeDelete(mDevice);
+        mDevice.reset(DisplayInitKey{});
+        delete device;
     }
 
     mImplementation->terminate();
@@ -2792,11 +2805,6 @@ std::string Display::getBackendVersionString(bool includeFullVersion) const
     return mImplementation->getVersionString(includeFullVersion);
 }
 
-Device *Display::getDevice() const
-{
-    return mDevice;
-}
-
 Surface *Display::getWGLSurface() const
 {
     return mSurface;
@@ -2930,7 +2938,7 @@ EGLAttrib Display::queryAttrib(const EGLint attribute)
     switch (attribute)
     {
         case EGL_DEVICE_EXT:
-            value = reinterpret_cast<EGLAttrib>(mDevice);
+            value = reinterpret_cast<EGLAttrib>(mDevice.get());
             break;
 
         case EGL_FEATURE_COUNT_ANGLE:

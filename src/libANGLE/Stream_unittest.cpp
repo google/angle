@@ -43,7 +43,7 @@ class FakeThreadSafeDisplayImpl : public rx::ThreadSafeDisplayImpl
 class TestThreadSafeDisplay : public egl::ThreadSafeDisplay
 {
   public:
-    TestThreadSafeDisplay() : egl::ThreadSafeDisplay(EGL_DEFAULT_DISPLAY)
+    TestThreadSafeDisplay() : egl::ThreadSafeDisplay(EGL_DEFAULT_DISPLAY, nullptr)
     {
         mThreadSafeImpl = &mImpl;
     }

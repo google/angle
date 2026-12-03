@@ -225,12 +225,14 @@ inline void DecrementCurrentThreadDisplayRefCount() {}
 class DisplayInitKey;
 
 // Wrapper for ThreadSafeDisplay members that may only be modified in Display::initialize() (and
-// reset in Display::terminate()), enforcing constness at compile time everywhere else.
+// reset in Display::terminate() and Display::~Display()), enforcing constness at compile time
+// everywhere else.
 template <typename T>
 class DisplayInitOnly final : angle::NonCopyable
 {
   public:
-    DisplayInitOnly()  = default;
+    DisplayInitOnly() = default;
+    explicit DisplayInitOnly(T value) : mValue(std::move(value)) {}
     ~DisplayInitOnly() = default;
 
     const T &get() const { return mValue; }
@@ -284,9 +286,10 @@ class DisplayDynamicString final : angle::NonCopyable
 class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
 {
   public:
-    ThreadSafeDisplay(EGLNativeDisplayType displayId)
+    ThreadSafeDisplay(EGLNativeDisplayType displayId, Device *eglDevice)
         : mState(displayId),
           mThreadSafeImpl(nullptr),
+          mDevice(eglDevice),
           mBlobCache(gl::kDefaultMaxProgramCacheMemoryBytes),
           mMemoryProgramCache(mBlobCache),
           mTerminatedByApi(false),
@@ -313,6 +316,8 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
     const std::string &getVersionString() const { return mVersionString.get(); }
     const std::string &getClientAPIString() const { return mClientAPIString.get(); }
     const std::string &getRendererString() const { return mRendererString.get(); }
+
+    Device *getDevice() const { return mDevice.get(); }
 
     std::vector<const Config *> getConfigs(const AttributeMap &attribs) const;
     std::vector<const Config *> chooseConfig(const AttributeMap &attribs) const;
@@ -519,6 +524,8 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
     DisplayInitOnly<std::string> mClientAPIString;
     DisplayInitOnly<std::string> mRendererString;
 
+    DisplayInitOnly<Device *> mDevice;
+
     SyncSet mSyncSet;
     StreamSet mStreamSet;
 
@@ -648,7 +655,6 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
     EGLNativeDisplayType getNativeDisplayId() const { return mState.displayId; }
 
     rx::DisplayImpl *getImplementation() const { return mImplementation; }
-    Device *getDevice() const;
     Surface *getWGLSurface() const;
     EGLenum getPlatform() const { return mPlatform; }
 
@@ -718,7 +724,6 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
 
     AttributeMap mAttributeMap;
 
-    Device *mDevice;
     Surface *mSurface;
     EGLenum mPlatform;
 
@@ -745,6 +750,7 @@ class Display final : public angle::ObserverInterface, public ThreadSafeDisplay
 class DisplayInitKey final : angle::NonCopyable
 {
   private:
+    friend Display::~Display();
     friend Error Display::initialize();
     friend Error Display::terminate(Thread *thread, Display::TerminateReason terminateReason);
     DisplayInitKey() = default;
