@@ -2008,7 +2008,11 @@ pub fn generate(ir: &mut IR, _options: &compile::Options) {
 
     // Must run after `monomorphize_unsupported_functions` (so sampler-in-struct parameters are
     // gone) and before `gather_default_uniforms` (which assumes no structs contain samplers).
-    transform::run!(rewrite_struct_samplers, ir);
+    transform::run!(
+        rewrite_struct_samplers,
+        ir,
+        &transform::rewrite_struct_samplers::Options { name_by_path: false }
+    );
 
     // WGSL does not allow non-opaque variables in the `uniform` address space to be individual
     // globals; gather all non-opaque default uniforms into a single interface block.  The block

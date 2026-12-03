@@ -1017,7 +1017,8 @@ bool TranslatorMSL::translateImpl(TInfoSinkBase &sink,
 
         if (aggregateTypesUsedForUniforms > 0)
         {
-            if (!RewriteStructSamplers(this, root, &getSymbolTable()))
+            if (!RewriteStructSamplers(this, root, &getSymbolTable(),
+                                       ExtractedSamplerNaming::Index))
             {
                 return false;
             }

@@ -100,7 +100,8 @@ class ProgramExecutableGL : public ProgramExecutableImpl
     void postLink(const FunctionsGL *functions,
                   StateManagerGL *stateManager,
                   const angle::FeaturesGL &features,
-                  GLuint programID);
+                  GLuint programID,
+                  bool passthroughShaders);
 
     // Helper function, makes it simpler to type.
     GLint uniLoc(GLint glLocation) const { return mUniformRealLocationMap[glLocation]; }

@@ -143,6 +143,11 @@
 // Using a non-zero offset non-aligned with the stride.
 468923885 WGPU : VertexAttributeTest.BufferOffsetNonAlignedWithStride/* = SKIP
 
+// Samplers extracted from structs are named by declaration order, which differs between the shader
+// stages.
+593511057 METAL : GLSLTest.StructSamplersInVertexAndFragmentShaders/* = SKIP
+593511057 WGPU : GLSLTest.StructSamplersInVertexAndFragmentShaders/* = SKIP
+
 // Propagate buffer changes to VertexArray fail on some desktop drivers
 433331119 LINUX NVIDIA OPENGL : ValidationStateChangeTest.RebindBufferShouldPickupBufferChange/* = SKIP
 433331119 LINUX NVIDIA OPENGL : ValidationStateChangeTestES31.RebindVertexBufferShouldPickupBufferChange/* = SKIP
@@ -179,6 +184,9 @@
 42266900 VULKAN : EGLContextSharingTestNoFixture.*/*ForceDelayedDeviceCreationForTesting* = SKIP
 42266900 VULKAN : EGLSurfacelessContextTest.*/*ForceDelayedDeviceCreationForTesting* = SKIP
 510376884 VULKAN : ComputeShaderTest.DeleteTextureBoundToImageUnit/* = SKIP
+// Dead samplers-in-struct crash in Vulkan SPIR-V generation without https://crrev.com/c/8889668
+584258900 VULKAN : GLSLTest.UnusedStructSamplersBeforeUsedStructSamplers/* = SKIP
+584258900 VULKAN : GLSLTest.TwoUnusedStructSamplersBeforeTwoUsedStructSamplers/* = SKIP
 
 500721361 VULKAN SWIFTSHADER : VertexAttributeTestES3.StoreStaticAttribWithLargeOffset/* = SKIP
 
@@ -1578,11 +1586,6 @@
 565371513 PIXEL10 GLES : Texture3DTestES3.GenMipmapThenBlend/* = SKIP
 565453056 PIXEL10 GLES : Texture3DTestES3.UploadLayerThenBlend/* = SKIP
 565453056 PIXEL10 GLES : RobustResourceInitTestES3.DrawToSliceOf3DBlendReadback/* = SKIP
-567159166 PIXEL10 GLES : GLSLTest_ES3.StructWithOnlySamplersRHSOfCommaWithSideEffect/* = SKIP
-573760547 PIXEL10 GLES : GLSLTest_ES3.SamplerInStructAsFunctionArgInCommaCornerCase/* = SKIP
-573760547 PIXEL10 GLES : GLSLTest_ES3.SamplerInStructAsFunctionArgInCommaCornerCase2/* = SKIP
-573760547 PIXEL10 GLES : GLSLTest_ES3.SamplerInStructAsFunctionArgInCommaCornerCase3/* = SKIP
-573760547 PIXEL10 GLES : GLSLTest_ES31.StructWithSamplerRHSOfCommaWithSideEffectAndIndexed/* = SKIP
 578128193 PIXEL10 GLES : RobustResourceInitTestES3.UploadToNonZeroSliceBlendReadback/* = SKIP
 578128193 PIXEL10 GLES : RobustResourceInitTestES3.PBOUploadToNonZeroSliceBlendReadback/* = SKIP
 577540877 PIXEL10 GLES : StateChangeTestES3.SampleCoverage/* = SKIP

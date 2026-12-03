@@ -2782,7 +2782,8 @@ bool TranslatorWGSL::preTranslateTreeModifications(TIntermBlock *root,
         if (aggregateTypesUsedForUniforms > 0)
         {
             // Requires MonomorphizeUnsupportedFunctions() to have been run already.
-            if (!RewriteStructSamplers(this, root, &getSymbolTable()))
+            if (!RewriteStructSamplers(this, root, &getSymbolTable(),
+                                       ExtractedSamplerNaming::Index))
             {
                 return false;
             }

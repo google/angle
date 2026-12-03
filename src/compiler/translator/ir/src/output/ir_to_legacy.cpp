@@ -39,10 +39,11 @@ ImmutableString Str(rust::Str str)
 
 ImmutableString Str(const SymbolName &name)
 {
-    constexpr uint32_t kNoId = 0xFFFF'FFFF;
-    constexpr uint32_t kAppendExtraChars = 1 + 11;  // underscore + 32-bit number
-    const bool appendId      = name.id != kNoId;
-    const uint32_t appendExtraChars      = appendId ? kAppendExtraChars : 0;
+    constexpr uint32_t kNoId             = 0xFFFF'FFFF;
+    const bool appendHash                = name.has_hash_suffix;
+    const bool appendId                  = !appendHash && name.id != kNoId;
+    constexpr uint32_t kAppendExtraChars = 1 + 16;  // underscore + max(64-bit hex, 32-bit id)
+    const uint32_t appendExtraChars      = appendHash ? 1 + 16 : (appendId ? 1 + 11 : 0);
     // Hash length is kSHA1Length, and every byte is written as two hex characters
     constexpr uint32_t kHashChars = 2 * angle::base::kSHA1Length;
     ImmutableStringBuilder builder(std::max<size_t>(name.name.length(), kHashChars) +
@@ -72,7 +73,16 @@ ImmutableString Str(const SymbolName &name)
         builder << ImmutableString(
             name.name.data(),
             std::min<size_t>(name.name.length(), kESSLMaxIdentifierLength - appendExtraChars));
-        if (appendId)
+        if (appendHash)
+        {
+            builder << '_';
+            for (int shift = 60; shift >= 0; shift -= 4)
+            {
+                const uint8_t nibble = static_cast<uint8_t>((name.hash_suffix >> shift) & 0xfu);
+                builder << static_cast<char>(nibble < 10 ? ('0' + nibble) : ('a' + (nibble - 10)));
+            }
+        }
+        else if (appendId)
         {
             builder << '_';
             builder << name.id;

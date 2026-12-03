@@ -75,6 +75,9 @@ pub mod ffi {
         // duplicate_block().  The ID is appended to temporary names to ensure no duplication.
         // When ID is SYMBOL_NAME_NO_ID, the ID should not be appended.
         id: u32,
+        // Used when a 64-bit hex hash suffix should be appended instead of |id|.
+        has_hash_suffix: bool,
+        hash_suffix: u64,
     }
 
     struct Expression {
@@ -1315,10 +1318,20 @@ impl<'options> Generator<'options> {
     fn id_to_append(name: &Name, id: u32) -> u32 {
         if name.source == NameSource::Temporary && !name.name.is_empty() {
             id
-        } else if let Some(suffix) = name.suffix {
+        } else if let Some(NameSuffix::Decimal(suffix)) = name.suffix {
             suffix
         } else {
             SYMBOL_NAME_NO_ID
+        }
+    }
+
+    fn hash_suffix_to_append(name: &Name) -> (bool, u64) {
+        if name.source != NameSource::Temporary
+            && let Some(NameSuffix::Hex64(hash)) = name.suffix
+        {
+            (true, hash)
+        } else {
+            (false, 0)
         }
     }
 
@@ -2075,6 +2088,8 @@ impl ast::Target for Generator<'_> {
                             name: name.name,
                             symbol_type,
                             id: Self::struct_id_to_append(name, *specialization, id.id),
+                            has_hash_suffix: false,
+                            hash_suffix: 0,
                         },
                         &fields,
                         is_interface_block,
@@ -2216,6 +2231,7 @@ impl ast::Target for Generator<'_> {
             _ => false,
         };
 
+        let (has_hash_suffix, hash_suffix) = Self::hash_suffix_to_append(&variable.name);
         // SAFETY: Pointers are obtained from C++ and passed back to it.
         let legacy_variable = unsafe {
             ffi::make_variable(
@@ -2224,6 +2240,8 @@ impl ast::Target for Generator<'_> {
                     name: var_name,
                     symbol_type,
                     id: Self::id_to_append(&variable.name, id.id),
+                    has_hash_suffix,
+                    hash_suffix,
                 },
                 var_type,
                 &ast_type,
@@ -2288,6 +2306,8 @@ impl ast::Target for Generator<'_> {
                             name: field_name,
                             symbol_type: field_symbol_type,
                             id: SYMBOL_NAME_NO_ID,
+                            has_hash_suffix: false,
+                            hash_suffix: 0,
                         },
                         field_type,
                         &field_ast_type,
@@ -2324,6 +2344,7 @@ impl ast::Target for Generator<'_> {
         );
         let symbol_type = Self::legacy_symbol_type(&function.name);
 
+        let (has_hash_suffix, hash_suffix) = Self::hash_suffix_to_append(&function.name);
         // SAFETY: Pointers are obtained from C++ and passed back to it.
         let legacy_function = unsafe {
             ffi::make_function(
@@ -2332,6 +2353,8 @@ impl ast::Target for Generator<'_> {
                     name: function.name.name,
                     symbol_type,
                     id: Self::id_to_append(&function.name, id.id),
+                    has_hash_suffix,
+                    hash_suffix,
                 },
                 return_type,
                 &return_ast_type,
