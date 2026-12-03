@@ -327,6 +327,9 @@ if (is_win || is_linux || is_chromeos || is_android || is_fuchsia || is_apple) {
     }
     configs += [ "${angle_root}:libANGLE_config" ]
 
+    if (is_android) {
+      sources += angle_end2end_tests_android_sources
+    }
     if (is_ios) {
       sources += angle_end2end_tests_ios_sources
       frameworks = [ "IOSurface.framework" ]
