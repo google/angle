@@ -43,6 +43,7 @@
 
 use crate::ir::*;
 use crate::*;
+
 pub fn run(ir: &mut IR) {
     traverser::transformer::for_each_instruction(
         &mut ir.meta,

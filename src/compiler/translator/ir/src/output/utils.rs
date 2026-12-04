@@ -26,6 +26,23 @@ pub fn display_name(name: &IrStr) -> DisplayName<'_> {
     DisplayName(name)
 }
 
+/// Formats a finite `f32` as a decimal literal with `suffix` (e.g. `"f"` or `""`) that parses
+/// back to the exact value without exceeding the finite `f32` range.
+///
+/// `{value:?}` prints the shortest decimal that rounds to `value` when parsed directly as an
+/// `f32`.  For `±f32::MAX` that is `±3.4028235e38`, which is slightly outside the finite `f32`
+/// range and is rejected by strict parsers (such as WGSL).  Emit the exact decimal representation
+/// (`±340282346638528859811704183484516925440.0`) via `{value:.1}` instead, which is valid across
+/// WGSL, MSL, GLSL/ESSL, and HLSL and matches what `TInfoSinkBase` and Tint emit.
+pub fn format_finite_float(value: f32, suffix: &str) -> String {
+    debug_assert!(value.is_finite());
+    if value == f32::MAX || value == f32::MIN {
+        format!("{value:.1}{suffix}")
+    } else {
+        format!("{value:?}{suffix}")
+    }
+}
+
 pub fn get_swizzle(index: u32) -> &'static str {
     match index {
         0 => "x",

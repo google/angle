@@ -41,6 +41,11 @@ const ANGLE_ARRAY_SAMPLER_PREFIX: &str = "ANGLE_array_sampler_";
 /// Formatted WGSL literal or composite constructor for an IR `ConstantId`.
 struct WgslConstant {
     /// WGSL expression text for the constant (e.g. `"1.0f"`, `"42i"`, `"vec2<f32>(1.0f, 2.0f)"`).
+    ///
+    /// This is not a WGSL const-expression if the constant is or contains a non-finite float,
+    /// which is emitted as a call to a helper function.  It must not be emitted where WGSL
+    /// requires a const-expression (`const` and `override` declarations, module-scope variable
+    /// initializers).  Integer and bool constants are always const-expressions.
     text: String,
     precedence: Precedence,
 }
@@ -780,8 +785,11 @@ impl ast::Target for WgslOutputGenerator {
     fn new_constant(&mut self, _ir_meta: &IRMeta, id: ConstantId, constant: &Constant) {
         let type_info = &self.types[&constant.type_id];
         let (constant_text, precedence) = match &constant.value {
+            &ConstantValue::Float(f) if !f.is_finite() => {
+                (self.prelude.non_finite_float_call(f), Precedence::Primary)
+            }
             &ConstantValue::Float(f) => (
-                format!("{f:?}f"),
+                utils::format_finite_float(f, "f"),
                 if f.is_sign_negative() { Precedence::Negate } else { Precedence::Primary },
             ),
             &ConstantValue::Int(i) => {
@@ -1366,6 +1374,22 @@ impl ast::Target for WgslOutputGenerator {
                     (format!("{fn_name}({})", expr.text), Precedence::Primary)
                 }
             }
+            UnaryOpCode::Isinf | UnaryOpCode::Isnan => {
+                // WGSL has no isinf/isnan, and fast-math may fold `x != x`. Test the IEEE-754
+                // exponent/mantissa bits directly: `(bitcast<u32>(x) & 0x7fffffffu) ==
+                // 0x7f800000u` for isinf, `> 0x7f800000u` for isnan.
+                let cmp = if unary_op == UnaryOpCode::Isinf { "==" } else { ">" };
+                let uint_type = match id.type_id.get_vector_size() {
+                    Some(size) => format!("vec{size}<u32>"),
+                    None => "u32".to_string(),
+                };
+                let formatted = format!(
+                    "(bitcast<{uint_type}>({}) & {uint_type}(0x7fffffffu)) {cmp} \
+                     {uint_type}(0x7f800000u)",
+                    expr.text
+                );
+                (formatted, Precedence::Relational)
+            }
             UnaryOpCode::Inverse => {
                 (self.prelude.inverse_call(id.type_id, &expr.text), Precedence::Primary)
             }
@@ -1376,8 +1400,6 @@ impl ast::Target for WgslOutputGenerator {
             | UnaryOpCode::PrefixDecrement
             | UnaryOpCode::PostfixDecrement
             | UnaryOpCode::ArrayLength
-            | UnaryOpCode::Isnan
-            | UnaryOpCode::Isinf
             | UnaryOpCode::InterpolateAtCentroid
             | UnaryOpCode::AtomicCounter
             | UnaryOpCode::AtomicCounterIncrement
@@ -2064,6 +2086,7 @@ pub fn generate(ir: &mut IR, _options: &compile::Options) {
             }
         );
     }
+    transform::run!(move_non_finite_global_initializers_to_main, ir);
     transform::run!(wgsl::rewrite_unsupported_operations, ir);
     // emulate_mutable_function_parameters has to run after rewrite_struct_samplers. Otherwise if
     // a struct-with-a-sampler is passed as a parameter, it's not legal to make a copy.

@@ -738,7 +738,13 @@ impl ast::Target for Generator {
     fn new_constant(&mut self, _ir_meta: &IRMeta, id: ConstantId, constant: &Constant) {
         let type_info = &self.types[&constant.type_id];
         let constant_text = match &constant.value {
-            &ConstantValue::Float(f) => format!("{f:?}"),
+            &ConstantValue::Float(f) => {
+                if f.is_finite() {
+                    utils::format_finite_float(f, "")
+                } else {
+                    format!("{f:?}")
+                }
+            }
             &ConstantValue::Int(i) => i.to_string(),
             &ConstantValue::Uint(u) => format!("{u}u"),
             &ConstantValue::Bool(b) => b.to_string(),

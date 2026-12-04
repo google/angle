@@ -75,6 +75,10 @@ if (angle_enable_hlsl || angle_enable_wgpu) {
   angle_translator_ir_sources +=
       [ "src/transform/remove_switch_fall_through.rs" ]
 }
+if (angle_enable_msl || angle_enable_wgpu) {
+  angle_translator_ir_sources +=
+      [ "src/transform/move_non_finite_global_initializers_to_main.rs" ]
+}
 if (angle_enable_msl) {
   angle_translator_ir_sources += [ "src/output/msl.rs" ]
 }

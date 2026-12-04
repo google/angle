@@ -5812,6 +5812,142 @@ TEST_P(GLSLTest_ES3, LiteralNegativeInfinityOutput)
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
 }
 
+// Test that literal infinities can be used in global and local variable initializers, and that
+// isinf and isnan work on vectors.  Each channel of the output is one check.
+TEST_P(GLSLTest_ES3, LiteralInfinityInGlobalInitializer)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+out vec4 out_color;
+
+// Always 0.  Adding it to a constant gives a runtime value, so the checks below are not constant
+// folded.
+uniform float u;
+
+// Too large for a float, so this is +infinity.
+const float kInf = 1.0e40;
+
+// A global initializer containing +infinity, -infinity and a finite value.
+vec3 gInf = vec3(kInf, -kInf, 1.0);
+
+void main()
+{
+    vec3 globalInf = gInf + u;
+    bvec3 isInf = isinf(globalInf);
+    bvec3 isNan = isnan(globalInf);
+
+    // A local variable initialized with an infinite constant.
+    float localInf = kInf;
+    localInf += u;
+
+    // +infinity from the global initializer.
+    out_color.r = float(isInf.x && globalInf.x > 0.0);
+    // -infinity from the global initializer.
+    out_color.g = float(isInf.y && globalInf.y < 0.0);
+    // The finite component is not infinite, and no component is NaN.
+    out_color.b = float(!isInf.z && !any(isNan));
+    // +infinity from the local initializer.
+    out_color.a = float(isinf(localInf) && localInf > 0.0);
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::white);
+}
+
+// Test that literal +/-FLT_MAX is translated exactly, both in a global variable initializer and
+// when used directly in an expression.  Each channel of the output is one check.
+TEST_P(GLSLTest_ES3, LiteralFloatMax)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+out vec4 out_color;
+
+// Always 0.  Adding it to a constant gives a runtime value, so the checks below are not constant
+// folded.
+uniform float u;
+
+// FLT_MAX, the largest finite float.  Its bits are 0x7f7fffff.
+const float kMax = 3.402823466e38;
+
+// A global initializer containing +FLT_MAX and -FLT_MAX.
+vec2 gMax = vec2(kMax, -kMax);
+
+void main()
+{
+    vec2 globalMax = gMax + u;
+    float localMax = kMax + u;
+    float localMin = -kMax + u;
+
+    // The values must be exactly +/-FLT_MAX, and not rounded to infinity.
+    // +FLT_MAX from the global initializer.
+    out_color.r = float(floatBitsToUint(globalMax.x) == 0x7f7fffffu);
+    // -FLT_MAX from the global initializer.
+    out_color.g = float(floatBitsToUint(globalMax.y) == 0xff7fffffu);
+    // +FLT_MAX used directly in an expression.
+    out_color.b = float(floatBitsToUint(localMax) == 0x7f7fffffu);
+    // -FLT_MAX used directly in an expression.
+    out_color.a = float(floatBitsToUint(localMin) == 0xff7fffffu);
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::white);
+}
+
+// Test that NaN constants can be used in global and local variable initializers, and that isnan
+// returns true for NaN (both constant-folded and runtime bitcast) while isinf returns false.
+// Each channel of the output is one check.
+TEST_P(GLSLTest_ES3, NaNAndIsnan)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+out vec4 out_color;
+
+// Always 0.  Used in a non-constant condition so the checks below are not constant folded.
+uniform float u;
+
+// Constant-folded NaN.
+const float kNan = 0.0 / 0.0;
+
+// A global initializer containing NaN and a finite value.
+vec2 gNan = vec2(kNan, 1.0);
+
+void main()
+{
+    vec2 globalNan = gNan;
+    if (u != 0.0)
+    {
+        globalNan = vec2(0.0);
+    }
+    bvec2 isNan = isnan(globalNan);
+    bvec2 isInf = isinf(globalNan);
+
+    // A local variable initialized with a NaN constant.
+    float localNan = kNan;
+    if (u != 0.0)
+    {
+        localNan = 0.0;
+    }
+
+    // A runtime NaN constructed via uintBitsToFloat (negative quiet NaN with payload bits).
+    float runtimeNan = uintBitsToFloat(u != 0.0 ? 0u : 0xffc00001u);
+
+    // NaN from the global initializer is NaN and not infinite.
+    out_color.r = float(isNan.x && !isInf.x);
+    // The finite component is neither NaN nor infinite.
+    out_color.g = float(!isNan.y && !isInf.y);
+    // NaN from the local initializer.
+    out_color.b = float(isnan(localNan));
+    // Runtime NaN from uintBitsToFloat.
+    out_color.a = float(isnan(runtimeNan));
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::white);
+}
+
 // The following MultipleDeclaration* tests are testing TranslatorHLSL specific simplification
 // passes. Because the interaction of multiple passes must be tested, it is difficult to write
 // a unittest for them. Instead we add the tests as end2end so will in particular test

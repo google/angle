@@ -415,6 +415,7 @@
 42264803 WIN GLES : EGLSurfaceTest3.BlitColorDepthStencilWithSmallerReadSurface/* = SKIP
 
 // NVIDIA GTX 1660 Experimental
+539554093 WIN NVIDIA VULKAN : GLSLTest_ES3.LiteralInfinityInGlobalInitializer/* = SKIP
 539554093 WIN NVIDIA VULKAN : GLSLTest_ES3.LiteralInfinityOutput/* = SKIP
 539554093 WIN NVIDIA VULKAN : GLSLTest_ES3.LiteralNegativeInfinityOutput/* = SKIP
 539554093 WIN NVIDIA GLES : UniformBufferTest31.MaxUniformBufferBindingsExceeded/* = SKIP
@@ -424,8 +425,12 @@
 556564149 WIN NVIDIA GLES : GLSLTest_ES3.InterpolantArrayReferencedWithoutIndex/* = SKIP
 579811958 WIN NVIDIA VULKAN : AdvancedBlendMultisampleTest.SharedEdgeKHR/* = SKIP
 
+557268102 LINUX NVIDIA VULKAN : GLSLTest_ES3.LiteralInfinityInGlobalInitializer/* = SKIP
 557268102 LINUX NVIDIA VULKAN : GLSLTest_ES3.LiteralInfinityOutput/* = SKIP
 557268102 LINUX NVIDIA VULKAN : GLSLTest_ES3.LiteralNegativeInfinityOutput/* = SKIP
+557268102 LINUX NVIDIA WGPU : GLSLTest_ES3.LiteralInfinityInGlobalInitializer/* = SKIP
+557268102 LINUX NVIDIA WGPU : GLSLTest_ES3.LiteralInfinityOutput/* = SKIP
+557268102 LINUX NVIDIA WGPU : GLSLTest_ES3.LiteralNegativeInfinityOutput/* = SKIP
 
 557268102 NVIDIA VULKAN : RobustResourceInitTest.MaskedStencilClear/ES2_Vulkan_AllocateNonZeroMemory = SKIP
 557268102 NVIDIA VULKAN : RobustResourceInitTestES3.MaskedStencilClearBuffer/ES3_Vulkan_AllocateNonZeroMemory = SKIP
@@ -2975,10 +2980,14 @@
 42267100 AST WGPU : GLSLTest_ES3.InactiveVaryingArrayUnusedInFragmentShader/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.InactiveVaryingStructUnusedInFragmentShader/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.InterfaceVsPrivateVariableNameCollision/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.LiteralInfinityInGlobalInitializer/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.LiteralInfinityOutput/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.LiteralNegativeInfinityOutput/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.MixFloatFloatBool*/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.MixedPrecisionFragmentInputArrayCopy/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.MixedPrecisionUniformArrayComparison/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.MultipleDeclarationWithCommaOperator*/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.NaNAndIsnan/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NamelessStructsIdenticalVariableNames/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NestedFloorWithLargeMultiplierInside/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NestedSwitchContinueInEnclosingLoop2/* = SKIP
@@ -3016,8 +3025,6 @@
 42267100 WGPU : GLSLTest_ES3.FlatVaryingUsedInFoldedTernary/* = SKIP
 42267100 WGPU : GLSLTest_ES3.GLVertexID*/* = SKIP
 42267100 WGPU : GLSLTest_ES3.InoutWithArrayRefs/* = SKIP
-42267100 WGPU : GLSLTest_ES3.LiteralInfinityOutput/* = SKIP
-42267100 WGPU : GLSLTest_ES3.LiteralNegativeInfinityOutput/* = SKIP
 42267100 WGPU : GLSLTest_ES3.LongIdentifiers*/* = SKIP
 42267100 WGPU : GLSLTest_ES3.LotsOfFieldsInStruct/* = SKIP
 42267100 WGPU : GLSLTest_ES3.MaxVaryingWithFeedbackAndGLline/* = SKIP
