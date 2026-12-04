@@ -8744,6 +8744,51 @@ void main()
     EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(25, 51, 76, 255), 1);
 }
 
+// Test standalone expression selecting a struct field that is itself a struct with only samplers,
+// and where the index of this expression has a side effect.
+TEST_P(GLSLTest_ES3, StructWithSamplerOnlyFieldVsSideEffectInArrayIndex)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision mediump float;
+struct S { sampler2D s; };
+struct SF {
+    float f;
+    bool b;
+    S s;
+    S s2[2];
+};
+uniform SF u[2];
+out vec4 color;
+void main()
+{
+    vec4 result = vec4(0, 0, 0, 1);
+
+    // Expression in a block
+    u[(result.x += 0.2, 0)].s;
+    // Expression in a for loop init and continue expressions
+    for (u[(result.y += 0.3, 0)].s2[(result.z += 0.4, 0)];
+         u[(result.x += 0.5, 0)].b;
+         (u[(result.y += 0.6, 0)].s2[(result.z += 0.1, 0)], u[(result.y += 0.1, 0)].s2)) {}
+    // Make sure a non-sampler-only-struct field is ok
+    if (u[(result.x += 0.1, 0)].b) { result = vec4(1, 0, 0, 1); }
+    while (u[(result.x += 0.1, 0)].b) { result = vec4(0, 1, 0, 1); }
+
+    // Keep the samplers alive, but the following is not what's under test.  Textures read back
+    // black.
+    result += texture(u[0].s.s, vec2(0)) + texture(u[1].s2[1].s, vec2(0));
+    color = result;
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+
+    // Only correctly handled by the IR.  The test is run this far to make sure compilation itself
+    // doesn't crash with AST.
+    ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::UseIr));
+
+    EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(229, 76, 102, 255), 1);
+}
+
 // Test that samplers in structs can be extracted if the first reference to the struct does not
 // select an attribute.
 TEST_P(GLSLTest, SamplerInStructNoMemberIndexing)

@@ -1608,6 +1608,7 @@
 573760547 PIXEL10 GLES : GLSLTest_ES3.SamplerInStructAsFunctionArgInCommaCornerCase3/* = SKIP
 573760547 PIXEL10 GLES : GLSLTest_ES3.StructWithSamplerRHSOfCommaWithSideEffectAndIndexed/* = SKIP
 573760547 PIXEL10 GLES : GLSLTest_ES3.StructWithSamplerAfterDeadStructWithSampler/* = SKIP
+573760547 PIXEL10 GLES : GLSLTest_ES3.StructWithSamplerOnlyFieldVsSideEffectInArrayIndex/* = SKIP
 578128193 PIXEL10 GLES : RobustResourceInitTestES3.UploadToNonZeroSliceBlendReadback/* = SKIP
 578128193 PIXEL10 GLES : RobustResourceInitTestES3.PBOUploadToNonZeroSliceBlendReadback/* = SKIP
 577540877 PIXEL10 GLES : StateChangeTestES3.SampleCoverage/* = SKIP
@@ -2763,6 +2764,7 @@
 42267100 AST WGPU : GLSLTest.StructsWithSamplersAsFunctionArgWithPrototypeAndUnnamedParam/* = SKIP
 42267100 AST WGPU : GLSLTest.ArrayOfStructsWithSamplersAsFunctionArg/* = SKIP
 42267100 AST WGPU : GLSLTest.StructWithSamplerArrayAsFunctionArg/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.StructWithSamplerOnlyFieldVsSideEffectInArrayIndex/* = SKIP
 42267100 AST WGPU : GLSLTest.SamplerInStructAsFunctionArg/* = SKIP
 42267100 AST WGPU : GLSLTest.SamplerInStructAsVoidFunctionArg/* = SKIP
 42266907 WGPU : GLSLTest_ES3.StructWithSamplerRHSOfCommaWithSideEffectAndIndexed/* = SKIP

@@ -264,6 +264,18 @@ TIntermTyped *RewriteModifiedStructFieldSelectionExpression(
             case EOpIndexDirectStruct:
                 if (!isSampler)
                 {
+                    // In general, usages of fields who themselves need transformation is removed
+                    // from the AST before getting here (sometimes pruned as no-op, other times
+                    // functions are monomorphized).  However, one case remains that is a standalone
+                    // statement selecting a to-be-eliminated field but which involves side effects
+                    // in array indices (so it couldn't be no-op'ed).  For simplicity, stop indexing
+                    // in such cases.  THIS IS INCORRECT, but it's overly complicated to try and
+                    // support it.  The IR already handles this correctly.
+                    if (indexNode->getRight()->getAsConstantUnion()->getIConst(0) >=
+                        static_cast<int>(rewritten->getType().getStruct()->fields().size()))
+                    {
+                        return CreateZeroNode(TType(EbtInt, EbpMedium));
+                    }
                     rewritten =
                         new TIntermBinary(EOpIndexDirectStruct, rewritten, indexNode->getRight());
                 }
