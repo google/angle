@@ -10,6 +10,7 @@
 #include "common/span.h"
 #include "test_utils/ANGLETest.h"
 
+#include <limits>
 #include <vector>
 
 #include "test_utils/gl_raii.h"
@@ -52,6 +53,8 @@ class SimpleOperationTest : public ANGLETest<>
     void testDrawElementsLineLoopUsingClientSideMemory(GLenum indexType,
                                                        int windowWidth,
                                                        int windowHeight);
+
+    void testPolygonOffsetFillWithPointsOrLines(GLenum mode, const std::vector<Vector2> &positions);
 };
 
 class SimpleOperationTest31 : public SimpleOperationTest
@@ -108,6 +111,276 @@ TEST_P(SimpleOperationTest, CullFaceFrontEnabledState)
     ASSERT_GL_NO_ERROR();
 
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::transparentBlack);
+}
+
+// Vertex shader of the polygon offset tests. The depth is position.z in the middle of the window
+// and changes along x when the slope uniform is not zero.
+constexpr char kPolygonOffsetVertexShader[] =
+    R"(attribute vec3 position;
+uniform float slope;
+void main()
+{
+    gl_Position = vec4(position.xy, position.z + position.x * slope, 1);
+    gl_PointSize = 1.0;
+})";
+
+// State shared by the polygon offset tests.
+struct PolygonOffsetTestState
+{
+    void init(GLsizei width, GLsizei height)
+    {
+        program.makeRaster(kPolygonOffsetVertexShader, essl1_shaders::fs::UniformColor());
+        ASSERT_TRUE(program.valid());
+        glUseProgram(program);
+
+        colorLocation = glGetUniformLocation(program, essl1_shaders::ColorUniform());
+        ASSERT_NE(-1, colorLocation);
+        slopeLocation = glGetUniformLocation(program, "slope");
+        ASSERT_NE(-1, slopeLocation);
+        glUniform1f(slopeLocation, 0.0f);
+
+        // The default framebuffer of SimpleOperationTest has no depth buffer.
+        glBindTexture(GL_TEXTURE_2D, colorTexture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     nullptr);
+
+        glBindRenderbuffer(GL_RENDERBUFFER, depthBuffer);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, width, height);
+
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTexture,
+                               0);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
+                                  depthBuffer);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+        glClearColor(0, 0, 0, 1);
+        glClearDepthf(1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glEnable(GL_DEPTH_TEST);
+    }
+
+    void setColor(const GLColor &color) const
+    {
+        glUniform4fv(colorLocation, 1, color.toNormalizedVector().data());
+    }
+
+    GLProgram program;
+    GLint colorLocation = -1;
+    GLint slopeLocation = -1;
+    GLTexture colorTexture;
+    GLRenderbuffer depthBuffer;
+    GLFramebuffer framebuffer;
+};
+
+// Validates GL_POLYGON_OFFSET_FILL. Draws a red quad that always passes the depth test, then draws
+// the same quad again in green with a depth function whose result depends on whether the polygon
+// offset moved the depth of the second draw.
+TEST_P(SimpleOperationTest, PolygonOffsetFill)
+{
+    PolygonOffsetTestState state;
+    ASSERT_NO_FATAL_FAILURE(state.init(getWindowWidth(), getWindowHeight()));
+
+    auto drawTwice = [&](float slope, bool offsetEnabled, float factor, float units,
+                         GLenum depthFunc) {
+        glUniform1f(state.slopeLocation, slope);
+
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDepthFunc(GL_ALWAYS);
+        state.setColor(GLColor::red);
+        drawQuad(state.program, "position", 0.0f, 1.0f, true);
+
+        if (offsetEnabled)
+        {
+            glEnable(GL_POLYGON_OFFSET_FILL);
+        }
+        glPolygonOffset(factor, units);
+        glDepthFunc(depthFunc);
+        state.setColor(GLColor::green);
+        drawQuad(state.program, "position", 0.0f, 1.0f, true);
+
+        ASSERT_GL_NO_ERROR();
+    };
+
+    const int x = getWindowWidth() / 2;
+    const int y = getWindowHeight() / 2;
+
+    // The offset has no effect while GL_POLYGON_OFFSET_FILL is disabled, equal depth fails GL_LESS.
+    drawTwice(0.0f, false, 0.0f, -4.0f, GL_LESS);
+    EXPECT_PIXEL_COLOR_EQ(x, y, GLColor::red);
+
+    // Negative units move the quad closer.
+    drawTwice(0.0f, true, 0.0f, -4.0f, GL_LESS);
+    EXPECT_PIXEL_COLOR_EQ(x, y, GLColor::green);
+
+    // Positive units move the quad further away.
+    drawTwice(0.0f, true, 0.0f, 4.0f, GL_LEQUAL);
+    EXPECT_PIXEL_COLOR_EQ(x, y, GLColor::red);
+
+    // Disabling GL_POLYGON_OFFSET_FILL again removes the offset.
+    drawTwice(0.0f, false, 0.0f, 4.0f, GL_LEQUAL);
+    EXPECT_PIXEL_COLOR_EQ(x, y, GLColor::green);
+
+    // A negative factor moves a sloped quad closer.
+    drawTwice(0.5f, true, -1.0f, 0.0f, GL_LESS);
+    EXPECT_PIXEL_COLOR_EQ(x, y, GLColor::green);
+
+    // A positive factor moves a sloped quad further away.
+    drawTwice(0.5f, true, 1.0f, 0.0f, GL_LEQUAL);
+    EXPECT_PIXEL_COLOR_EQ(x, y, GLColor::red);
+}
+
+// Tests changing only the polygon offset state between two draws of the same render pass.
+// PolygonOffsetFill changes the depth function together with the polygon offset, which hides a
+// backend that does not update its pipeline when only the polygon offset changes.
+TEST_P(SimpleOperationTest, PolygonOffsetFillStateChange)
+{
+    PolygonOffsetTestState state;
+    ASSERT_NO_FATAL_FAILURE(state.init(getWindowWidth(), getWindowHeight()));
+
+    const int x = getWindowWidth() / 2;
+    const int y = getWindowHeight() / 2;
+
+    auto draw = [&](const GLColor &color) {
+        state.setColor(color);
+        drawQuad(state.program, "position", 0.0f, 1.0f, true);
+    };
+
+    glPolygonOffset(0.0f, -4.0f);
+    glDepthFunc(GL_ALWAYS);
+    draw(GLColor::red);
+
+    // Each case first draws a blue quad that fails the depth test with the old state. It starts
+    // the render pass and binds the pipeline, so that the next draw depends on the state change.
+
+    // Enable GL_POLYGON_OFFSET_FILL. The green quad only passes GL_LESS if it moved closer.
+    glDepthFunc(GL_LESS);
+    draw(GLColor::blue);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    draw(GLColor::green);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(x, y, GLColor::green);
+
+    // Change the units. The yellow quad only passes GL_LESS if it moved closer again.
+    draw(GLColor::blue);
+    glPolygonOffset(0.0f, -8.0f);
+    draw(GLColor::yellow);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(x, y, GLColor::yellow);
+
+    // Disable GL_POLYGON_OFFSET_FILL. The magenta quad only passes GL_GREATER if it moved back.
+    glDepthFunc(GL_GREATER);
+    draw(GLColor::blue);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    draw(GLColor::magenta);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(x, y, GLColor::magenta);
+}
+
+// Tests that an infinite polygon offset factor, which GL allows, does not break drawing. WebGPU
+// rejects a pipeline whose depth bias slope scale is not finite.
+TEST_P(SimpleOperationTest, PolygonOffsetFillInfiniteFactor)
+{
+    PolygonOffsetTestState state;
+    ASSERT_NO_FATAL_FAILURE(state.init(getWindowWidth(), getWindowHeight()));
+
+    const int x = getWindowWidth() / 2;
+    const int y = getWindowHeight() / 2;
+
+    // The quad is sloped so that the offset is infinite. A zero slope would make it NaN.
+    glUniform1f(state.slopeLocation, 0.5f);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glDepthFunc(GL_ALWAYS);
+
+    glPolygonOffset(std::numeric_limits<float>::infinity(), 0.0f);
+    state.setColor(GLColor::green);
+    drawQuad(state.program, "position", 0.0f, 1.0f, true);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(x, y, GLColor::green);
+
+    glPolygonOffset(-std::numeric_limits<float>::infinity(), 0.0f);
+    state.setColor(GLColor::blue);
+    drawQuad(state.program, "position", 0.0f, 1.0f, true);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(x, y, GLColor::blue);
+}
+
+// Draws a red quad, then draws the positions in green with the given point or line mode at the
+// same depth, with a polygon offset that would make them fail the depth test. Expects the middle
+// pixel of the window to be green, because the polygon offset only applies to polygons.
+void SimpleOperationTest::testPolygonOffsetFillWithPointsOrLines(
+    GLenum mode,
+    const std::vector<Vector2> &positions)
+{
+    PolygonOffsetTestState state;
+    ASSERT_NO_FATAL_FAILURE(state.init(getWindowWidth(), getWindowHeight()));
+
+    constexpr float kZ = 0.25f;
+
+    std::vector<Vector3> vertices;
+    vertices.reserve(positions.size());
+    for (const Vector2 &position : positions)
+    {
+        vertices.emplace_back(position.x(), position.y(), kZ);
+    }
+
+    const GLint positionLocation = glGetAttribLocation(state.program, "position");
+    ASSERT_NE(-1, positionLocation);
+
+    // The reference quad is not offset.
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glDepthFunc(GL_ALWAYS);
+    state.setColor(GLColor::red);
+    drawQuad(state.program, "position", kZ, 1.0f, true);
+
+    // The points or lines have the same depth as the quad, they only pass the depth test if they
+    // are not offset.
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(1.0f, 1000.0f);
+    glDepthFunc(GL_LEQUAL);
+    state.setColor(GLColor::green);
+
+    GLBuffer vertexBuffer;
+    glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(Vector3) * vertices.size(), vertices.data(),
+                 GL_STATIC_DRAW);
+    glVertexAttribPointer(positionLocation, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glEnableVertexAttribArray(positionLocation);
+    glDrawArrays(mode, 0, static_cast<GLsizei>(vertices.size()));
+    glDisableVertexAttribArray(positionLocation);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(getWindowWidth() / 2, getWindowHeight() / 2, GLColor::green);
+}
+
+// Tests that GL_POLYGON_OFFSET_FILL does not offset points. WebGPU rejects a pipeline that has a
+// depth bias with a point topology.
+TEST_P(SimpleOperationTest, PolygonOffsetFillWithPoints)
+{
+    // A point on the center of the middle pixel of the window.
+    const float x = (2.0f * (getWindowWidth() / 2 + 0.5f)) / getWindowWidth() - 1.0f;
+    const float y = (2.0f * (getWindowHeight() / 2 + 0.5f)) / getWindowHeight() - 1.0f;
+
+    testPolygonOffsetFillWithPointsOrLines(GL_POINTS, {{x, y}});
+}
+
+// Tests that GL_POLYGON_OFFSET_FILL does not offset lines. WebGPU rejects a pipeline that has a
+// depth bias with a line topology.
+TEST_P(SimpleOperationTest, PolygonOffsetFillWithLines)
+{
+    // The diagonal of the window crosses its middle pixel.
+    ASSERT_EQ(getWindowWidth(), getWindowHeight());
+    const std::vector<Vector2> diagonal = {{-1.0f, -1.0f}, {1.0f, 1.0f}};
+
+    {
+        SCOPED_TRACE("GL_LINES");
+        testPolygonOffsetFillWithPointsOrLines(GL_LINES, diagonal);
+    }
+    {
+        SCOPED_TRACE("GL_LINE_STRIP");
+        testPolygonOffsetFillWithPointsOrLines(GL_LINE_STRIP, diagonal);
+    }
 }
 
 // Validates if blending render states work. Simply draws twice and verify the color have been

@@ -324,6 +324,20 @@ bool RenderPipelineDesc::setStencilWriteMask(uint8_t writeMask)
     return true;
 }
 
+bool RenderPipelineDesc::setDepthBias(int32_t depthBias, float slopeScale, float clamp)
+{
+    if (mDepthStencilState.depthBias == depthBias &&
+        mDepthStencilState.depthBiasSlopeScalef == slopeScale &&
+        mDepthStencilState.depthBiasClamp == clamp)
+    {
+        return false;
+    }
+    mDepthStencilState.depthBias            = depthBias;
+    mDepthStencilState.depthBiasSlopeScalef = slopeScale;
+    mDepthStencilState.depthBiasClamp       = clamp;
+    return true;
+}
+
 size_t RenderPipelineDesc::hash() const
 {
     return angle::ComputeGenericHash(angle::byte_span_from_ref(*this));
@@ -477,9 +491,24 @@ angle::Result RenderPipelineDesc::createPipeline(ContextWgpu *context,
         depthStencilState.stencilReadMask  = packedDepthStencilState.stencilReadMask;
         depthStencilState.stencilWriteMask = packedDepthStencilState.stencilWriteMask;
 
-        depthStencilState.depthBias           = packedDepthStencilState.depthBias;
-        depthStencilState.depthBiasSlopeScale = packedDepthStencilState.depthBiasSlopeScalef;
-        depthStencilState.depthBiasClamp      = packedDepthStencilState.depthBiasClamp;
+        // WebGPU requires the depth bias to be zero for point and line topologies. This matches
+        // GL_POLYGON_OFFSET_FILL, which only applies to polygon primitives.
+        switch (pipelineDesc.primitive.topology)
+        {
+            case WGPUPrimitiveTopology_TriangleList:
+            case WGPUPrimitiveTopology_TriangleStrip:
+                depthStencilState.depthBias = packedDepthStencilState.depthBias;
+                depthStencilState.depthBiasSlopeScale =
+                    packedDepthStencilState.depthBiasSlopeScalef;
+                depthStencilState.depthBiasClamp = packedDepthStencilState.depthBiasClamp;
+                break;
+            case WGPUPrimitiveTopology_PointList:
+            case WGPUPrimitiveTopology_LineList:
+            case WGPUPrimitiveTopology_LineStrip:
+                break;
+            default:
+                UNREACHABLE();
+        }
 
         pipelineDesc.depthStencil = &depthStencilState;
     }

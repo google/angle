@@ -10,8 +10,11 @@
 #include "libANGLE/renderer/wgpu/ContextWgpu.h"
 #include "common/unsafe_buffers.h"
 
+#include <limits>
+
 #include "common/PackedEnums.h"
 #include "common/debug.h"
+#include "common/mathutil.h"
 
 #include "compiler/translator/wgsl/OutputUniformBlocks.h"
 #include "libANGLE/Context.h"
@@ -872,9 +875,30 @@ angle::Result ContextWgpu::syncState(const gl::Context *context,
                 invalidateCurrentRenderPipeline();
                 break;
             case gl::state::DIRTY_BIT_POLYGON_OFFSET_FILL_ENABLED:
-                break;
             case gl::state::DIRTY_BIT_POLYGON_OFFSET:
-                break;
+            {
+                const gl::RasterizerState &rasterState = glState.getRasterizerState();
+                int32_t depthBias                      = 0;
+                float depthBiasSlopeScale              = 0.0f;
+                float depthBiasClamp                   = 0.0f;
+                if (rasterState.polygonOffsetFill)
+                {
+                    // WebGPU's constant depth bias is an integer, so fractional
+                    // GL_POLYGON_OFFSET_UNITS are truncated. This matches the D3D11 backend.
+                    depthBias = gl::clampCast<int32_t>(rasterState.polygonOffsetUnits);
+                    // WebGPU requires a finite slope scale, GL allows an infinite factor.
+                    depthBiasSlopeScale = gl::clamp(rasterState.polygonOffsetFactor,
+                                                    std::numeric_limits<float>::lowest(),
+                                                    std::numeric_limits<float>::max());
+                    depthBiasClamp      = rasterState.polygonOffsetClamp;
+                }
+                if (mRenderPipelineDesc.setDepthBias(depthBias, depthBiasSlopeScale,
+                                                     depthBiasClamp))
+                {
+                    invalidateCurrentRenderPipeline();
+                }
+            }
+            break;
             case gl::state::DIRTY_BIT_RASTERIZER_DISCARD_ENABLED:
                 break;
             case gl::state::DIRTY_BIT_LINE_WIDTH:

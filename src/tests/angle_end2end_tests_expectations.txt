@@ -850,6 +850,10 @@
 42261135 WIN D3D11 : GLSLTest.InvertedDepthRange/* = SKIP
 // FXC (D3DCompile) is superlinear on thousands of branches inside dynamic loops.
 580898635 WIN D3D11 : GLSLValidationTest_ES3.TooManyControlFlowMergeBranches/* = SKIP
+// D3D11 emulates points with polygons, which get the polygon offset.
+595643767 WIN D3D11 : SimpleOperationTest.PolygonOffsetFillWithPoints/* = SKIP
+// The point also fails the depth test on SwiftShader.
+595643767 SWIFTSHADER : SimpleOperationTest.PolygonOffsetFillWithPoints/* = SKIP
 // TextureD3D_2D::copySubTexture does not support CPU-copying from TextureD3D_External into SRGB.
 587095755 WIN D3D11 : CopyTextureTestES3.CopySubTextureExternalToSRGBWithBoundPbo/* = SKIP
 

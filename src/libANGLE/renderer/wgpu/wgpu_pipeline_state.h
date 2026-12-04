@@ -167,6 +167,10 @@ class RenderPipelineDesc final
     bool setStencilReadMask(uint8_t readeMask);
     bool setStencilWriteMask(uint8_t writeMask);
 
+    // Sets the depth bias (polygon offset). Only applied to triangle topologies when the pipeline
+    // is created, pass zeros to disable.
+    bool setDepthBias(int32_t depthBias, float slopeScale, float clamp);
+
     size_t hash() const;
 
     angle::Result createPipeline(ContextWgpu *context,
