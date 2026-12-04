@@ -187,17 +187,15 @@ impl DeclaredVarTracker {
         debug_assert!(self.declared_vars_in_current_scope.len() == 1);
     }
 
-    fn add_current_scope_declared_vars_upon_enter_scope(
-        &mut self,
-        parent_declared_vars: &Vec<VariableId>,
-    ) {
-        let mut parent_declared_var_map = HashSet::new();
+    fn add_scope(&mut self) {
+        self.declared_vars_in_current_scope.push(HashSet::new());
+    }
 
-        for parent_var in parent_declared_vars {
-            parent_declared_var_map.insert(parent_var.id);
+    fn declare_vars(&mut self, declared_vars: &[VariableId]) {
+        let current_scope = self.declared_vars_in_current_scope.last_mut().unwrap();
+        for var in declared_vars {
+            current_scope.insert(var.id);
         }
-
-        self.declared_vars_in_current_scope.push(parent_declared_var_map);
     }
 
     fn remove_current_scope_declared_vars_upon_exit_scope(&mut self) {
@@ -1170,8 +1168,21 @@ impl<'a> Validator<'a> {
         vars_declared_map: &mut DeclaredVarTracker,
         block: &Block,
     ) {
+        vars_declared_map.add_scope();
+        for block in block.merge_chain() {
+            self.validate_single_block_variables_are_declared_in_scope(vars_declared_map, block);
+        }
+        // pop the block variable from vars_declared_map
+        vars_declared_map.remove_current_scope_declared_vars_upon_exit_scope();
+    }
+
+    fn validate_single_block_variables_are_declared_in_scope(
+        &self,
+        vars_declared_map: &mut DeclaredVarTracker,
+        block: &Block,
+    ) {
         // push the block variable to vars_declared
-        vars_declared_map.add_current_scope_declared_vars_upon_enter_scope(&block.variables);
+        vars_declared_map.declare_vars(&block.variables);
 
         // Validate variable used in each instructions
         for instruction in &block.instructions {
@@ -1191,17 +1202,6 @@ impl<'a> Validator<'a> {
                 sub_block,
             )
         });
-
-        // Continue check merge_block
-        if let Some(valid_merge_block) = &block.merge_block {
-            self.validate_all_variables_in_a_block_are_declared_in_scope(
-                vars_declared_map,
-                valid_merge_block,
-            );
-        }
-
-        // pop the block variable from vars_declared_map
-        vars_declared_map.remove_current_scope_declared_vars_upon_exit_scope();
     }
 
     fn validate_all_registers_are_declared_in_scope(&self) {
@@ -1221,7 +1221,17 @@ impl<'a> Validator<'a> {
         registers_declared_map: &mut DeclaredRegisterTracker,
     ) {
         registers_declared_map.add_scope();
+        for block in block.merge_chain() {
+            self.validate_single_block_registers(block, registers_declared_map);
+        }
+        registers_declared_map.remove_scope();
+    }
 
+    fn validate_single_block_registers(
+        &self,
+        block: &Block,
+        registers_declared_map: &mut DeclaredRegisterTracker,
+    ) {
         block.input.inspect(|input| {
             registers_declared_map.declare_register(input.id, self);
         });
@@ -1242,12 +1252,6 @@ impl<'a> Validator<'a> {
         block.for_each_sub_block(registers_declared_map, &|registers_declared_map, sub_block| {
             self.validate_block_registers(sub_block, registers_declared_map);
         });
-
-        block.merge_block.as_ref().inspect(|merge_block| {
-            self.validate_block_registers(merge_block, registers_declared_map);
-        });
-
-        registers_declared_map.remove_scope();
     }
 
     fn validate_no_identical_types_with_different_ids(&self) {
@@ -2304,6 +2308,21 @@ impl<'a> Validator<'a> {
     fn validate_block_branch_instruction_have_valid_target(
         &self,
         block_meta_data_tracker: &mut Vec<BlockMetaData>,
+        block: &Block,
+    ) {
+        // A merge_block is logically a continuation of the block it is merged into, so every
+        // block in the merge chain is validated against the same parent BlockMetaData.
+        for current_block in block.merge_chain() {
+            self.validate_single_block_branch_instruction_have_valid_target(
+                block_meta_data_tracker,
+                current_block,
+            );
+        }
+    }
+
+    fn validate_single_block_branch_instruction_have_valid_target(
+        &self,
+        block_meta_data_tracker: &mut Vec<BlockMetaData>,
         current_block: &Block,
     ) {
         // validate current block's branch instruction
@@ -2543,16 +2562,6 @@ impl<'a> Validator<'a> {
                 },
             );
         }
-
-        // For merge_block, it logically is continuation of current_block, we will use
-        // current_block's parent BlockMetaData. No need to push current_block_meta_data to
-        // the block_meta_data_tracker.
-        current_block.merge_block.as_ref().inspect(|merge_block| {
-            self.validate_block_branch_instruction_have_valid_target(
-                block_meta_data_tracker,
-                merge_block,
-            );
-        });
     }
 
     fn validate_no_dead_code(&self) {

@@ -1134,6 +1134,17 @@ pub struct Block {
     pub case_blocks: Vec<Block>,
 }
 
+impl Drop for Block {
+    // Drops the merge chain iteratively, so that the stack depth does not grow with the length of
+    // the chain.
+    fn drop(&mut self) {
+        let mut next = self.merge_block.take();
+        while let Some(mut block) = next {
+            next = block.merge_block.take();
+        }
+    }
+}
+
 impl Block {
     pub fn new() -> Block {
         Block {
@@ -1388,6 +1399,10 @@ impl Block {
     // blocks of another block, for example to retrieve the terminating op of the loop condition.
     pub fn get_merge_chain_terminating_op(&self) -> &OpCode {
         self.get_merge_chain_last_block().get_terminating_op()
+    }
+
+    pub fn merge_chain(&self) -> impl Iterator<Item = &Block> {
+        std::iter::successors(Some(self), |block| block.merge_block.as_deref())
     }
 
     // Run a closure on the sub blocks, excluding the merge block.
