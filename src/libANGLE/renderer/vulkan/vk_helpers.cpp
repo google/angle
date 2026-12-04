@@ -13,6 +13,7 @@
 #include "common/unsafe_buffers.h"
 
 #include "common/aligned_memory.h"
+#include "common/span.h"
 #include "common/utilities.h"
 #include "common/vulkan/vk_headers.h"
 #include "image_util/loadimage.h"
@@ -4489,20 +4490,18 @@ void DynamicQueryPool::freeQuery(ContextVk *contextVk, QueryHelper *query)
 }
 
 // QueryResult implementation
-void QueryResult::setResults(uint64_t *results, uint32_t queryCount)
+void QueryResult::setResults(angle::Span<const uint64_t> results)
 {
     ASSERT(mResults[0] == 0 && mResults[1] == 0);
+    ASSERT(results.size() % mIntsPerResult == 0);
 
-    // Accumulate the query results.  For multiview, where multiple query indices are used to return
-    // the results, it's undefined how the results are distributed between indices, but the sum is
-    // guaranteed to be the desired result.
-    for (uint32_t query = 0; query < queryCount; ++query)
+    // Accumulate the query results.  `results` holds `mIntsPerResult` values per query.  For
+    // multiview, where multiple query indices are used to return the results, it's undefined how
+    // the results are distributed between indices, but the sum is guaranteed to be the desired
+    // result.
+    for (size_t index = 0; index < results.size(); ++index)
     {
-        for (uint32_t perQueryIndex = 0; perQueryIndex < mIntsPerResult; ++perQueryIndex)
-        {
-            mResults[perQueryIndex] +=
-                ANGLE_UNSAFE_TODO(results[query * mIntsPerResult + perQueryIndex]);
-        }
+        mResults[index % mIntsPerResult] += results[index];
     }
 }
 
@@ -4762,7 +4761,8 @@ VkResult QueryHelper::getResultImpl(ContextVk *contextVk,
 
     if (result == VK_SUCCESS)
     {
-        resultOut->setResults(results.data(), mQueryCount);
+        resultOut->setResults(
+            angle::Span(results).first(mQueryCount * resultOut->getIntsPerResult()));
     }
 
     return result;
@@ -6769,8 +6769,7 @@ angle::Result ImageHelper::initMemoryAndNonZeroFillIfNeeded(ErrorContext *contex
 angle::Result ImageHelper::initExternalMemory(ErrorContext *context,
                                               const MemoryProperties &memoryProperties,
                                               const VkMemoryRequirements &memoryRequirements,
-                                              uint32_t extraAllocationInfoCount,
-                                              const void **extraAllocationInfo,
+                                              angle::Span<const void *const> extraAllocationInfo,
                                               DeviceQueueIndex currentDeviceQueueIndex,
                                               VkMemoryPropertyFlags flags)
 {
@@ -6782,23 +6781,23 @@ angle::Result ImageHelper::initExternalMemory(ErrorContext *context,
         VK_IMAGE_ASPECT_MEMORY_PLANE_2_BIT_EXT,
         VK_IMAGE_ASPECT_MEMORY_PLANE_3_BIT_EXT,
     };
-    ASSERT(extraAllocationInfoCount <= kMaxMemoryPlanes);
+    ASSERT(extraAllocationInfo.size() <= kMaxMemoryPlanes);
 
     VkBindImagePlaneMemoryInfoKHR bindImagePlaneMemoryInfo = {};
     bindImagePlaneMemoryInfo.sType = VK_STRUCTURE_TYPE_BIND_IMAGE_PLANE_MEMORY_INFO;
 
     const VkBindImagePlaneMemoryInfoKHR *bindImagePlaneMemoryInfoPtr =
-        extraAllocationInfoCount == 1 ? nullptr : &bindImagePlaneMemoryInfo;
+        extraAllocationInfo.size() == 1 ? nullptr : &bindImagePlaneMemoryInfo;
 
     mAllocationSize       = memoryRequirements.size;
     mMemoryAllocationType = MemoryAllocationType::ImageExternal;
 
-    for (uint32_t memoryPlane = 0; memoryPlane < extraAllocationInfoCount; ++memoryPlane)
+    for (size_t memoryPlane = 0; memoryPlane < extraAllocationInfo.size(); ++memoryPlane)
     {
         bindImagePlaneMemoryInfo.planeAspect = kMemoryPlaneAspects[memoryPlane];
 
         VkMemoryRequirements planeMemoryRequirements = memoryRequirements;
-        if (extraAllocationInfoCount > 1)
+        if (extraAllocationInfo.size() > 1)
         {
             VkImagePlaneMemoryRequirementsInfo planeMemoryRequirementsInfo = {};
             planeMemoryRequirementsInfo.sType =
@@ -6817,11 +6816,10 @@ angle::Result ImageHelper::initExternalMemory(ErrorContext *context,
             planeMemoryRequirements = planeMemoryRequirements2.memoryRequirements;
         }
 
-        ANGLE_VK_TRY(context,
-                     AllocateImageMemoryWithRequirements(
-                         context, mMemoryAllocationType, flags, planeMemoryRequirements,
-                         ANGLE_UNSAFE_TODO(extraAllocationInfo[memoryPlane]),
-                         bindImagePlaneMemoryInfoPtr, &mImage, &mMemoryTypeIndex, &mDeviceMemory));
+        ANGLE_VK_TRY(context, AllocateImageMemoryWithRequirements(
+                                  context, mMemoryAllocationType, flags, planeMemoryRequirements,
+                                  extraAllocationInfo[memoryPlane], bindImagePlaneMemoryInfoPtr,
+                                  &mImage, &mMemoryTypeIndex, &mDeviceMemory));
     }
     mCurrentDeviceQueueIndex = currentDeviceQueueIndex;
     mIsReleasedToExternal    = false;

@@ -8,9 +8,10 @@
 //
 
 #include "libANGLE/renderer/vulkan/SurfaceVk.h"
-#include "common/unsafe_buffers.h"
 
 #include "common/debug.h"
+#include "common/span.h"
+#include "common/unsafe_buffers.h"
 #include "libANGLE/Context.h"
 #include "libANGLE/Display.h"
 #include "libANGLE/Surface.h"
@@ -533,13 +534,11 @@ void DestroyPresentHistory(vk::Renderer *renderer,
 }
 
 bool IsCompatiblePresentMode(vk::PresentMode mode,
-                             VkPresentModeKHR *compatibleModes,
-                             size_t compatibleModesCount)
+                             angle::Span<const VkPresentModeKHR> compatibleModes)
 {
-    VkPresentModeKHR vkMode              = vk::ConvertPresentModeToVkPresentMode(mode);
-    VkPresentModeKHR *compatibleModesEnd =
-        ANGLE_UNSAFE_TODO(compatibleModes + compatibleModesCount);
-    return std::find(compatibleModes, compatibleModesEnd, vkMode) != compatibleModesEnd;
+    VkPresentModeKHR vkMode = vk::ConvertPresentModeToVkPresentMode(mode);
+    return std::find(compatibleModes.begin(), compatibleModes.end(), vkMode) !=
+           compatibleModes.end();
 }
 
 impl::SurfaceSizeState GetSizeState(const std::atomic<impl::SurfaceSizeState> &sizeState)
@@ -2111,17 +2110,16 @@ angle::Result WindowSurfaceVk::queryAndAdjustSurfaceCaps(
 
                 // The implementation must always return the given present mode as compatible with
                 // itself.
-                ASSERT(IsCompatiblePresentMode(presentMode, compatiblePresentModesOut->data(),
-                                               compatiblePresentModesOut->size()));
+                ASSERT(IsCompatiblePresentMode(presentMode, *compatiblePresentModesOut));
 
                 // On Android we expect VK_PRESENT_MODE_SHARED_DEMAND_REFRESH_KHR and
                 // VK_PRESENT_MODE_SHARED_CONTINUOUS_REFRESH_KHR to be compatible.
-                ASSERT(!IsAndroid() || !IsSharedPresentMode(presentMode) ||
-                       IsCompatiblePresentMode(
-                           presentMode == vk::PresentMode::SharedDemandRefreshKHR
-                               ? vk::PresentMode::SharedContinuousRefreshKHR
-                               : vk::PresentMode::SharedDemandRefreshKHR,
-                           compatiblePresentModesOut->data(), compatiblePresentModesOut->size()));
+                ASSERT(
+                    !IsAndroid() || !IsSharedPresentMode(presentMode) ||
+                    IsCompatiblePresentMode(presentMode == vk::PresentMode::SharedDemandRefreshKHR
+                                                ? vk::PresentMode::SharedContinuousRefreshKHR
+                                                : vk::PresentMode::SharedDemandRefreshKHR,
+                                            *compatiblePresentModesOut));
             }
         }
 
@@ -2508,8 +2506,7 @@ angle::Result WindowSurfaceVk::checkSwapchainOutOfDate(vk::ErrorContext *context
     // from the error.  If the present mode is (incompatibly) changed, the swapchain needs to be
     // recreated as well.
     if (presentOutOfDate || isFailure ||
-        !IsCompatiblePresentMode(desiredSwapchainPresentMode, mCompatiblePresentModes.data(),
-                                 mCompatiblePresentModes.size()))
+        !IsCompatiblePresentMode(desiredSwapchainPresentMode, mCompatiblePresentModes))
     {
         invalidateSwapchain(context->getRenderer());
         mSwapchainPresentMode = desiredSwapchainPresentMode;
@@ -2884,8 +2881,7 @@ angle::Result WindowSurfaceVk::present(ContextVk *contextVk,
         // Update the present mode if necessary and possible
         vk::PresentMode desiredSwapchainPresentMode = getDesiredSwapchainPresentMode();
         if (mSwapchainPresentMode != desiredSwapchainPresentMode &&
-            IsCompatiblePresentMode(desiredSwapchainPresentMode, mCompatiblePresentModes.data(),
-                                    mCompatiblePresentModes.size()))
+            IsCompatiblePresentMode(desiredSwapchainPresentMode, mCompatiblePresentModes))
         {
             presentMode = vk::ConvertPresentModeToVkPresentMode(desiredSwapchainPresentMode);
 

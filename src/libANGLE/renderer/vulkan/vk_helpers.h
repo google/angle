@@ -11,6 +11,7 @@
 
 #include "common/MemoryBuffer.h"
 #include "common/SimpleMutex.h"
+#include "common/span.h"
 #include "common/unsafe_buffers.h"
 #include "libANGLE/renderer/vulkan/MemoryTracking.h"
 #include "libANGLE/renderer/vulkan/Suballocation.h"
@@ -598,7 +599,8 @@ class QueryResult final
     }
 
     size_t getDataSize() const { return mIntsPerResult * sizeof(uint64_t); }
-    void setResults(uint64_t *results, uint32_t queryCount);
+    uint32_t getIntsPerResult() const { return mIntsPerResult; }
+    void setResults(angle::Span<const uint64_t> results);
     uint64_t getResult(size_t index) const
     {
         ASSERT(index < mIntsPerResult);
@@ -2393,8 +2395,7 @@ class ImageHelper final : public Resource, public angle::Subject
     angle::Result initExternalMemory(ErrorContext *context,
                                      const MemoryProperties &memoryProperties,
                                      const VkMemoryRequirements &memoryRequirements,
-                                     uint32_t extraAllocationInfoCount,
-                                     const void **extraAllocationInfo,
+                                     angle::Span<const void *const> extraAllocationInfo,
                                      DeviceQueueIndex currentDeviceQueueIndex,
                                      VkMemoryPropertyFlags flags);
 
