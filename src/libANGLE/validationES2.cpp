@@ -1713,6 +1713,7 @@ bool ValidateES2TexImageParameters(const Context *context,
             // GetSizedFormatInternal (which resolves to the canonical sized format) and
             // GetInternalFormatInfo (which might return GL_BGRA_EXT itself) to handle all cases.
             bool isSizedFormatSpecialCase = textureSizedInternalFormat == GL_RGBX8_ANGLE ||
+                                            textureSizedInternalFormat == GL_BGRX8_ANGLEX ||
                                             textureSizedInternalFormat == GL_BGRA8_EXT;
             if (!isSizedFormatSpecialCase &&
                 textureSizedInternalFormat !=
