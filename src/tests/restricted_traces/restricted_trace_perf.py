@@ -1035,11 +1035,16 @@ def run_traces(args, extra_args):
 
     android_version = run_adb_shell_command('getprop ro.build.fingerprint').strip()
     angle_version = args.angle_version or get_angle_version()
+    if args.renderer == 'native':
+        version_line = args.angle_version or ('Native driver (trace replay app built from %s)' %
+                                              angle_version)
+    else:
+        version_line = 'ANGLE: ' + angle_version
     # test_time = run_command('date \"+%Y%m%d\"').stdout.read().strip()
 
     if output_writer:
         output_writer.writerow([
-            "\"Android: " + android_version + "\n" + "ANGLE: " + angle_version + "\n" +
+            "\"Android: " + android_version + "\n" + version_line + "\n" +
             #  "Date: " + test_time + "\n" +
             "Source: " + raw_data_filename + "\n" + "Args: " + logged_args() + "\""
         ])
@@ -2171,11 +2176,12 @@ def main():
         '--compare-frame-times',
         help='Record per-frame times for each run into frame_times.<output-tag>/ and compare each '
         'frame\'s first (cold) pass against its later (warm) passes, for native vs. ANGLE (see '
-        'frame_times_summary.py). Writes frame_summary.<output-tag>.csv and '
-        'frame_summary.<output-tag>.frames.csv. With --cold-run, a second pass through the trace '
-        'is added in the same process and wall_time reports the first pass only. Other modes '
-        'already repeat the trace, though note the warmup pass of --fixedtime finishes every '
-        'frame.',
+        'frame_times_summary.py). Writes frame_summary.<output-tag>.csv, '
+        'frame_summary.<output-tag>.frames.csv, and .cold_vs_warm.csv and .all_frames.csv for '
+        'each renderer. With --cold-run, a second pass through the '
+        'trace is added in the same process and wall_time reports the first pass only. Other '
+        'modes already repeat the trace, though note the warmup pass of --fixedtime finishes '
+        'every frame.',
         action='store_true',
         default=False)
     parser.add_argument(
