@@ -11732,6 +11732,45 @@ TEST_P(LargeRenderbufferTest, DepthComponent24NPOT16385)
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
 }
 
+// Test that NPOT depth renderbuffers whose power-of-two-rounded driver size wraps around 32 bits
+// generate GL_OUT_OF_MEMORY when rejectRenderbufferStorageWrappingDriverSize is enabled.  Unlike
+// the sizes in the tests above, these are not already rejected by the frontend's size limit.
+TEST_P(LargeRenderbufferTest, DepthComponent16NPOTWrap)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::RejectRenderbufferStorageWrappingDriverSize));
+
+    // The multisampled size is rounded up to 16384, so with 4 bytes per pixel and 4 samples it
+    // takes 2^32 bytes.  The single-sampled size is rounded up to 32768, so with 4 bytes per pixel
+    // it also takes 2^32 bytes.
+    constexpr GLsizei kMultisampleSize  = 8193;
+    constexpr GLsizei kSingleSampleSize = 16385;
+    constexpr GLsizei kSamples          = 4;
+
+    GLint maxRenderbufferSize = 0;
+    glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &maxRenderbufferSize);
+    GLint maxSamples = 0;
+    glGetInternalformativ(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, GL_SAMPLES, 1, &maxSamples);
+    ANGLE_SKIP_TEST_IF(maxRenderbufferSize < kMultisampleSize || maxSamples < kSamples);
+
+    {
+        GLRenderbuffer renderbuffer;
+        glBindRenderbuffer(GL_RENDERBUFFER, renderbuffer);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, kSamples, GL_DEPTH_COMPONENT16,
+                                         kMultisampleSize, kMultisampleSize);
+        EXPECT_GL_ERROR(GL_OUT_OF_MEMORY);
+    }
+
+    if (maxRenderbufferSize >= kSingleSampleSize)
+    {
+        GLRenderbuffer renderbuffer;
+        glBindRenderbuffer(GL_RENDERBUFFER, renderbuffer);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, kSingleSampleSize,
+                              kSingleSampleSize);
+        EXPECT_GL_ERROR(GL_OUT_OF_MEMORY);
+    }
+}
+
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(LargeRenderbufferTest);
 ANGLE_INSTANTIATE_TEST_ES3_AND(
     LargeRenderbufferTest,
