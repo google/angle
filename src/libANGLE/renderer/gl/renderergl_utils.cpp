@@ -2872,9 +2872,9 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     // from a framebuffer that has multiple color attachments.
     ANGLE_FEATURE_CONDITION(features, readPixelsViaSingleAttachmentFramebuffer, isPowerVR);
 
-    // Reject renderbuffer allocations with GL_OUT_OF_MEMORY if they would cause
-    // integer wraparound during size computation inside the driver.
-    // https://crbug.com/546644426
+    // Reject renderbuffer and multisampled texture allocations with GL_OUT_OF_MEMORY if they would
+    // cause integer wraparound during size computation inside the driver.
+    // https://crbug.com/546644426, https://crbug.com/593476391
     ANGLE_FEATURE_CONDITION(features, rejectRenderbufferStorageWrappingDriverSize, isPowerVR);
 
     // Clamp GL_MAX_TEXTURE_IMAGE_UNITS to 13 so programs exceeding 13 active fragment samplers
@@ -4066,6 +4066,94 @@ bool CountMaxVertexOutputs(
     }
 
     return true;
+}
+
+namespace
+{
+
+// Mirrors the PowerVR GLES driver's renderbuffer storage sizing closely enough
+// to predict when its 32-bit byte product wraps. Every adjustment here rounds
+// up, so a mismatch with a non-default driver configuration can only reject
+// more, never less. Multisampled textures are checked with the same model as a
+// precaution, with every layer counting towards the total.
+bool PowerVRStorageSizeWraps(GLenum internalformat, const gl::Extents &size, GLsizei samples)
+{
+    const gl::InternalFormat &formatInfo = gl::GetSizedInternalFormatInfo(internalformat);
+    const bool depthOrStencil            = formatInfo.depthBits > 0 || formatInfo.stencilBits > 0;
+
+    uint64_t allocationWidth  = static_cast<uint64_t>(std::max(size.width, 1));
+    uint64_t allocationHeight = static_cast<uint64_t>(std::max(size.height, 1));
+
+    if (depthOrStencil)
+    {
+        // Depth/stencil surfaces are aligned to the 32x32 ZLS tile and then,
+        // because the driver stores them twiddled, each axis is rounded up to
+        // a power of two before the byte product is formed.
+        constexpr uint64_t kZlsTile = 32;
+        allocationWidth             = roundUp(allocationWidth, kZlsTile);
+        allocationHeight            = roundUp(allocationHeight, kZlsTile);
+        allocationWidth             = gl::ceilPow2(static_cast<unsigned int>(allocationWidth));
+        allocationHeight            = gl::ceilPow2(static_cast<unsigned int>(allocationHeight));
+    }
+
+    // Driver bytes per pixel for the plane whose product is formed first.
+    uint64_t bytesPerPixel = formatInfo.pixelBytes;
+    if (formatInfo.depthBits > 0)
+    {
+        // Every depth-bearing plane is stored as 4 bytes per pixel.
+        bytesPerPixel = 4;
+    }
+    else if (formatInfo.stencilBits > 0)
+    {
+        bytesPerPixel = 1;
+    }
+    else if (internalformat == GL_RGB8)
+    {
+        // Stored as RGBX8 unless the driver build packs RGB8.
+        bytesPerPixel = 4;
+    }
+
+    // The packed float depth/stencil format is a 4-byte depth plane followed
+    // by a stencil plane of one quarter of that size.
+    const bool separateStencil = (internalformat == GL_DEPTH32F_STENCIL8);
+
+    // The driver rounds the requested sample count up to 2, 4 or 8 and scales
+    // the byte product by the same factor (ZLS extents 1x2, 2x2, 2x4).
+    uint64_t sampleScale = 1;
+    if (samples > 0)
+    {
+        sampleScale = (samples <= 2) ? 2 : ((samples <= 4) ? 4 : 8);
+    }
+
+    CheckedNumeric<uint64_t> bytes(bytesPerPixel);
+    bytes *= sampleScale;
+    bytes *= allocationWidth;
+    bytes *= allocationHeight;
+    bytes *= static_cast<uint64_t>(std::max(size.depth, 1));
+    if (separateStencil)
+    {
+        bytes += bytes / 4;
+    }
+
+    constexpr uint64_t kDriverWrap = uint64_t{1} << 32;
+    return !bytes.IsValid() || bytes.ValueOrDie() >= kDriverWrap;
+}
+
+}  // namespace
+
+angle::Result RejectIfDriverStorageSizeWraps(const gl::Context *context,
+                                             GLenum internalformat,
+                                             const gl::Extents &size,
+                                             GLsizei samples)
+{
+    if (!GetFeaturesGL(context).rejectRenderbufferStorageWrappingDriverSize.enabled)
+    {
+        return angle::Result::Continue;
+    }
+    ANGLE_CHECK(GetImplAs<ContextGL>(context),
+                !PowerVRStorageSizeWraps(internalformat, size, samples),
+                "Storage size exceeds the driver's 32-bit allocator", GL_OUT_OF_MEMORY);
+    return angle::Result::Continue;
 }
 
 }  // namespace rx

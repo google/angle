@@ -254,6 +254,15 @@ bool CountMaxVertexOutputs(
     const std::vector<gl::TransformFeedbackVarying> &linkedTransformFeedbackVaryings,
     size_t *outVertexOutputCount);
 
+// Generates GL_OUT_OF_MEMORY if rejectRenderbufferStorageWrappingDriverSize is enabled and the
+// PowerVR driver's 32-bit computation of the byte size of a renderbuffer or multisampled texture
+// with the given native internal format, size and sample count would wrap around.  size.depth is
+// the number of layers.
+angle::Result RejectIfDriverStorageSizeWraps(const gl::Context *context,
+                                             GLenum internalformat,
+                                             const gl::Extents &size,
+                                             GLsizei samples);
+
 }  // namespace rx
 
 #endif  // LIBANGLE_RENDERER_GL_RENDERERGLUTILS_H_

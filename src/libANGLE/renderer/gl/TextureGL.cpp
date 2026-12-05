@@ -3545,6 +3545,14 @@ angle::Result TextureGL::setStorageMultisample(const gl::Context *context,
     StateManagerGL *stateManager      = GetStateManagerGL(context);
     const angle::FeaturesGL &features = GetFeaturesGL(context);
 
+    const gl::InternalFormat &originalInternalFormatInfo =
+        gl::GetSizedInternalFormatInfo(internalformat);
+    nativegl::TexStorageFormat texStorageFormat =
+        nativegl::GetTexStorageFormat(functions, features, internalformat);
+
+    ANGLE_TRY(
+        RejectIfDriverStorageSizeWraps(context, texStorageFormat.internalFormat, size, samples));
+
     if (mState.hasBeenBoundAsAttachment())
     {
         stateManager->flushQueriesIfNecessary();
@@ -3554,11 +3562,6 @@ angle::Result TextureGL::setStorageMultisample(const gl::Context *context,
     {
         onStateChange(angle::SubjectMessage::ObjectReallocated);
     }
-
-    const gl::InternalFormat &originalInternalFormatInfo =
-        gl::GetSizedInternalFormatInfo(internalformat);
-    nativegl::TexStorageFormat texStorageFormat =
-        nativegl::GetTexStorageFormat(functions, features, internalformat);
 
     stateManager->bindTexture(getType(), mTextureID);
 
