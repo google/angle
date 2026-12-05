@@ -96,7 +96,7 @@ image_struct_template = "{cond_begin}{{{image}, {image_initializer}}},{cond_end}
 
 image_fallback_template = """{{
 static constexpr ImageFormatInitInfo kInfo[] = {{{image_list}}};
-initImageFallback(renderer, kInfo, ArraySize(kInfo));
+initImageFallback(renderer, kInfo);
 }}"""
 
 buffer_basic_template = """mActualBufferFormatID = {buffer};
@@ -109,7 +109,7 @@ buffer_struct_template = """{{{buffer}, {vk_buffer_format_is_packed},
 
 buffer_fallback_template = """{{
 static constexpr BufferFormatInitInfo kInfo[] = {{{buffer_list}}};
-initBufferFallback(renderer, kInfo, ArraySize(kInfo), {buffer_compressed_offset});
+initBufferFallback(renderer, kInfo, {buffer_compressed_offset});
 }}"""
 
 

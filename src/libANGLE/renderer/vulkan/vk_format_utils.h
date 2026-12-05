@@ -10,6 +10,7 @@
 #define LIBANGLE_RENDERER_VULKAN_VK_FORMAT_UTILS_H_
 
 #include "common/SimpleMutex.h"
+#include "common/span.h"
 #include "common/vulkan/vk_headers.h"
 #include "libANGLE/formatutils.h"
 #include "libANGLE/renderer/Format.h"
@@ -163,11 +164,10 @@ class Format final : private angle::NonCopyable
     void initialize(Renderer *renderer, const angle::Format &intendedAngleFormat);
 
     // These are used in the format table init.
-    void initImageFallback(Renderer *renderer, const ImageFormatInitInfo *info, int numInfo);
+    void initImageFallback(Renderer *renderer, angle::Span<const ImageFormatInitInfo> info);
     void initBufferFallback(Renderer *renderer,
-                            const BufferFormatInitInfo *fallbackInfo,
-                            int numInfo,
-                            int compressedStartIndex);
+                            angle::Span<const BufferFormatInitInfo> fallbackInfo,
+                            size_t compressedStartIndex);
 
     angle::FormatID mIntendedFormatID;
     GLenum mIntendedGLFormat;
