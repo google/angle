@@ -2679,11 +2679,19 @@ angle::Result TextureVk::redefineLevel(const gl::Context *context,
         ASSERT(layerIndex.get() ==
                (ownIndex.hasLayer() ? static_cast<uint32_t>(ownIndex.getLayerIndex()) : 0));
 
+        TextureLevelDefinition levelDefinition =
+            mImage->valid() &&
+                    IsTextureLevelDefinitionCompatibleWithImage(
+                        index.getType(), *mImage, levelIndex, size, format.getIntendedFormatID(),
+                        format.getActualImageFormatID(getRequiredFormatSupport()))
+                ? TextureLevelDefinition::Compatible
+                : TextureLevelDefinition::Incompatible;
+
         if (gl::IsArrayTextureType(index.getType()) || index.getType() == gl::TextureType::_3D)
         {
             // A multi-layer or 3D texture is being redefined, remove all updates to this level; the
             // number of layers/slices may have changed.
-            mImage->redefineLevels(contextVk, levelIndex, levelIndex);
+            mImage->redefineWholeLevel(contextVk, levelIndex, levelDefinition);
         }
         else
         {
@@ -2691,8 +2699,7 @@ angle::Result TextureVk::redefineLevel(const gl::Context *context,
             // done through glTexImage2D, one per cube face (i.e. layer) and so should not remove
             // updates to the other layers.
             ASSERT(index.getLayerCount() == 1);
-            mImage->redefineSingleSubresource(contextVk, levelIndex, layerIndex,
-                                              index.getLayerCount());
+            mImage->redefineSingleSubresource(contextVk, levelIndex, layerIndex, levelDefinition);
         }
 
         if (mImage->valid())
@@ -2701,12 +2708,6 @@ angle::Result TextureVk::redefineLevel(const gl::Context *context,
                 IsTextureLevelInAllocatedImage(*mImage, levelIndex)
                     ? TextureLevelAllocation::WithinAllocatedImage
                     : TextureLevelAllocation::OutsideAllocatedImage;
-            TextureLevelDefinition levelDefinition =
-                IsTextureLevelDefinitionCompatibleWithImage(
-                    index.getType(), *mImage, levelIndex, size, format.getIntendedFormatID(),
-                    format.getActualImageFormatID(getRequiredFormatSupport()))
-                    ? TextureLevelDefinition::Compatible
-                    : TextureLevelDefinition::Incompatible;
             if (TextureRedefineLevel(levelAllocation, levelDefinition, mState.getImmutableFormat(),
                                      mImage->getLevelCount(), index,
                                      mImage->getFirstAllocatedLevel(), &mRedefinedLevels.skip))

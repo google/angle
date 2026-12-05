@@ -8848,23 +8848,32 @@ void ImageHelper::removeStagedUpdates(ErrorContext *context,
     assertSubresourceUpdateRefCountsConsistent();
 }
 
-void ImageHelper::redefineLevels(ErrorContext *context,
-                                 gl::OwnerLevel levelGLStart,
-                                 gl::OwnerLevel levelGLEnd)
+void ImageHelper::redefineWholeLevel(ErrorContext *context,
+                                     gl::OwnerLevel levelIndexGL,
+                                     TextureLevelDefinition levelDefinition)
 {
-    removeStagedUpdates(context, levelGLStart, levelGLEnd);
+    removeStagedUpdates(context, levelIndexGL, levelIndexGL);
 
-    if (valid())
+    // For 3D and 2DArray textures, there are two ways the texture can be redefined:
+    //
+    // * Redefined with the same size and format: In this case, all that really happens is that the
+    //   texture subresource is reset, but otherwise the backing image is left alone.  The staged
+    //   updates are removed and the subresource is invalidated (which stages an emulated-format
+    //   clear if needed).
+    // * Redefined with a different size or format: In this case, the backing image has to be
+    //   recreated.  The staged updates are removed, but there is no point in invalidating the
+    //   subresource.  Emulated-format clears will be staged once the image is recreated.
+    //
+    // In particular, invalidation in the second case is problematic if it stages an emulated-format
+    // clear, as we need all staged updates to be removed before the image is recreated.
+    if (valid() && levelDefinition == TextureLevelDefinition::Compatible)
     {
-        for (gl::OwnerLevel level = levelGLStart; level <= levelGLEnd; ++level)
+        if (levelIndexGL >= getFirstAllocatedLevel() && levelIndexGL <= getLastAllocatedLevel())
         {
-            if (level >= getFirstAllocatedLevel() && level <= getLastAllocatedLevel())
+            invalidateEntireLevelContent(context, levelIndexGL);
+            if ((getAspectFlags() & VK_IMAGE_ASPECT_STENCIL_BIT) != 0)
             {
-                invalidateEntireLevelContent(context, level);
-                if ((getAspectFlags() & VK_IMAGE_ASPECT_STENCIL_BIT) != 0)
-                {
-                    invalidateEntireLevelStencilContent(context, level);
-                }
+                invalidateEntireLevelStencilContent(context, levelIndexGL);
             }
         }
     }
@@ -8876,18 +8885,19 @@ void ImageHelper::redefineLevels(ErrorContext *context,
 void ImageHelper::redefineSingleSubresource(ContextVk *contextVk,
                                             gl::OwnerLevel levelIndexGL,
                                             gl::OwnerLayer layerIndex,
-                                            uint32_t layerCount)
+                                            TextureLevelDefinition levelDefinition)
 {
-    removeSingleSubresourceStagedUpdates(contextVk, levelIndexGL, layerIndex, layerCount);
+    removeSingleSubresourceStagedUpdates(contextVk, levelIndexGL, layerIndex, 1);
 
-    if (valid())
+    // See comment in redefineWholeLevel
+    if (valid() && levelDefinition == TextureLevelDefinition::Compatible)
     {
         if (levelIndexGL >= getFirstAllocatedLevel() && levelIndexGL <= getLastAllocatedLevel())
         {
-            invalidateSubresourceContent(contextVk, levelIndexGL, layerIndex, layerCount, nullptr);
+            invalidateSubresourceContent(contextVk, levelIndexGL, layerIndex, 1, nullptr);
             if ((getAspectFlags() & VK_IMAGE_ASPECT_STENCIL_BIT) != 0)
             {
-                invalidateSubresourceStencilContent(contextVk, levelIndexGL, layerIndex, layerCount,
+                invalidateSubresourceStencilContent(contextVk, levelIndexGL, layerIndex, 1,
                                                     nullptr);
             }
         }
@@ -9761,7 +9771,7 @@ void ImageHelper::invalidateEntireLevelContent(vk::ErrorContext *context, gl::Ow
 {
     invalidateSubresourceContentImpl(
         context, level, gl::OwnerLayer(0),
-        mImageType == VK_IMAGE_TYPE_3D ? mExtents.depth : mLayerCount,
+        mImageType == VK_IMAGE_TYPE_3D ? getLevelExtents(toVkLevel(level)).depth : mLayerCount,
         static_cast<VkImageAspectFlagBits>(getIntendedAspectFlags() & ~VK_IMAGE_ASPECT_STENCIL_BIT),
         nullptr, nullptr);
 }
@@ -9791,10 +9801,10 @@ void ImageHelper::invalidateEntireLevelStencilContent(vk::ErrorContext *context,
 {
     if (getIntendedFormat().stencilBits > 0)
     {
-        invalidateSubresourceContentImpl(
-            context, level, gl::OwnerLayer(0),
-            mImageType == VK_IMAGE_TYPE_3D ? mExtents.depth : mLayerCount,
-            VK_IMAGE_ASPECT_STENCIL_BIT, nullptr, nullptr);
+        // Depth/stencil textures cannot be 3D.
+        ASSERT(mImageType != VK_IMAGE_TYPE_3D);
+        invalidateSubresourceContentImpl(context, level, gl::OwnerLayer(0), mLayerCount,
+                                         VK_IMAGE_ASPECT_STENCIL_BIT, nullptr, nullptr);
     }
 }
 

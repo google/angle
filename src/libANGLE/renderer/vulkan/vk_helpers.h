@@ -2675,13 +2675,13 @@ class ImageHelper final : public Resource, public angle::Subject
     void removeStagedUpdates(ErrorContext *context,
                              gl::OwnerLevel levelGLStart,
                              gl::OwnerLevel levelGLEnd);
-    void redefineLevels(ErrorContext *context,
-                        gl::OwnerLevel levelGLStart,
-                        gl::OwnerLevel levelGLEnd);
+    void redefineWholeLevel(ErrorContext *context,
+                            gl::OwnerLevel levelIndexGL,
+                            TextureLevelDefinition levelDefinition);
     void redefineSingleSubresource(ContextVk *contextVk,
                                    gl::OwnerLevel levelIndexGL,
                                    gl::OwnerLayer layerIndex,
-                                   uint32_t layerCount);
+                                   TextureLevelDefinition levelDefinition);
 
     angle::Result stagePartialClear(ContextVk *contextVk,
                                     const gl::Box &clearArea,
