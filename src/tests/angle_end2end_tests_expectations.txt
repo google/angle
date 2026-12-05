@@ -794,6 +794,7 @@
 40050019 WIN D3D11 : WebGL2GLSLTest.InitOutputParams/* = SKIP
 1456243 WIN D3D11 : WebGL2CompatibilityTest.DrawWithZeroSizedBuffer/* = SKIP
 42267092 WIN D3D11 : BlitFramebufferTest.FlippedBlits/* = SKIP
+42267092 WIN D3D11 : BlitFramebufferTest.Blit3DScaled/* = SKIP
 432303915 WIN D3D11 : GLSLTest.VerifyMaxFragmentUniformVectorsWithSamplers/* = SKIP
 432303915 WIN D3D11 : GLSLTest.VerifyMaxVertexUniformVectors/* = SKIP
 432303915 WIN D3D11 : GLSLTest.VerifyMaxVertexUniformVectorsWithSamplers/* = SKIP
@@ -1192,6 +1193,7 @@
 480069042 PIXEL10 GLES : BlitFramebufferTest.BlitDepthStencilPixelByPixel/* = SKIP
 480069042 PIXEL10 GLES : BlitFramebufferTest.BlitStencilToDefault/* = SKIP
 480069042 PIXEL10 GLES : BlitFramebufferTest.FlippedBlits/* = SKIP
+480069042 PIXEL10 GLES : BlitFramebufferTest.Blit3DScaled/* = SKIP
 480069042 PIXEL10 GLES : ClearTestES3.DrawAfterClearWithGaps/* = SKIP
 480069042 PIXEL10 GLES : ClearTestES3.MaskedIndexedClearMultipleAttachments/* = SKIP
 480069042 PIXEL10 GLES : ClearTextureEXTTest.Clear2DRGB/* = SKIP
@@ -2740,7 +2742,9 @@
 42266907 WGPU : BlitFramebufferTest.BlitSmallColorLargeDepthAttachments/* = SKIP
 42266907 WGPU : BlitFramebufferTest.BlitStencilScissoredScaled/* = SKIP
 42266907 WGPU : BlitFramebufferTest.Blit3DTo2DArray/* = SKIP
+42266907 WGPU : BlitFramebufferTest.Blit3DScaled/* = SKIP
 42266907 WGPU : BlitFramebufferTest.Blit2ArrayTo3D/* = SKIP
+42266907 WGPU : BlitFramebufferTest.Blit2DArrayScaled/* = SKIP
 578990332 WGPU : BlitFramebufferTest.BlitFromDepthCubeMapFaces/* = SKIP
 578990332 WGPU : BlitFramebufferTest.BlitFromDepthStencilCubeMapFaces/* = SKIP
 578990332 WGPU : BlitFramebufferTest.BlitToDepthStencilCubeMapSingleFace/* = SKIP

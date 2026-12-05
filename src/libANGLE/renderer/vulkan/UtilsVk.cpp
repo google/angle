@@ -3368,6 +3368,15 @@ angle::Result UtilsVk::setupBlitResolveGraphicsProgram(ContextVk *contextVk,
     shaderParams.flipY      = params.flipY;
     shaderParams.rotateXY   = 0;
 
+    // When sampling from a 2D array image, |srcLayer| is unnormalized.  But for 3D images it should
+    // be normalized.  Since linear filtering may be enabled, the specified slice must be at the
+    // center of the voxel.
+    if (isSrc3D)
+    {
+        shaderParams.srcLayer =
+            (shaderParams.srcLayer + 0.5f) / srcImage.getLevelExtents(params.srcMip).depth;
+    }
+
     // Potentially make adjustments for pre-rotation.  Depending on the angle some of the
     // shaderParams need to be adjusted.
     switch (params.rotation)
