@@ -1005,14 +1005,6 @@
                 "Reattach texture layer to framebuffer after calling TexImage3D to increase layer count on PowerVR Android."
             ],
             "issue": "http://crbug.com/499602793"
-        },
-        {
-            "name": "avoid_complex_expressions_in_struct_constructor",
-            "category": "Workarounds",
-            "description": [
-                "Remove complex expressions from struct constructors."
-            ],
-            "issue": "http://crbug.com/529509587"
         }
     ]
 }
