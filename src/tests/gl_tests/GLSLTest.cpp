@@ -868,6 +868,22 @@ class GLSLTest_ES31 : public GLSLTest
     void testTessellationTextureBufferAccess(const APIExtensionVersion usedExtension);
 };
 
+class GLSLTest_R32fImages : public GLSLTest_ES31
+{
+  protected:
+    struct ImageCase
+    {
+        GLenum target;
+        const char *suffix;
+        const char *coord;
+        const char *sizeCheck;
+        GLsizei depth;
+        const char *precision;
+    };
+
+    void testLoadStoreAtomicExchange(const ImageCase &imageCase);
+};
+
 // Tests the "init output variables" ANGLE shader translator option.
 class GLSLTest_ES3_InitShaderVariables : public GLSLTest
 {};
@@ -6771,7 +6787,7 @@ TEST_P(GLSLTest_ES31, ConsecutiveArraysOfArraysImage)
 }
 
 // Test that arrays of arrays of images of r32f format work when passed to functions.
-TEST_P(GLSLTest_ES31, ArraysOfArraysOfR32fImages)
+TEST_P(GLSLTest_R32fImages, ArraysOfArraysOfR32fImages)
 {
     // Skip if GL_OES_shader_image_atomic is not enabled.
     ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_OES_shader_image_atomic"));
@@ -6920,8 +6936,8 @@ void main(void)
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 
     // Verify
-    auto mapped = MapBufferRange<const GLfloat>(GL_SHADER_STORAGE_BUFFER, 0,
-                                                sizeof(kOutputInitData), GL_MAP_READ_BIT);
+    const Span<const GLfloat> mapped = MapBufferRange<const GLfloat>(
+        GL_SHADER_STORAGE_BUFFER, 0, sizeof(kOutputInitData), GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
 
     EXPECT_EQ(mapped[0], kImage2Data[0]);
@@ -6937,6 +6953,278 @@ void main(void)
     EXPECT_NEAR(mapped[9], kImage2Data[3], 0.0001f);
 
     glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
+}
+
+// Check reflection and readonly/writeonly access for r32f image arrays.
+// Use only four image uniforms to fit the ES3.1 minimum compute image uniform limit.
+TEST_P(GLSLTest_R32fImages, ReflectionAndAccessQualifiers)
+{
+    constexpr char kShader[] = R"(#version 310 es
+layout(local_size_x = 1) in;
+layout(binding = 0, r32f) readonly uniform highp image2D sourceImage[2];
+layout(binding = 2, r32f) writeonly uniform highp image2D destinationImage[2];
+void main()
+{
+    imageStore(destinationImage[1], ivec2(0), imageLoad(sourceImage[0], ivec2(0)) +
+                                            imageLoad(sourceImage[1], ivec2(0)));
+})";
+    ANGLE_GL_COMPUTE_PROGRAM(program, kShader);
+
+    GLint uniformCount = 0;
+    glGetProgramInterfaceiv(program, GL_UNIFORM, GL_ACTIVE_RESOURCES, &uniformCount);
+    EXPECT_EQ(2, uniformCount);
+    struct ImageUniform
+    {
+        const char *name;
+        GLint arraySize;
+        GLint binding;
+    };
+    constexpr ImageUniform kUniforms[] = {{"sourceImage", 2, 0}, {"destinationImage", 2, 2}};
+    constexpr GLsizei kPropCount       = 3;
+    constexpr std::array<GLenum, kPropCount> kProps = {GL_TYPE, GL_ARRAY_SIZE,
+                                                       GL_REFERENCED_BY_COMPUTE_SHADER};
+    for (const ImageUniform &uniform : kUniforms)
+    {
+        SCOPED_TRACE(uniform.name);
+        std::string resourceName = uniform.name;
+        if (uniform.arraySize > 1)
+        {
+            resourceName += "[0]";
+        }
+        GLuint index = glGetProgramResourceIndex(program, GL_UNIFORM, resourceName.c_str());
+        ASSERT_NE(GL_INVALID_INDEX, index);
+        std::array<GLint, kPropCount> values = {};
+        glGetProgramResourceiv(program, GL_UNIFORM, index, kPropCount, kProps.data(), kPropCount,
+                               nullptr, values.data());
+        EXPECT_EQ(GL_IMAGE_2D, values[0]);
+        EXPECT_EQ(uniform.arraySize, values[1]);
+        EXPECT_EQ(GL_TRUE, values[2]);
+        for (GLint element = 0; element < uniform.arraySize; ++element)
+        {
+            std::string name = uniform.name;
+            if (uniform.arraySize > 1)
+            {
+                name += "[" + std::to_string(element) + "]";
+            }
+            GLint location = glGetUniformLocation(program, name.c_str());
+            ASSERT_NE(-1, location);
+            GLint binding = -1;
+            glGetUniformiv(program, location, &binding);
+            EXPECT_EQ(uniform.binding + element, binding);
+        }
+    }
+    ASSERT_GL_NO_ERROR();
+
+    // Exercise readonly/writeonly access with the declared image formats, then verify the
+    // stored float through a sampler.
+    std::array<GLTexture, 4> textures;
+    constexpr std::array<GLfloat, 4> kRedValues = {-2.5f, 4.0f, 0.0f, 0.0f};
+    for (GLuint unit = 0; unit < textures.size(); ++unit)
+    {
+        glBindTexture(GL_TEXTURE_2D, textures[unit]);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_R32F, 1, 1);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RED, GL_FLOAT, &kRedValues[unit]);
+        glBindImageTexture(unit, textures[unit], 0, GL_FALSE, 0,
+                           unit < 2 ? GL_READ_ONLY : GL_WRITE_ONLY, GL_R32F);
+    }
+    glUseProgram(program);
+    glDispatchCompute(1, 1, 1);
+    glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT);
+    ASSERT_GL_NO_ERROR();
+
+    constexpr char kVerifyShader[] = R"(#version 310 es
+layout(local_size_x = 1) in;
+layout(binding = 0) uniform highp sampler2D destinationTexture;
+layout(binding = 0, std430) buffer Output {
+    highp vec4 value;
+} result;
+void main()
+{
+    result.value = texelFetch(destinationTexture, ivec2(0), 0);
+})";
+    ANGLE_GL_COMPUTE_PROGRAM(verifyProgram, kVerifyShader);
+    glUseProgram(verifyProgram);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, textures[3]);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    GLBuffer output;
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, output);
+    constexpr std::array<GLfloat, 4> kExpected = {1.5f, 0.0f, 0.0f, 1.0f};
+    glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof(kExpected), nullptr, GL_STATIC_READ);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, output);
+    glDispatchCompute(1, 1, 1);
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    const Span<const GLfloat> mapped = MapBufferRange<const GLfloat>(
+        GL_SHADER_STORAGE_BUFFER, 0, sizeof(kExpected), GL_MAP_READ_BIT);
+    ASSERT_EQ(kExpected.size(), mapped.size());
+    for (size_t i = 0; i < kExpected.size(); ++i)
+    {
+        EXPECT_EQ(kExpected[i], mapped[i]) << i;
+    }
+    glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Image operations must preserve size, float bits and default channels. A float image with a
+// different format must remain unchanged.
+void GLSLTest_R32fImages::testLoadStoreAtomicExchange(const ImageCase &imageCase)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_OES_shader_image_atomic"));
+    SCOPED_TRACE(std::string(imageCase.suffix) + " " + imageCase.precision);
+    std::ostringstream cs;
+    cs << "#version 310 es\n#extension GL_OES_shader_image_atomic : require\n";
+    switch (imageCase.target)
+    {
+        case GL_TEXTURE_2D:
+        case GL_TEXTURE_CUBE_MAP:
+        case GL_TEXTURE_3D:
+        case GL_TEXTURE_2D_ARRAY:
+            break;
+        case GL_TEXTURE_CUBE_MAP_ARRAY:
+            cs << "#extension GL_EXT_texture_cube_map_array : require\n";
+            break;
+        default:
+            UNREACHABLE();
+            break;
+    }
+    cs << "#define IMAGE image" << imageCase.suffix << "\n#define POSITION " << imageCase.coord
+       << "\n#define SIZE_OK(s) (" << imageCase.sizeCheck << ")\n"
+       << "#define PRECISION " << imageCase.precision << R"(
+precision highp float;
+precision highp int;
+layout(local_size_x = 1) in;
+layout(binding = 0, r32f) coherent uniform PRECISION IMAGE img;
+layout(binding = 1, rgba32f) readonly uniform highp IMAGE other;
+uniform uvec2 dataBits;
+layout(binding = 0, std430) buffer Output {
+    uvec4 loaded[3];
+    uvec4 exchangeAndSize;
+    vec4 unchanged;
+} result;
+void main()
+{
+    result.loaded[0] = floatBitsToUint(imageLoad(img, POSITION));
+    imageStore(img, POSITION, vec4(uintBitsToFloat(dataBits.x)));
+    memoryBarrierImage();
+    result.loaded[1] = floatBitsToUint(imageLoad(img, POSITION));
+    result.exchangeAndSize = uvec4(
+        floatBitsToUint(imageAtomicExchange(img, POSITION, uintBitsToFloat(dataBits.y))),
+        uint(SIZE_OK(imageSize(img))), 0u, 0u);
+    memoryBarrierImage();
+    result.loaded[2] = floatBitsToUint(imageLoad(img, POSITION));
+    result.unchanged = imageLoad(other, POSITION);
+})";
+    ANGLE_GL_COMPUTE_PROGRAM(program, cs.str().c_str());
+    glUseProgram(program);
+    // Store -0.0, then exchange it with -7.25.  Numeric conversions would not preserve
+    // their bit patterns.
+    glUniform2ui(glGetUniformLocation(program, "dataBits"), 0x80000000u, 0xc0e80000u);
+
+    std::array<GLTexture, 2> textures;
+    for (GLuint unit = 0; unit < 2; ++unit)
+    {
+        const GLenum internalFormat = unit == 0 ? GL_R32F : GL_RGBA32F;
+        const GLenum format         = unit == 0 ? GL_RED : GL_RGBA;
+        const size_t components     = unit == 0 ? 1 : 4;
+        std::vector<GLfloat> data(4 * imageCase.depth * components, unit == 0 ? -2.5f : 0.25f);
+        glBindTexture(imageCase.target, textures[unit]);
+        GLboolean layered = GL_TRUE;
+        switch (imageCase.target)
+        {
+            case GL_TEXTURE_2D:
+                glTexStorage2D(imageCase.target, 1, internalFormat, 2, 2);
+                glTexSubImage2D(imageCase.target, 0, 0, 0, 2, 2, format, GL_FLOAT, data.data());
+                layered = GL_FALSE;
+                break;
+            case GL_TEXTURE_CUBE_MAP:
+                glTexStorage2D(imageCase.target, 1, internalFormat, 2, 2);
+                for (GLsizei face = 0; face < imageCase.depth; ++face)
+                {
+                    glTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, 0, 0, 2, 2, format,
+                                    GL_FLOAT, data.data());
+                }
+                break;
+            case GL_TEXTURE_3D:
+            case GL_TEXTURE_2D_ARRAY:
+            case GL_TEXTURE_CUBE_MAP_ARRAY:
+                glTexStorage3D(imageCase.target, 1, internalFormat, 2, 2, imageCase.depth);
+                glTexSubImage3D(imageCase.target, 0, 0, 0, 0, 2, 2, imageCase.depth, format,
+                                GL_FLOAT, data.data());
+                break;
+            default:
+                UNREACHABLE();
+                break;
+        }
+        glBindImageTexture(unit, textures[unit], 0, layered, 0,
+                           unit == 0 ? GL_READ_WRITE : GL_READ_ONLY, internalFormat);
+    }
+
+    using ResultVector                              = std::array<GLuint, 4>;
+    constexpr std::array<ResultVector, 5> kExpected = {{
+        {0xc0200000u, 0, 0, 0x3f800000u},                      // Initial (-2.5, 0, 0, 1)
+        {0x80000000u, 0, 0, 0x3f800000u},                      // Stored (-0.0, 0, 0, 1)
+        {0xc0e80000u, 0, 0, 0x3f800000u},                      // After exchange (-7.25, 0, 0, 1)
+        {0x80000000u, 1, 0, 0},                                // Previous value and size check
+        {0x3e800000u, 0x3e800000u, 0x3e800000u, 0x3e800000u},  // Unchanged rgba32f
+    }};
+    GLBuffer output;
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, output);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof(kExpected), nullptr, GL_STATIC_READ);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, output);
+    ASSERT_GL_NO_ERROR();
+
+    glDispatchCompute(1, 1, 1);
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    const Span<const ResultVector> mapped = MapBufferRange<const ResultVector>(
+        GL_SHADER_STORAGE_BUFFER, 0, sizeof(kExpected), GL_MAP_READ_BIT);
+    ASSERT_EQ(kExpected.size(), mapped.size());
+    for (size_t i = 0; i < kExpected.size(); ++i)
+    {
+        EXPECT_EQ(kExpected[i], mapped[i]) << i;
+    }
+    glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test r32f image operations and float bit preservation for 2D images.
+TEST_P(GLSLTest_R32fImages, LoadStoreAtomicExchange2D)
+{
+    testLoadStoreAtomicExchange({GL_TEXTURE_2D, "2D", "ivec2(1)", "s == ivec2(2)", 1, "highp"});
+}
+
+// Test that mediump r32f images preserve float bit patterns during image operations.
+TEST_P(GLSLTest_R32fImages, LoadStoreAtomicExchange2DMediump)
+{
+    testLoadStoreAtomicExchange({GL_TEXTURE_2D, "2D", "ivec2(1)", "s == ivec2(2)", 1, "mediump"});
+}
+
+// Test r32f image operations and size queries for 3D images.
+TEST_P(GLSLTest_R32fImages, LoadStoreAtomicExchange3D)
+{
+    testLoadStoreAtomicExchange({GL_TEXTURE_3D, "3D", "ivec3(1)", "s == ivec3(2)", 2, "highp"});
+}
+
+// Test r32f image operations on a nonzero layer of a 2D array image.
+TEST_P(GLSLTest_R32fImages, LoadStoreAtomicExchange2DArray)
+{
+    testLoadStoreAtomicExchange(
+        {GL_TEXTURE_2D_ARRAY, "2DArray", "ivec3(1)", "s == ivec3(2)", 2, "highp"});
+}
+
+// Test r32f image operations on the last face of a cube map.
+TEST_P(GLSLTest_R32fImages, LoadStoreAtomicExchangeCube)
+{
+    testLoadStoreAtomicExchange(
+        {GL_TEXTURE_CUBE_MAP, "Cube", "ivec3(1, 1, 5)", "s == ivec2(2)", 6, "highp"});
+}
+
+// Test r32f image operations on a face in the second cube of a cube map array.
+TEST_P(GLSLTest_R32fImages, LoadStoreAtomicExchangeCubeArray)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_texture_cube_map_array"));
+    testLoadStoreAtomicExchange(
+        {GL_TEXTURE_CUBE_MAP_ARRAY, "CubeArray", "ivec3(1, 1, 7)", "s == ivec3(2)", 12, "highp"});
 }
 
 // Check that imageLoad gives the correct color after clearing the texture -- anglebug.com/42265826
@@ -32081,6 +32369,10 @@ ANGLE_INSTANTIATE_TEST_ES31_AND(
     ES31_VULKAN().enable(Feature::ForceInitShaderVariables),
     ES31_VULKAN().enable(Feature::VaryingsRequireMatchingPrecisionInSpirv),
     ES31_VULKAN().disable(Feature::SupportsSPIRV14));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTest_R32fImages);
+ANGLE_INSTANTIATE_TEST_ES31_AND(GLSLTest_R32fImages,
+                                ES31_VULKAN().enable(Feature::EmulateR32fImageAtomicExchange));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTest_ES3_InitShaderVariables);
 ANGLE_INSTANTIATE_TEST(

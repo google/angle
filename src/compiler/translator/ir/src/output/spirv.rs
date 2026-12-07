@@ -77,4 +77,8 @@ pub fn generate(ir: &mut IR, options: &compile::Options) {
             transform::spirv::vertex_pass1::Options { driver_uniforms: &driver_uniforms };
         transform::run!(spirv::vertex_pass1, ir, &transform_options);
     }
+
+    if stats.has_r32f_image_uniform && options.emulate_r32f_image_atomic_exchange {
+        transform::run!(spirv::rewrite_r32f_images, ir);
+    }
 }

@@ -46,6 +46,7 @@ pub mod hlsl {
 pub mod msl {}
 #[cfg(angle_enable_spirv)]
 pub mod spirv {
+    pub mod rewrite_r32f_images;
     mod vertex_instance_id;
     pub mod vertex_pass1;
 }

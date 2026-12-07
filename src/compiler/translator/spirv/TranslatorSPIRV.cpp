@@ -815,13 +815,13 @@ bool TranslatorSPIRV::translateImpl(TIntermBlock *root,
                 return false;
             }
         }
-    }
 
-    if (r32fImageCount > 0 && compileOptions.emulateR32fImageAtomicExchange)
-    {
-        if (!RewriteR32fImages(this, root, &getSymbolTable()))
+        if (r32fImageCount > 0 && compileOptions.emulateR32fImageAtomicExchange)
         {
-            return false;
+            if (!RewriteR32fImages(this, root, &getSymbolTable()))
+            {
+                return false;
+            }
         }
     }
 

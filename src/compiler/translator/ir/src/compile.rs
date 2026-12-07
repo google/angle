@@ -222,6 +222,8 @@ mod ffi {
         add_vulkan_xfb_emulation_support_code: bool,
         // Add texelFetchOffset offsets to coordinates before fetching.
         rewrite_texel_fetch_offset: bool,
+        // Emulate imageAtomicExchange on r32f images using r32ui images and bit casts.
+        emulate_r32f_image_atomic_exchange: bool,
 
         // Whether the ANGLE_pixel_local_storage extension has been used and there are PLS uniforms
         // to rewrite.

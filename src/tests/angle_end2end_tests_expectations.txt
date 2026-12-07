@@ -911,6 +911,7 @@
 454827197 PIXEL4ORXL GLES : GLSLConstantFoldingTest_ES31.NamedArrayOfArrayIndex/* = SKIP
 454827197 PIXEL4ORXL GLES : GLSLTest_ES31.ArrayOfArrayConstantFolding/* = SKIP
 454827197 PIXEL4ORXL GLES : GLSLTest_ES31.ArrayOfArrayConstantFoldingLocal/* = SKIP
+594572114 PIXEL4ORXL GLES : GLSLTest_R32fImages.LoadStoreAtomicExchange2DMediump/* = SKIP
 42265301 PIXEL4ORXL GLES : GeometryShaderTest.RedeclareGlIn/* = SKIP
 42265301 PIXEL4ORXL GLES : GeometryShaderTest.RedeclareGlInBeforeInputSize/* = SKIP
 42265301 PIXEL4ORXL GLES : GeometryShaderTest.RedeclareGlInBeforeInputSizeButUnused/* = SKIP
@@ -1309,6 +1310,13 @@
 536042538 PIXEL10 GLES : FramebufferTest_ES31.MultisampleResolveWithBlitInto3DTexture/* = SKIP
 379700129 PIXEL10 GLES : FramebufferTest_ES31_MSAA.MultisampleStencilSampling/* = SKIP
 480069042 PIXEL10 GLES : GLSLConstantFoldingTest_ES31.NamedArrayOfArrayIndex/* = SKIP
+480069042 PIXEL10 GLES : GLSLTest_R32fImages.ReflectionAndAccessQualifiers/* = SKIP
+480069042 PIXEL10 GLES : GLSLTest_R32fImages.LoadStoreAtomicExchange2D/* = SKIP
+480069042 PIXEL10 GLES : GLSLTest_R32fImages.LoadStoreAtomicExchange2DMediump/* = SKIP
+480069042 PIXEL10 GLES : GLSLTest_R32fImages.LoadStoreAtomicExchange2DArray/* = SKIP
+480069042 PIXEL10 GLES : GLSLTest_R32fImages.LoadStoreAtomicExchange3D/* = SKIP
+480069042 PIXEL10 GLES : GLSLTest_R32fImages.LoadStoreAtomicExchangeCube/* = SKIP
+480069042 PIXEL10 GLES : GLSLTest_R32fImages.LoadStoreAtomicExchangeCubeArray/* = SKIP
 480069042 PIXEL10 GLES : GLSLTest_ES31.ArrayOfArrayConstantFolding/* = SKIP
 480069042 PIXEL10 GLES : GLSLTest_ES31.ArrayOfArrayConstantFoldingLocal/* = SKIP
 480069042 PIXEL10 GLES : GLSLTest.SwizzledChainedAssign/* = SKIP
