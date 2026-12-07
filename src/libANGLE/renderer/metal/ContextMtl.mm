@@ -79,6 +79,17 @@ constexpr uint32_t kMaxTriFanLineLoopBuffersPerFrame = 10;
         }                                                                                   \
     }
 
+angle::Result AllocateBufferFromPool(ContextMtl *context,
+                                     size_t indicesToReserve,
+                                     mtl::BufferPool *pool,
+                                     mtl::BufferSlice *outBuffer)
+{
+    pool->releaseInFlightBuffers(context);
+    ANGLE_TRY(pool->allocate(context, indicesToReserve * sizeof(uint32_t), outBuffer));
+
+    return angle::Result::Continue;
+}
+
 angle::Result AllocateTriangleFanBufferFromPool(ContextMtl *context,
                                                 GLsizei vertexCount,
                                                 mtl::BufferPool *pool,
@@ -88,20 +99,8 @@ angle::Result AllocateTriangleFanBufferFromPool(ContextMtl *context,
     uint32_t numIndices;
     ANGLE_TRY(mtl::GetTriangleFanIndicesCount(context, vertexCount, &numIndices));
 
-    pool->releaseInFlightBuffers(context);
-    ANGLE_TRY(pool->allocate(context, numIndices * sizeof(uint32_t), outBuffer));
+    ANGLE_TRY(AllocateBufferFromPool(context, numIndices, pool, outBuffer));
     *numElemsOut = numIndices;
-
-    return angle::Result::Continue;
-}
-
-angle::Result AllocateBufferFromPool(ContextMtl *context,
-                                     GLsizei indicesToReserve,
-                                     mtl::BufferPool *pool,
-                                     mtl::BufferSlice *outBuffer)
-{
-    pool->releaseInFlightBuffers(context);
-    ANGLE_TRY(pool->allocate(context, indicesToReserve * sizeof(uint32_t), outBuffer));
 
     return angle::Result::Continue;
 }
@@ -652,7 +651,7 @@ angle::Result ContextMtl::drawLineLoopElements(const gl::Context *context,
         }
 
         mtl::BufferSlice genIdxBuffer;
-        uint32_t reservedIndices = count * 2;
+        const size_t reservedIndices = static_cast<size_t>(count) * 2;
         uint32_t genIndicesCount;
         ANGLE_TRY(
             AllocateBufferFromPool(this, reservedIndices, &mLineLoopIndexBuffer, &genIdxBuffer));

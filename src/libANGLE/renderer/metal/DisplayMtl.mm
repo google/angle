@@ -923,6 +923,9 @@ void DisplayMtl::ensureCapsInitialized() const
     // Metal doesn't support GL_TEXTURE_COMPARE_MODE=GL_NONE for shadow samplers
     mNativeLimitations.noShadowSamplerCompareModeNone = true;
 
+    mNativeLimitations.maxBufferBytes = static_cast<size_t>(
+        std::min<uint64_t>([mMetalDevice maxBufferLength], mtl::kMaxBufferLength));
+
     if (mFeatures.disableProgrammableBlending.enabled || !supportsAppleGPUFamily(1))
     {
         const MTLReadWriteTextureTier readWriteTextureTier = [mMetalDevice readWriteTextureSupport];
