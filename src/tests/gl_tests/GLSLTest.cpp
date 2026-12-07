@@ -560,9 +560,9 @@ class GLSLTest_TexelFetchOffset : public GLSLTest
 // [[barycentric_coord]] read (useBarycentricCoordinatesForHelperInvocations).
 //
 // The test draws a quad with a different projective q at each corner, so derivatives change along
-// the shared edge, once as one triangle strip and once as two draws of one triangle each. Helper
-// invocations cannot cross draws, so the two-draw image is correct, and the one-draw image must be
-// identical to it. The texture's mip levels have distinct colors.
+// the shared edge, once as one draw of two triangles and once as two draws of one triangle each.
+// Helper invocations cannot cross draws, so the two-draw image is correct, and the one-draw image
+// must be identical to it. The texture's mip levels have distinct colors.
 //
 // Metal Shader Validation (MTL_SHADER_VALIDATION=1, set by the test runner unless
 // --disable-debug-layers is passed) hides the driver bug, so without the workarounds the test only
@@ -622,9 +622,12 @@ void main()
 
     void drawProjectedQuad(GLuint program, const std::array<GLfloat, 4> &q, bool oneTrianglePerDraw)
     {
-        // Corners in triangle strip order: (0, 0), (1, 0), (0, 1), (1, 1). The shared edge runs
-        // from (1, 0) to (0, 1).
-        const std::array<GLfloat, 12> vertices = {0, 0, q[0], 1, 0, q[1], 0, 1, q[2], 1, 1, q[3]};
+        // Two CCW triangles sharing the diagonal from (1, 0) to (0, 1). Using GL_TRIANGLES with
+        // explicit vertex ordering ensures both triangles have identical vertex order and winding
+        // whether drawn in one draw call or two.
+        const std::array<GLfloat, 18> vertices = {
+            0, 0, q[0], 1, 0, q[1], 0, 1, q[2], 0, 1, q[2], 1, 0, q[1], 1, 1, q[3],
+        };
         GLBuffer buffer;
         glBindBuffer(GL_ARRAY_BUFFER, buffer);
         glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices.data(), GL_STATIC_DRAW);
@@ -642,12 +645,12 @@ void main()
         glClear(GL_COLOR_BUFFER_BIT);
         if (oneTrianglePerDraw)
         {
-            glDrawArrays(GL_TRIANGLE_STRIP, 0, 3);
-            glDrawArrays(GL_TRIANGLE_STRIP, 1, 3);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glDrawArrays(GL_TRIANGLES, 3, 3);
         }
         else
         {
-            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glDrawArrays(GL_TRIANGLES, 0, 6);
         }
         glDisableVertexAttribArray(cornerLocation);
         glDisableVertexAttribArray(qLocation);
