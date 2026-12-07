@@ -12,6 +12,7 @@
 
 #include <cassert>
 #include <cstdint>
+#include <limits>
 #include <random>
 #include <type_traits>
 #include "mtl_command_buffer.h"
@@ -319,7 +320,7 @@ inline void DrawIndexedCmd(id<MTLRenderCommandEncoder> encoder, IntermediateComm
     uint32_t indexCount            = stream->fetch<uint32_t>();
     MTLIndexType indexType         = stream->fetch<MTLIndexType>();
     id<MTLBuffer> indexBuffer      = stream->fetch<id<MTLBuffer>>();
-    size_t bufferOffset            = stream->fetch<size_t>();
+    uint32_t bufferOffset          = stream->fetch<uint32_t>();
     [encoder drawIndexedPrimitives:primitiveType
                         indexCount:indexCount
                          indexType:indexType
@@ -335,7 +336,7 @@ inline void DrawIndexedInstancedCmd(id<MTLRenderCommandEncoder> encoder,
     uint32_t indexCount            = stream->fetch<uint32_t>();
     MTLIndexType indexType         = stream->fetch<MTLIndexType>();
     id<MTLBuffer> indexBuffer      = stream->fetch<id<MTLBuffer>>();
-    size_t bufferOffset            = stream->fetch<size_t>();
+    uint32_t bufferOffset          = stream->fetch<uint32_t>();
     uint32_t instances             = stream->fetch<uint32_t>();
     [encoder drawIndexedPrimitives:primitiveType
                         indexCount:indexCount
@@ -353,7 +354,7 @@ inline void DrawIndexedInstancedBaseVertexBaseInstanceCmd(id<MTLRenderCommandEnc
     uint32_t indexCount            = stream->fetch<uint32_t>();
     MTLIndexType indexType         = stream->fetch<MTLIndexType>();
     id<MTLBuffer> indexBuffer      = stream->fetch<id<MTLBuffer>>();
-    size_t bufferOffset            = stream->fetch<size_t>();
+    uint32_t bufferOffset          = stream->fetch<uint32_t>();
     uint32_t instances             = stream->fetch<uint32_t>();
     int32_t baseVertex             = stream->fetch<int32_t>();
     uint32_t baseInstance          = stream->fetch<uint32_t>();
@@ -2166,6 +2167,8 @@ RenderCommandEncoder &RenderCommandEncoder::drawIndexed(MTLPrimitiveType primiti
         return *this;
     }
 
+    ASSERT(bufferOffset <= std::numeric_limits<uint32_t>::max());
+
     mHasDrawCalls = true;
     cmdBuffer().setReadDependency(indexBuffer, /*isRenderCommand=*/true);
 
@@ -2174,7 +2177,7 @@ RenderCommandEncoder &RenderCommandEncoder::drawIndexed(MTLPrimitiveType primiti
         .push(indexCount)
         .push(indexType)
         .push([indexBuffer->get() ANGLE_MTL_RETAIN])
-        .push(bufferOffset);
+        .push(static_cast<uint32_t>(bufferOffset));
 
     return *this;
 }
@@ -2194,6 +2197,8 @@ RenderCommandEncoder &RenderCommandEncoder::drawIndexedInstanced(MTLPrimitiveTyp
         return *this;
     }
 
+    ASSERT(bufferOffset <= std::numeric_limits<uint32_t>::max());
+
     mHasDrawCalls = true;
     cmdBuffer().setReadDependency(indexBuffer, /*isRenderCommand=*/true);
 
@@ -2202,7 +2207,7 @@ RenderCommandEncoder &RenderCommandEncoder::drawIndexedInstanced(MTLPrimitiveTyp
         .push(indexCount)
         .push(indexType)
         .push([indexBuffer->get() ANGLE_MTL_RETAIN])
-        .push(bufferOffset)
+        .push(static_cast<uint32_t>(bufferOffset))
         .push(instances);
 
     return *this;
@@ -2226,6 +2231,8 @@ RenderCommandEncoder &RenderCommandEncoder::drawIndexedInstancedBaseVertexBaseIn
         return *this;
     }
 
+    ASSERT(bufferOffset <= std::numeric_limits<uint32_t>::max());
+
     mHasDrawCalls = true;
     cmdBuffer().setReadDependency(indexBuffer, /*isRenderCommand=*/true);
 
@@ -2234,7 +2241,7 @@ RenderCommandEncoder &RenderCommandEncoder::drawIndexedInstancedBaseVertexBaseIn
         .push(indexCount)
         .push(indexType)
         .push([indexBuffer->get() ANGLE_MTL_RETAIN])
-        .push(bufferOffset)
+        .push(static_cast<uint32_t>(bufferOffset))
         .push(instances)
         .push(baseVertex)
         .push(baseInstance);
