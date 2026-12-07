@@ -2226,7 +2226,8 @@ bool ValidateCopyTexture3DANGLE(const Context *context,
 
     GLsizei sourceWidth  = static_cast<GLsizei>(source->getWidth(sourceTarget, sourceLevel));
     GLsizei sourceHeight = static_cast<GLsizei>(source->getHeight(sourceTarget, sourceLevel));
-    if (sourceWidth == 0 || sourceHeight == 0)
+    GLsizei sourceDepth  = static_cast<GLsizei>(source->getDepth(sourceTarget, sourceLevel));
+    if (sourceWidth == 0 || sourceHeight == 0 || sourceDepth == 0)
     {
         ANGLE_VALIDATION_ERROR(GL_INVALID_OPERATION, kInvalidSourceTextureSize);
         return false;
@@ -2235,6 +2236,21 @@ bool ValidateCopyTexture3DANGLE(const Context *context,
     if (dest->getImmutableFormat())
     {
         ANGLE_VALIDATION_ERROR(GL_INVALID_OPERATION, kDestinationImmutable);
+        return false;
+    }
+
+    if (ANGLE_UNLIKELY(!ValidateNotAttachmentWithActivePLS(context, entryPoint, dest->id())))
+    {
+        // Error already generated.
+        return false;
+    }
+
+    if (context->isHardenedContext() &&
+        !ValidateHardenedContextTextureLevelRedefine(
+            context, entryPoint, dest, destLevel, sourceWidth, sourceHeight, sourceDepth,
+            GetInternalFormatInfo(internalFormat, destType)))
+    {
+        // Error already generated
         return false;
     }
 
@@ -2326,6 +2342,12 @@ bool ValidateCopySubTexture3DANGLE(const Context *context,
         static_cast<size_t>(zoffset + depth) > dest->getDepth(destTarget, destLevel))
     {
         ANGLE_VALIDATION_ERROR(GL_INVALID_VALUE, kDestinationTextureTooSmall);
+        return false;
+    }
+
+    if (context->getState().isTextureBoundToActivePLS(dest->id()))
+    {
+        ANGLE_VALIDATION_ERROR(GL_INVALID_OPERATION, kPLSActiveBackingTextureModification);
         return false;
     }
 

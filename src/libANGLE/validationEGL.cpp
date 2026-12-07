@@ -24,6 +24,7 @@
 #include "libANGLE/Thread.h"
 #include "libANGLE/formatutils.h"
 #include "libANGLE/renderer/DisplayImpl.h"
+#include "libANGLE/validationES.h"
 
 #include <EGL/eglext.h>
 
@@ -5516,6 +5517,15 @@ bool ValidateBindTexImage(const ValidationContext *val,
         if (textureObject->getImmutableFormat())
         {
             val->setError(EGL_BAD_MATCH, "Target texture is immutable");
+            return false;
+        }
+
+        if (!ValidateNotAttachmentWithActivePLS(context, angle::EntryPoint::EGLBindTexImage,
+                                                textureObject->id()))
+        {
+            val->setError(EGL_BAD_PARAMETER,
+                          "Pixel local storage is active and the texture is attached to the draw "
+                          "framebuffer.");
             return false;
         }
     }
