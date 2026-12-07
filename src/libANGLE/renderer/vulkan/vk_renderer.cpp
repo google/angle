@@ -7071,7 +7071,6 @@ void Renderer::initFeatures(const vk::ExtensionNameList &deviceExtensionNames,
 
     // Off by default while pipeline binaries are tested.  Tests turn them on with
     // allowPipelineBinariesForTesting, which only takes effect where the extension is supported.
-    ANGLE_FEATURE_CONDITION(&mFeatures, allowPipelineBinariesForTesting, false);
     ANGLE_FEATURE_CONDITION(&mFeatures, preferPipelineBinaries,
                             mFeatures.supportsPipelineBinary.enabled &&
                                 mFeatures.allowPipelineBinariesForTesting.enabled);
@@ -7091,6 +7090,14 @@ void Renderer::initFeatures(const vk::ExtensionNameList &deviceExtensionNames,
     // from the libraries directly.
     ANGLE_FEATURE_CONDITION(&mFeatures, cachePipelineBinariesForLinkedPipelines,
                             isQualcommProprietary);
+
+    // On NVIDIA drivers (observed on Linux 595.104.02 through 620.70.06, and Windows 610.47
+    // through 621.47), vkGetPipelineKeyKHR with pPipelineCreateInfo == nullptr has an off-by-one
+    // stack write that corrupts a callee-saved register (%rbx on Linux, %rdi on Windows).  Per-
+    // pipeline vkGetPipelineKeyKHR and all other pipeline binary entry points are unaffected.
+    // Avoid calling the global key query and synthesize the key from VkPhysicalDeviceProperties
+    // instead.  http://anglebug.com/594728341  https://forums.developer.nvidia.com/t/373306
+    ANGLE_FEATURE_CONDITION(&mFeatures, avoidGlobalPipelineBinaryKeyQuery, isNvidia);
 
     // To avoid memory bloating due to using pipeline caches per program, the pipeline cache in the
     // renderer can be used.

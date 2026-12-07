@@ -66,7 +66,10 @@ same key, and so share one entry. How much state that covers varies by vendor.
 
 `PipelineBinariesCache::init()` queries the driver's **global key** when the renderer is
 initialized. It changes whenever previously captured binaries stop being valid, for example after a
-driver update.
+driver update. On drivers with `avoidGlobalPipelineBinaryKeyQuery` (such as NVIDIA, where calling
+`vkGetPipelineKeyKHR(device, nullptr, ...)` corrupts callee-saved registers), ANGLE synthesizes the
+global key from `VkPhysicalDeviceProperties` (`pipelineCacheUUID`, `vendorID`, `deviceID`, and
+`driverVersion`) instead.
 
 An entry is stored under:
 

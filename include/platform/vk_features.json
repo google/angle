@@ -2474,6 +2474,15 @@
             "issue": "http://anglebug.com/481364092"
         },
         {
+            "name": "avoid_global_pipeline_binary_key_query",
+            "category": "Workarounds",
+            "description": [
+                "Avoid calling vkGetPipelineKeyKHR with pPipelineCreateInfo == nullptr, and instead ",
+                "synthesize the global pipeline binary key from VkPhysicalDeviceProperties."
+            ],
+            "issue": "http://anglebug.com/594728341"
+        },
+        {
             "name": "disable_RGB888_recordable_bit",
             "category": "AppWorkarounds",
             "description": [

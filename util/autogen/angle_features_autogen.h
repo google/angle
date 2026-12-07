@@ -58,6 +58,7 @@ enum class Feature
     Avoid1BitAlphaTextureFormats,
     AvoidBindFragDataLocation,
     AvoidComplexExpressionsInStructConstructor,
+    AvoidGlobalPipelineBinaryKeyQuery,
     AvoidImageGhostOutsideRenderPass,
     AvoidInvisibleWindowSwapchainRecreate,
     AvoidOpSelectWithMismatchingRelaxedPrecision,
