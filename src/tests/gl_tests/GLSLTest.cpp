@@ -31131,6 +31131,300 @@ void main()
     }
 }
 
+// Test that an out-of-range lod passed to textureSize() in a dominating branch does not cause
+// the shader compiler to eliminate bounds clamping on dynamic gl_ClipDistance / gl_CullDistance
+// accesses.
+TEST_P(WebGL2GLSLTest, ClipCullDistanceOutOfBoundsClampWithTextureSizeBranch)
+{
+    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_ANGLE_clip_cull_distance"));
+
+    GLint maxClipDistances = 0;
+    glGetIntegerv(GL_MAX_CLIP_DISTANCES_EXT, &maxClipDistances);
+    ANGLE_SKIP_TEST_IF(maxClipDistances < 4);
+
+    GLint maxCullDistances = 0;
+    glGetIntegerv(GL_MAX_CULL_DISTANCES_EXT, &maxCullDistances);
+
+    GLTexture sampledTex;
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, sampledTex);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 4, 4);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    ASSERT_GL_NO_ERROR();
+
+    std::vector<std::string> builtins = {"gl_ClipDistance"};
+    if (maxCullDistances >= 4)
+    {
+        builtins.push_back("gl_CullDistance");
+    }
+
+    for (const std::string &builtin : builtins)
+    {
+        // The compiler might assume `if (index > 3u)` is unreachable due to UB from
+        // textureSize(u_tex, 32), conclude `index` is within range (`<= 3u`), and remove the
+        // bounds clamp on gl_ClipDistance[index] / gl_CullDistance[index].
+        const std::string vs = R"(#version 300 es
+#extension GL_ANGLE_clip_cull_distance : require
+precision highp float;
+precision highp int;
+in vec4 position;
+uniform sampler2D u_tex;
+uniform uvec4 u_params;
+out float )" + builtin + R"([4];
+flat out uvec4 v_result;
+void main()
+{
+    gl_Position = position;
+    uint scratch[8];
+    for (int k = 0; k < 8; k++)
+    {
+        scratch[k] = u_params.z;
+    }
+    uint index = u_params.y + uint(gl_VertexID & 1);
+    if (index > 3u)
+    {
+        ivec2 sz = textureSize(u_tex, 32);
+        scratch[(sz.x > 0) ? 7u : 0u] = 0u;
+    }
+    )" + builtin + R"([0] = 1.0;
+    )" + builtin + R"([1] = 2.0;
+    )" + builtin + R"([2] = 3.0;
+    )" + builtin + R"([3] = 4.0;
+    // Out-of-bounds write must clamp to index 3, overwriting 4.0 with 10.0.
+    )" + builtin + R"([index] = 10.0;
+    // Out-of-bounds read must also clamp to index 3, reading 10.0.
+    float readVal = )" + builtin +
+                               R"([index];
+    uint s = scratch[u_params.z & 7u] & u_params.z;
+    v_result = uvec4(uint()" + builtin +
+                               R"([3]) + s, uint(readVal), uint()" + builtin + R"([0]), uint()" +
+                               builtin + R"([2]));
+})";
+
+        constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+precision highp int;
+flat in uvec4 v_result;
+out vec4 outColor;
+void main()
+{
+    bool ok = (v_result.x == 10u) && (v_result.y == 10u) && (v_result.z == 1u) &&
+              (v_result.w == 3u);
+    outColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
+})";
+
+        ANGLE_GL_PROGRAM(program, vs.c_str(), kFS);
+        glUseProgram(program);
+
+        glUniform1i(glGetUniformLocation(program, "u_tex"), 0);
+        glUniform4ui(glGetUniformLocation(program, "u_params"), 5, 4, 0, 0);
+
+        drawQuad(program, "position", 0.5f, 1.0f, true);
+        ASSERT_GL_NO_ERROR();
+
+        EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green) << "Failed for " << builtin;
+        ASSERT_GL_NO_ERROR();
+    }
+}
+
+// Test that out-of-bounds dynamic indexing of non-sampler members in a struct containing samplers
+// is properly clamped even under a dominating UB branch.
+TEST_P(WebGL2GLSLTest, StructContainingSamplerOutOfBoundsClampWithTextureSizeBranch)
+{
+    constexpr char kStructSamplerFS[] = R"(#version 300 es
+precision highp float;
+precision highp int;
+struct S
+{
+    uvec4 v;
+    sampler2D t;
+};
+uniform S u_s[4];
+uniform sampler2D u_tex;
+uniform uvec4 u_params;
+out vec4 outColor;
+void main()
+{
+    uint scratch[8];
+    for (int k = 0; k < 8; k++)
+    {
+        scratch[k] = u_params.z;
+    }
+    uint index = u_params.y + uint(gl_FragCoord.x) * 0u;
+    if (index > 3u)
+    {
+        ivec2 sz = textureSize(u_tex, 32);
+        scratch[(sz.x > 0) ? 7u : 0u] = 0u;
+    }
+    uvec4 val = u_s[index].v + uvec4(scratch[u_params.z & 7u] & u_params.z);
+    vec4 texVal = texture(u_s[3].t, vec2(0.5));
+    bool ok = (val == uvec4(40u, 41u, 42u, 43u)) && (texVal.g > 0.5) && (texVal.r < 0.5);
+    outColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
+})";
+
+    std::array<GLTexture, 4> tex;
+    const std::array<GLColor, 4> texColors = {GLColor::red, GLColor::blue, GLColor::yellow,
+                                              GLColor::green};
+    for (int i = 0; i < 4; ++i)
+    {
+        glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, tex[i]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &texColors[i]);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+
+    GLTexture ubTex;
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, ubTex);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 4, 4);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    ASSERT_GL_NO_ERROR();
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kStructSamplerFS);
+    glUseProgram(program);
+    for (int i = 0; i < 4; ++i)
+    {
+        std::string vName = "u_s[" + std::to_string(i) + "].v";
+        std::string tName = "u_s[" + std::to_string(i) + "].t";
+        GLuint base       = static_cast<GLuint>((i + 1) * 10);
+        glUniform4ui(glGetUniformLocation(program, vName.c_str()), base, base + 1, base + 2,
+                     base + 3);
+        glUniform1i(glGetUniformLocation(program, tName.c_str()), i);
+    }
+    glUniform1i(glGetUniformLocation(program, "u_tex"), 4);
+    glUniform4ui(glGetUniformLocation(program, "u_params"), 5, 6, 0, 0);
+
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+    ASSERT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+}
+
+// Test that out-of-bounds loop indexing into WebGL1 sampler arrays, structs containing samplers,
+// and gl_FragData is properly clamped.
+TEST_P(WebGLGLSLTest, SamplerAndFragDataLoopOutOfBoundsClamp)
+{
+    // Out-of-bounds loop indexing into sampler arrays and structs containing samplers must clamp
+    // to the last element (index 1).
+    GLTexture tex0;
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, tex0);
+    GLColor color0(0, 0, 0, 255);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &color0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    GLTexture tex1;
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, tex1);
+    GLColor color1(0, 80, 0, 255);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &color1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    ASSERT_GL_NO_ERROR();
+
+    // i = 0 -> tex0 (g=0), i = 1 -> tex1 (g=80), i = 2 -> clamped to tex1 (g=80),
+    // i = 3 -> clamped to tex1 (g=80). Total g = 240.
+    constexpr char kSamplerLoopFS[] = R"(precision mediump float;
+uniform sampler2D u_s[2];
+void main()
+{
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < 4; ++i)
+    {
+        sum += texture2D(u_s[i], vec2(0.5));
+    }
+    gl_FragColor = vec4(sum.rgb, 1.0);
+})";
+
+    {
+        ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), kSamplerLoopFS);
+        glUseProgram(program);
+        glUniform1i(glGetUniformLocation(program, "u_s[0]"), 0);
+        glUniform1i(glGetUniformLocation(program, "u_s[1]"), 1);
+        drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(0, 240, 0, 255), 3);
+        glUseProgram(0);
+    }
+
+    constexpr char kStructSamplerLoopFS[] = R"(precision mediump float;
+struct S
+{
+    sampler2D t;
+};
+uniform S u_s[2];
+void main()
+{
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < 4; ++i)
+    {
+        sum += texture2D(u_s[i].t, vec2(0.5));
+    }
+    gl_FragColor = vec4(sum.rgb, 1.0);
+})";
+
+    {
+        ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), kStructSamplerLoopFS);
+        glUseProgram(program);
+        glUniform1i(glGetUniformLocation(program, "u_s[0].t"), 0);
+        glUniform1i(glGetUniformLocation(program, "u_s[1].t"), 1);
+        drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(0, 240, 0, 255), 3);
+        glUseProgram(0);
+    }
+
+    // Out-of-bounds loop indexing into gl_FragData (with EXT_draw_buffers) must clamp to the last
+    // valid draw buffer slot.
+    if (EnsureGLExtensionEnabled("GL_EXT_draw_buffers"))
+    {
+        GLint maxDrawBuffers = 0;
+        glGetIntegerv(GL_MAX_DRAW_BUFFERS_EXT, &maxDrawBuffers);
+        if (maxDrawBuffers >= 2)
+        {
+            std::string fragDataLoopFS = R"(#extension GL_EXT_draw_buffers : require
+precision mediump float;
+void main()
+{
+    gl_FragData[0] = vec4(0.0, 1.0, 0.0, 1.0);
+    for (int i = 1; i < )" + std::to_string(maxDrawBuffers + 2) +
+                                         R"(; ++i)
+    {
+        gl_FragData[i] = vec4(0.0, 0.0, 1.0, 1.0);
+    }
+})";
+
+            GLTexture rt0, rt1;
+            glBindTexture(GL_TEXTURE_2D, rt0);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 4, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glBindTexture(GL_TEXTURE_2D, rt1);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 4, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+
+            GLFramebuffer fb;
+            glBindFramebuffer(GL_FRAMEBUFFER, fb);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, rt0, 0);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, rt1, 0);
+            const GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+            glDrawBuffersEXT(2, bufs);
+            ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+            ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), fragDataLoopFS.c_str());
+            drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+            ASSERT_GL_NO_ERROR();
+
+            // Verify attachment 0 was not clobbered by OOB gl_FragData writes.
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, rt0, 0);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0);
+            EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, rt1, 0);
+            EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::blue);
+        }
+    }
+}
+
 // Test `bool_var ? bvec4(true) : bvec4(false)`
 TEST_P(GLSLTest_ES3, BoolSelectorBVecConstantValues)
 {

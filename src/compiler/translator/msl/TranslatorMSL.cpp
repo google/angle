@@ -852,16 +852,7 @@ class ObscureIndirectIndicesTraverser : public TIntermTraverser
         }
         const TType &leftType = leftNode->getType();
 
-        // Skip resource, interface-block, and fixed shader-output arrays that backends expect to
-        // resolve to constant binding slots (e.g. via loop unrolling) and cannot dynamically index
-        // with a uniform. Note that array members inside a UBO (e.g. ubo.u_array[i]) do not have
-        // leftType.isInterfaceBlock() == true, so they are still obscured.
-        const TQualifier qualifier = leftType.getQualifier();
-        if (IsOpaqueType(leftType.getBasicType()) || leftType.isStructureContainingSamplers() ||
-            leftType.isInterfaceBlock() || qualifier == EvqFragData ||
-            qualifier == EvqSecondaryFragDataEXT || qualifier == EvqFragmentOut ||
-            qualifier == EvqFragmentInOut || qualifier == EvqClipDistance ||
-            qualifier == EvqCullDistance)
+        if (!NeedsObscureIndirectIndex(leftType))
         {
             return true;
         }

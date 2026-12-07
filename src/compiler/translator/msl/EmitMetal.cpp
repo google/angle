@@ -1847,14 +1847,8 @@ bool GenMetalTraverser::visitBinary(Visit, TIntermBinary *binaryNode)
             }
             else
             {
-                const TQualifier qualifier = leftType.getQualifier();
                 const bool obscureWithExtractBits =
-                    mObscureIndirectIndicesWithExtractBits &&
-                    !IsOpaqueType(leftType.getBasicType()) &&
-                    !leftType.isStructureContainingSamplers() && !leftType.isInterfaceBlock() &&
-                    qualifier != EvqFragData && qualifier != EvqSecondaryFragDataEXT &&
-                    qualifier != EvqFragmentOut && qualifier != EvqFragmentInOut &&
-                    qualifier != EvqClipDistance && qualifier != EvqCullDistance;
+                    mObscureIndirectIndicesWithExtractBits && NeedsObscureIndirectIndex(leftType);
                 mOut << "ANGLE_int_clamp(";
                 if (obscureWithExtractBits)
                 {

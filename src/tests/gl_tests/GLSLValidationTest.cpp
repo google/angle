@@ -12577,6 +12577,103 @@ void main() { big[0][0] = 1.0; col = vec4(big[0][0]); })";
     validateError(GL_FRAGMENT_SHADER, kFS, "version");
 }
 
+// Verify that WebGL2 array types requiring constant indices (fragment outputs, uniform block
+// arrays, sampler arrays) reject non-constant indexing.
+TEST_P(WebGL2GLSLValidationTest, ConstantIndexArrayTypes)
+{
+    constexpr char kFragOutError[] =
+        "array indexes for fragment outputs must be constant integral expressions";
+    validateError(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+uniform int u;
+out vec4 o[2];
+void main() { o[u] = vec4(1.0); })",
+                  kFragOutError);
+
+    validateError(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+out vec4 o[2];
+void main() { for (int i = 0; i < 2; ++i) o[i] = vec4(1.0); })",
+                  kFragOutError);
+
+    validateError(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+uniform int u;
+out vec4 o;
+void main() { o = vec4(0.0); o[u] = 1.0; })",
+                  kFragOutError);
+
+    constexpr char kUboError[] =
+        "array indexes for uniform block arrays must be constant integral expressions";
+    validateError(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+uniform int u;
+uniform B { vec4 v; } b[2];
+out vec4 o;
+void main() { o = b[u].v; })",
+                  kUboError);
+
+    validateError(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+uniform B { vec4 v; } b[2];
+out vec4 o;
+void main() { o = vec4(0.0); for (int i = 0; i < 2; ++i) o += b[i].v; })",
+                  kUboError);
+
+    constexpr char kSamplerError[] =
+        "array index for samplers must be constant integral expressions";
+    validateError(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+uniform int u;
+uniform sampler2D s[2];
+out vec4 o;
+void main() { o = texture(s[u], vec2(0.5)); })",
+                  kSamplerError);
+
+    validateError(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+uniform sampler2D s[2];
+out vec4 o;
+void main() { o = vec4(0.0); for (int i = 0; i < 2; ++i) o += texture(s[i], vec2(0.5)); })",
+                  kSamplerError);
+}
+
+// Verify that WebGL1 resource and fragment-output arrays reject uniform indexing.
+TEST_P(WebGLGLSLValidationTest, ConstantIndexArrayTypes)
+{
+    constexpr char kIndexError[] = "Index expression can only contain const or loop symbols";
+    validateError(GL_FRAGMENT_SHADER, R"(precision mediump float;
+uniform int u;
+uniform sampler2D s[2];
+void main() { gl_FragColor = texture2D(s[u], vec2(0.5)); })",
+                  kIndexError);
+
+    validateError(GL_FRAGMENT_SHADER, R"(precision mediump float;
+struct S { sampler2D t; };
+uniform int u;
+uniform S s[2];
+void main() { gl_FragColor = texture2D(s[u].t, vec2(0.5)); })",
+                  kIndexError);
+
+    if (EnsureGLExtensionEnabled("GL_EXT_draw_buffers"))
+    {
+        validateError(GL_FRAGMENT_SHADER, R"(#extension GL_EXT_draw_buffers : require
+precision mediump float;
+uniform int u;
+void main() { gl_FragData[u] = vec4(1.0); })",
+                      kIndexError);
+    }
+
+    if (EnsureGLExtensionEnabled("GL_EXT_blend_func_extended"))
+    {
+        validateError(GL_FRAGMENT_SHADER, R"(#extension GL_EXT_blend_func_extended : require
+precision mediump float;
+uniform int u;
+void main() { gl_SecondaryFragDataEXT[u] = vec4(1.0); })",
+                      kIndexError);
+    }
+}
+
 class GLSLValidationTest_ES3_LimitVaryings : public GLSLValidationTest_ES3
 {};
 
