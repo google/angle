@@ -775,6 +775,66 @@ TEST_P(SimpleOperationTest, DrawLineStrip)
     }
 }
 
+// A gridSize x gridSize grid of squares tiling [-1, 1]^2. Each square is a triangle fan around its
+// center, with |segments| fan edges per square side.
+struct FanGrid
+{
+    std::vector<Vector3> vertices;
+    std::vector<std::vector<uint32_t>> fans;
+};
+
+FanGrid BuildFanGrid(int gridSize, int segments)
+{
+    const int latticeM = gridSize * segments;
+
+    FanGrid grid;
+    for (int y = 0; y <= latticeM; ++y)
+    {
+        for (int x = 0; x <= latticeM; ++x)
+        {
+            grid.vertices.emplace_back(-1.0f + 2.0f * x / latticeM, -1.0f + 2.0f * y / latticeM,
+                                       0.0f);
+        }
+    }
+    auto lattice = [latticeM](int x, int y) {
+        return static_cast<uint32_t>(y * (latticeM + 1) + x);
+    };
+
+    for (int j = 0; j < gridSize; ++j)
+    {
+        for (int i = 0; i < gridSize; ++i)
+        {
+            const uint32_t center = static_cast<uint32_t>(grid.vertices.size());
+            grid.vertices.emplace_back(-1.0f + 2.0f * (i + 0.5f) / gridSize,
+                                       -1.0f + 2.0f * (j + 0.5f) / gridSize, 0.0f);
+            const int x0 = i * segments;
+            const int y0 = j * segments;
+
+            std::vector<uint32_t> fan;
+            fan.push_back(center);
+            for (int t = 0; t < segments; ++t)
+            {
+                fan.push_back(lattice(x0 + t, y0));
+            }
+            for (int t = 0; t < segments; ++t)
+            {
+                fan.push_back(lattice(x0 + segments, y0 + t));
+            }
+            for (int t = 0; t < segments; ++t)
+            {
+                fan.push_back(lattice(x0 + segments - t, y0 + segments));
+            }
+            for (int t = 0; t < segments; ++t)
+            {
+                fan.push_back(lattice(x0, y0 + segments - t));
+            }
+            fan.push_back(lattice(x0, y0));
+            grid.fans.push_back(std::move(fan));
+        }
+    }
+    return grid;
+}
+
 class TriangleFanDrawTest : public SimpleOperationTest
 {
   protected:
@@ -863,6 +923,9 @@ class TriangleFanDrawTest : public SimpleOperationTest
     std::vector<GLColor> mReadPixels;
 };
 
+class TriangleFanDrawTestES3 : public TriangleFanDrawTest
+{};
+
 // Simple triangle fans test.
 TEST_P(TriangleFanDrawTest, DrawTriangleFan)
 {
@@ -893,10 +956,8 @@ TEST_P(TriangleFanDrawTest, DrawTriangleFanElements)
 }
 
 // Triangle fans test with primitive restart index at the middle.
-TEST_P(TriangleFanDrawTest, DrawTriangleFanPrimitiveRestartAtMiddle)
+TEST_P(TriangleFanDrawTestES3, DrawTriangleFanPrimitiveRestartAtMiddle)
 {
-    ANGLE_SKIP_TEST_IF(getClientMajorVersion() < 3);
-
     std::vector<GLubyte> indices = {0, 1, 2, 3, 0xff, 0, 4, 3};
 
     GLBuffer indexBuffer;
@@ -913,10 +974,8 @@ TEST_P(TriangleFanDrawTest, DrawTriangleFanPrimitiveRestartAtMiddle)
 }
 
 // Triangle fans test with primitive restart at begin.
-TEST_P(TriangleFanDrawTest, DrawTriangleFanPrimitiveRestartAtBegin)
+TEST_P(TriangleFanDrawTestES3, DrawTriangleFanPrimitiveRestartAtBegin)
 {
-    ANGLE_SKIP_TEST_IF(getClientMajorVersion() < 3);
-
     // Primitive restart index is at middle, but we will use draw call which index offset=4.
     std::vector<GLubyte> indices = {0, 1, 2, 3, 0xff, 0, 4, 3};
 
@@ -936,10 +995,8 @@ TEST_P(TriangleFanDrawTest, DrawTriangleFanPrimitiveRestartAtBegin)
 }
 
 // Triangle fans test with primitive restart at end.
-TEST_P(TriangleFanDrawTest, DrawTriangleFanPrimitiveRestartAtEnd)
+TEST_P(TriangleFanDrawTestES3, DrawTriangleFanPrimitiveRestartAtEnd)
 {
-    ANGLE_SKIP_TEST_IF(getClientMajorVersion() < 3);
-
     std::vector<GLubyte> indices = {0, 1, 2, 3, 4, 0xff};
 
     GLBuffer indexBuffer;
@@ -956,10 +1013,8 @@ TEST_P(TriangleFanDrawTest, DrawTriangleFanPrimitiveRestartAtEnd)
 }
 
 // Triangle fans test with primitive restart enabled, but no indexed draw.
-TEST_P(TriangleFanDrawTest, DrawTriangleFanPrimitiveRestartNonIndexedDraw)
+TEST_P(TriangleFanDrawTestES3, DrawTriangleFanPrimitiveRestartNonIndexedDraw)
 {
-    ANGLE_SKIP_TEST_IF(getClientMajorVersion() < 3);
-
     std::vector<GLubyte> indices = {0, 1, 2, 3, 4};
 
     GLBuffer indexBuffer;
@@ -973,6 +1028,129 @@ TEST_P(TriangleFanDrawTest, DrawTriangleFanPrimitiveRestartNonIndexedDraw)
     EXPECT_GL_NO_ERROR();
 
     verifyTriangles();
+}
+
+// Regression test for drawing many translucent triangle fans, separated by primitive restart
+// indices, in a single draw call. The fans tile the window exactly, so any overlap or hole shows up
+// as a wrong pixel. Previously, D3D11 emitted strip-cut indices (0xFFFFFFFF) into the unpacked
+// TRIANGLELIST index buffer, which corrupted rendering on some Intel D3D11 drivers.
+TEST_P(TriangleFanDrawTestES3, DrawTriangleFanPrimitiveRestartManyFans)
+{
+    constexpr char kFragShader[] = R"(precision mediump float;
+void main()
+{
+    gl_FragColor = vec4(0.2, 0.6, 1.0, 0.5);
+})";
+
+    ANGLE_GL_PROGRAM(program, kBasicVertexShader, kFragShader);
+    glUseProgram(program);
+
+    const GLint positionLocation = glGetAttribLocation(program, "position");
+    ASSERT_NE(-1, positionLocation);
+
+    glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    // Expected blended color: 0.5 * (0.2, 0.6, 1.0) + 0.5 * (1.0, 1.0, 1.0) = (0.6, 0.8, 1.0).
+    const GLColor expected(153, 204, 255, 255);
+
+    for (int gridSize : {1, 2, 4, 8, 16})
+    {
+        for (int segments : {1, 2, 4})
+        {
+            const FanGrid grid = BuildFanGrid(gridSize, segments);
+
+            GLBuffer vertexBuffer;
+            glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
+            glBufferData(GL_ARRAY_BUFFER, sizeof(grid.vertices[0]) * grid.vertices.size(),
+                         grid.vertices.data(), GL_STATIC_DRAW);
+            glVertexAttribPointer(positionLocation, 3, GL_FLOAT, GL_FALSE, 0, 0);
+            glEnableVertexAttribArray(positionLocation);
+
+            auto runTest = [&](auto restartIndex) {
+                using IndexT = decltype(restartIndex);
+
+                // Every vertex index must be distinguishable from the restart index.
+                if (grid.vertices.size() > restartIndex)
+                {
+                    return;
+                }
+
+                GLenum indexType = GL_UNSIGNED_INT;
+                if (sizeof(IndexT) == 1)
+                {
+                    indexType = GL_UNSIGNED_BYTE;
+                }
+                else if (sizeof(IndexT) == 2)
+                {
+                    indexType = GL_UNSIGNED_SHORT;
+                }
+
+                SCOPED_TRACE(testing::Message()
+                             << gridSize << "x" << gridSize << " fans, " << segments
+                             << " segment(s) per side, index size " << sizeof(IndexT));
+
+                std::vector<IndexT> indices;
+                for (const std::vector<uint32_t> &fan : grid.fans)
+                {
+                    if (!indices.empty())
+                    {
+                        indices.push_back(restartIndex);
+                    }
+                    for (uint32_t idx : fan)
+                    {
+                        indices.push_back(static_cast<IndexT>(idx));
+                    }
+                }
+
+                GLBuffer indexBuffer;
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
+                glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices[0]) * indices.size(),
+                             indices.data(), GL_STATIC_DRAW);
+
+                glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+                glClear(GL_COLOR_BUFFER_BIT);
+                glDrawElements(GL_TRIANGLE_FAN, static_cast<GLsizei>(indices.size()), indexType, 0);
+                EXPECT_GL_NO_ERROR();
+
+                readPixels();
+                int wrongPixels = 0;
+                for (const GLColor &pixel : mReadPixels)
+                {
+                    if (std::abs(static_cast<int>(pixel.R) - static_cast<int>(expected.R)) > 2 ||
+                        std::abs(static_cast<int>(pixel.G) - static_cast<int>(expected.G)) > 2 ||
+                        std::abs(static_cast<int>(pixel.B) - static_cast<int>(expected.B)) > 2)
+                    {
+                        ++wrongPixels;
+                    }
+                }
+                EXPECT_EQ(0, wrongPixels);
+            };
+
+            runTest(static_cast<GLubyte>(0xFF));
+            runTest(static_cast<GLushort>(0xFFFF));
+            runTest(static_cast<GLuint>(0xFFFFFFFF));
+        }
+    }
+}
+
+// Triangle fans test with primitive restart where no fan has enough vertices to form a triangle.
+TEST_P(TriangleFanDrawTestES3, DrawTriangleFanPrimitiveRestartNoTriangles)
+{
+    std::vector<GLubyte> indices = {0xff, 0, 1, 0xff, 2, 0xff};
+
+    GLBuffer indexBuffer;
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices[0]) * indices.size(), indices.data(),
+                 GL_STATIC_DRAW);
+    glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
+
+    glDrawElements(GL_TRIANGLE_FAN, static_cast<GLsizei>(indices.size()), GL_UNSIGNED_BYTE, 0);
+
+    EXPECT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
+    EXPECT_PIXEL_COLOR_EQ(getWindowWidth() / 2, getWindowHeight() / 2, GLColor::red);
 }
 
 // Simple repeated draw and swap test.
@@ -1980,5 +2158,11 @@ ANGLE_INSTANTIATE_TEST_ES2_AND_ES3_AND(
     ES3_METAL().disable(Feature::HasExplicitMemBarrier).disable(Feature::HasCheapRenderPass));
 
 ANGLE_INSTANTIATE_TEST_ES2_AND_ES3_AND_ES31(SimpleOperationTest31);
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(TriangleFanDrawTestES3);
+ANGLE_INSTANTIATE_TEST_ES3_AND(
+    TriangleFanDrawTestES3,
+    ES3_METAL().enable(Feature::ForceBufferGPUStorage),
+    ES3_METAL().disable(Feature::HasExplicitMemBarrier).disable(Feature::HasCheapRenderPass));
 
 }  // namespace

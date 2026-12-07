@@ -237,9 +237,8 @@ void CopyTriangleFanIndicesWithRestart(const void *indices,
                                        gl::DrawElementsType indexType,
                                        std::vector<GLuint> *bufferOut)
 {
-    GLuint restartIndex    = gl::GetPrimitiveRestartIndex(indexType);
-    GLuint d3dRestartIndex = gl::GetPrimitiveRestartIndex(gl::DrawElementsType::UnsignedInt);
-    const T *srcPtr        = static_cast<const T *>(indices);
+    GLuint restartIndex = gl::GetPrimitiveRestartIndex(indexType);
+    const T *srcPtr     = static_cast<const T *>(indices);
     Optional<GLuint> vertexA;
     Optional<GLuint> vertexB;
 
@@ -251,7 +250,6 @@ void CopyTriangleFanIndicesWithRestart(const void *indices,
 
         if (value == restartIndex)
         {
-            bufferOut->push_back(d3dRestartIndex);
             vertexA.reset();
             vertexB.reset();
         }
@@ -2181,6 +2179,11 @@ angle::Result Renderer11::drawTriangleFan(const gl::Context *context,
 
     GetTriFanIndices(indexPointer, type, count, glState.isPrimitiveRestartEnabled(),
                      &mScratchIndexDataBuffer);
+
+    if (mScratchIndexDataBuffer.empty())
+    {
+        return angle::Result::Continue;
+    }
 
     uint64_t spaceNeeded64 = mScratchIndexDataBuffer.size() * sizeof(unsigned int);
     ANGLE_CHECK(GetImplAs<Context11>(context), spaceNeeded64 <= std::numeric_limits<int>::max(),
