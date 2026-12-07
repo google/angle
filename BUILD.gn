@@ -1551,6 +1551,12 @@ template("angle_libGLESv2") {
       sources += [ "src/libGLESv2/${invoker.output_name}_autogen.def" ]
       sources += [ "src/libGLESv2/libGLESv2.rc" ]
       deps += [ ":angle_version" ]
+    } else if (angle_ir &&
+               (is_android || is_linux || is_chromeos || is_fuchsia)) {
+      _version_script = "src/libGLESv2/hide_cxx_symbols.map"
+      inputs = [ _version_script ]
+      ldflags = [ "-Wl,--version-script=" +
+                  rebase_path(_version_script, root_build_dir) ]
     }
   }
 }
