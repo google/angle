@@ -746,6 +746,11 @@ TEST_P(EGLDisplayTestES3, ClientWaitSyncOnPendingFenceRacesLastMakeCurrentAfterT
 {
     // The Vulkan backend waits for pending fences in unlocked tail calls.
     ANGLE_SKIP_TEST_IF(GetParam().getRenderer() != EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE);
+    // This test is attempting to validate ANGLE-specific behavior, so it should
+    // be skipped when testing the system EGL. Specifically, this test calls
+    // eglCreateSyncKHR() after calling eglTerminate(), which fails when testing
+    // the Android libEGL and causes the test to fail (hang).
+    ANGLE_SKIP_TEST_IF(getDriverType() != GLESDriverType::AngleEGL);
 
     constexpr size_t kRoundCount      = 10;
     constexpr size_t kWaitThreadCount = 8;
