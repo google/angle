@@ -22,6 +22,24 @@
 #include "libANGLE/renderer/vulkan/vk_renderer.h"
 #include "libANGLE/trace.h"
 
+// Surface loss is not a context error, and the pending commands of the context are still valid.
+// Don't report it through |handleError()|, which would discard those commands.
+#define ANGLE_VKSURFACE_TRY(context, command)                                            \
+    do                                                                                   \
+    {                                                                                    \
+        const VkResult ANGLE_LOCAL_VAR = command;                                        \
+        if (ANGLE_UNLIKELY(ANGLE_LOCAL_VAR == VK_ERROR_SURFACE_LOST_KHR))                \
+        {                                                                                \
+            WARN() << "The surface is lost.";                                            \
+            return angle::Result::Stop;                                                  \
+        }                                                                                \
+        if (ANGLE_UNLIKELY(ANGLE_LOCAL_VAR != VK_SUCCESS))                               \
+        {                                                                                \
+            (context)->handleError(ANGLE_LOCAL_VAR, __FILE__, ANGLE_FUNCTION, __LINE__); \
+            return angle::Result::Stop;                                                  \
+        }                                                                                \
+    } while (0)
+
 namespace rx
 {
 
@@ -1801,8 +1819,8 @@ angle::Result WindowSurfaceVk::createSwapchain(vk::ErrorContext *context)
     mLastSwapchain = VK_NULL_HANDLE;
 
     VkSwapchainKHR newSwapchain = VK_NULL_HANDLE;
-    ANGLE_VK_TRY(context,
-                 VK_CALL(vkCreateSwapchainKHR, device, &swapchainInfo, nullptr, &newSwapchain));
+    ANGLE_VKSURFACE_TRY(
+        context, VK_CALL(vkCreateSwapchainKHR, device, &swapchainInfo, nullptr, &newSwapchain));
     mLastSwapchain = newSwapchain;
 
     // If frame timestamp was enabled for the surface, [re]enable it when [re]creating the swapchain
@@ -2057,9 +2075,8 @@ angle::Result WindowSurfaceVk::queryAndAdjustSurfaceCaps(
             }
         }
 
-        ANGLE_VK_TRY(context, VK_CALL(vkGetPhysicalDeviceSurfaceCapabilities2KHR, physicalDevice,
-                                      &surfaceInfo2, &surfaceCaps2));
-
+        ANGLE_VKSURFACE_TRY(context, VK_CALL(vkGetPhysicalDeviceSurfaceCapabilities2KHR,
+                                             physicalDevice, &surfaceInfo2, &surfaceCaps2));
         if (compatibleModes.pPresentModes != nullptr)
         {
             // http://anglebug.com/368647924: in case of multiple drivers vulkan loader causes
@@ -2112,8 +2129,8 @@ angle::Result WindowSurfaceVk::queryAndAdjustSurfaceCaps(
     }
     else
     {
-        ANGLE_VK_TRY(context, VK_CALL(vkGetPhysicalDeviceSurfaceCapabilitiesKHR, physicalDevice,
-                                      mSurface, surfaceCapsOut));
+        ANGLE_VKSURFACE_TRY(context, VK_CALL(vkGetPhysicalDeviceSurfaceCapabilitiesKHR,
+                                             physicalDevice, mSurface, surfaceCapsOut));
         if (compatiblePresentModesOut != nullptr)
         {
             // Without VK_EXT_surface_maintenance1, each present mode can be considered only
@@ -2498,7 +2515,7 @@ angle::Result WindowSurfaceVk::checkSwapchainOutOfDate(vk::ErrorContext *context
         mSwapchainPresentMode = desiredSwapchainPresentMode;
         if (isFailure)
         {
-            ANGLE_VK_TRY(context, presentResult);
+            ANGLE_VKSURFACE_TRY(context, presentResult);
             UNREACHABLE();
         }
     }
@@ -3184,7 +3201,7 @@ angle::Result WindowSurfaceVk::doDeferredAcquireNextImage(vk::ErrorContext *cont
         }
     }
 
-    ANGLE_VK_TRY(context, result);
+    ANGLE_VKSURFACE_TRY(context, result);
 
     return angle::Result::Continue;
 }
