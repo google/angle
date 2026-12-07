@@ -277,6 +277,12 @@ IGNORED_INCLUDES = {
     # zstd's decompressor includes the legacy decoder only when
     # ZSTD_LEGACY_SUPPORT is defined, which no ANGLE build defines.
     b'../legacy/zstd_legacy.h',
+    # Temporary workaround for anglebug.com/594070314
+    b'vulkan/vulkan_enums.hpp',
+    b'vulkan/vulkan_to_string.hpp',
+    b'vulkan/vulkan_handles.hpp',
+    b'vulkan/vulkan_structs.hpp',
+    b'vulkan/vulkan_funcs.hpp',
 }
 
 IGNORED_INCLUDE_PREFIXES = {
