@@ -402,10 +402,18 @@ void main(void) {
    gl_Position = vec4(attr1, 1.0);
 })";
 
-    constexpr char kFS[] = R"(precision highp float;
-void main(void) {
-   gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
-})";
+    // Verify capture escapes non-UTF-8 (Shift-JIS) comments, Shift-JIS '\' trail bytes
+    // (0x95 0x5C), high bytes before octal/hex digits, tabs, quotes, and backslashes so
+    // generated traces stay pure ASCII and compile under -Winvalid-source-encoding.
+    // See https://issuetracker.google.com/590028437.
+    constexpr char kFS[] =
+        "precision highp float;\n"
+        "void main(void) {\n"
+        "\t// Shift-JIS comment: \213t\203K\203\223\203}\225\342\220\263.\n"
+        "\t// Shift-JIS backslash trail byte: \225\\.\n"
+        "\t// High bytes before octal/hex digits: \2000 \2007 \203A \377f \"quoted\"\n"
+        "   gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
+        "}";
 
     GLBuffer emptyBuffer;
     glBindBuffer(GL_ARRAY_BUFFER, emptyBuffer);

@@ -35,6 +35,45 @@ bool ShouldParseFile(const std::string &file)
     return EndsWith(file, ".c") || EndsWith(file, ".cpp");
 }
 
+void AppendUnescapedChar(std::string_view input, size_t *index, std::string *stringOut)
+{
+    ASSERT(*index < input.size());
+    char c = input[*index];
+    if (IsOctalDigit(c))
+    {
+        // Captures emit fixed 3-digit octal escapes (\000 to \377) for non-printable bytes.
+        Span digits(input.substr(*index, 3));
+        unsigned int value = 0;
+        const std::from_chars_result result =
+            std::from_chars(digits.begin(), digits.end(), value, 8);
+        ASSERT(result.ec == std::errc() && value <= 0xFF);
+        *index += static_cast<size_t>(result.ptr - digits.begin());
+        *stringOut += static_cast<char>(value);
+        return;
+    }
+
+    ++(*index);
+    switch (c)
+    {
+        case 'n':
+            *stringOut += '\n';
+            break;
+        case 't':
+            *stringOut += '\t';
+            break;
+        case '\"':
+            *stringOut += '\"';
+            break;
+        case '\\':
+            *stringOut += '\\';
+            break;
+        default:
+            printf("Unrecognized escape character: \\%c\n", c);
+            UNREACHABLE();
+            break;
+    }
+}
+
 void ReplayTraceFunction(const TraceFunction &func, const TraceFunctionMap &customFunctions)
 {
     for (const CallCapture &call : func)
@@ -146,28 +185,13 @@ class Parser : angle::NonCopyable
             if (peek() == '\\')
             {
                 advance();
-                switch (peek())
-                {
-                    case 'n':
-                        *stringOut += '\n';
-                        break;
-                    case '\"':
-                        *stringOut += '\"';
-                        break;
-                    case '\\':
-                        *stringOut += '\\';
-                        break;
-                    default:
-                        printf("Unrecognized escape character: \\%c\n", peek());
-                        UNREACHABLE();
-                        break;
-                }
+                AppendUnescapedChar(mStream, &mIndex, stringOut);
             }
             else
             {
                 *stringOut += peek();
+                advance();
             }
-            advance();
         }
     }
 
@@ -804,9 +828,24 @@ void PackParameter<const char *>(ParamBuffer &params,
         std::string_view unquoted =
             tokenView.size() >= 2 ? tokenView.substr(1, tokenView.size() - 2) : std::string_view();
 
+        std::string unescaped;
+        unescaped.reserve(unquoted.size());
+        for (size_t i = 0; i < unquoted.size();)
+        {
+            if (unquoted[i] == '\\' && i + 1 < unquoted.size())
+            {
+                ++i;
+                AppendUnescapedChar(unquoted, &i, &unescaped);
+            }
+            else
+            {
+                unescaped += unquoted[i++];
+            }
+        }
+
         ParamCapture param(params.getNextParamName(), ParamType::TGLcharConstPointer);
-        std::vector<uint8_t> data(unquoted.size() + 1, 0);
-        Span(data).copy_prefix_from(as_byte_span(unquoted));
+        std::vector<uint8_t> data(unescaped.size() + 1, 0);
+        Span(data).copy_prefix_from(as_byte_span(unescaped));
         param.data.push_back(std::move(data));
         param.value.GLcharConstPointerVal = reinterpret_cast<const char *>(param.data[0].data());
         params.addParam(std::move(param));

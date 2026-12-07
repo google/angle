@@ -236,7 +236,7 @@ void WriteStringParamReplay(ReplayWriter &replayWriter,
     }
     else
     {
-        out << "\"" << str << "\"";
+        out << "\"" << EscapeString(str) << "\"";
     }
 }
 
