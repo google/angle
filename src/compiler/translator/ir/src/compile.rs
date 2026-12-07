@@ -352,7 +352,7 @@ mod ffi {
         // text source directly from IR (e.g. WGSL), `ast` is null and `output_source` is
         // populated; otherwise `ast` is non-null and `output_source` is empty.
         ast: *mut TIntermBlock,
-        output_source: String,
+        output_source: Vec<u8>,
 
         // Reflection info
         inputs: Vec<ShaderVariable>,
@@ -537,7 +537,7 @@ fn generate_wgsl(mut ir: Box<IR>, options: &Options) -> ffi::Output {
 
     let mut wgsl_gen = output::wgsl::Generator::new();
     let (output_source, reflection_info) = generate_from_ast_target(ir, options, &mut wgsl_gen);
-    build_output(reflection_info, std::ptr::null_mut(), output_source)
+    build_output(reflection_info, std::ptr::null_mut(), output_source.into_bytes())
 }
 
 fn pre_codegen_transforms(ir: &mut IR, options: &Options) {
@@ -576,13 +576,13 @@ fn generate_legacy_ast(
 ) -> ffi::Output {
     let mut ast_gen = output::legacy::Generator::new(compiler, options);
     let (ast, reflection_info) = generate_from_ast_target(ir, options, &mut ast_gen);
-    build_output(reflection_info, ast, String::new())
+    build_output(reflection_info, ast, IrString::new())
 }
 
 fn build_output(
     reflection_info: reflection::Info,
     ast: *mut ffi::TIntermBlock,
-    output_source: String,
+    output_source: IrString,
 ) -> ffi::Output {
     ffi::Output {
         ast,
