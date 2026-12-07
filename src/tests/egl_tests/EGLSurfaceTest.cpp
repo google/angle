@@ -3790,10 +3790,10 @@ TEST_P(EGLSurfaceTest, SurfaceFixedRateCompression)
 TEST_P(EGLSurfaceTest, ConcurrentQuerySupportedCompressionRates)
 {
     initializeDisplay();
-    ANGLE_SKIP_TEST_IF(eglQuerySupportedCompressionRatesEXT == nullptr);
 
     const bool extensionSupported =
         IsEGLDisplayExtensionEnabled(mDisplay, "EGL_EXT_surface_compression");
+    ANGLE_SKIP_TEST_IF(!extensionSupported);
 
     constexpr EGLint kSurfaceAttributes[] = {EGL_RED_SIZE,
                                              8,
