@@ -11611,7 +11611,6 @@ void main()
         return draw1c * draw1c + c2 * c2;
     };
 
-    glReadBuffer(GL_COLOR_ATTACHMENT1);
     checkResult(1, blend2(kC0.R, kC1.R), blend2(kC0.G, kC1.G), blend2(kC0.B, kC1.B),
                 blend2(kC0.A, kC1.A), 1);
 

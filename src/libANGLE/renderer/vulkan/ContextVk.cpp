@@ -5087,6 +5087,11 @@ void ContextVk::updateDrawStateOnFramebufferChange()
     updateMissingAttachments();
     updateBlendEnabled();
     updateBlendFuncsAndEquationsOnFramebufferChange();
+    if (getFeatures().emulateDithering.enabled)
+    {
+        // Dither is only a per-draw state when emulated.
+        updateDither();
+    }
 }
 
 void ContextVk::updateColorMasks()
@@ -5675,8 +5680,7 @@ void ContextVk::updateDither()
     uint16_t ditherControl = 0;
     if (mState.isDitherEnabled())
     {
-        const gl::DrawBufferMask attachmentMask =
-            framebufferVk->getState().getColorAttachmentsMask();
+        const gl::DrawBufferMask attachmentMask = framebufferVk->getState().getEnabledDrawBuffers();
 
         for (size_t colorIndex : attachmentMask)
         {
@@ -6150,6 +6154,11 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 updateViewport(drawFramebufferVk, glState.getViewport(), glState.getNearPlane(),
                                glState.getFarPlane());
                 updateDrawStateOnFramebufferChange();
+                if (getFeatures().supportsLegacyDithering.enabled)
+                {
+                    // When using VK_EXT_legacy_dithering, dither is a per render-pass state.
+                    updateDither();
+                }
                 updateRasterizationSamples(drawFramebufferVk->getSamples());
                 updateRasterizerDiscardEnabled(
                     mState.isQueryActive(gl::QueryType::PrimitivesGenerated));
@@ -6157,7 +6166,6 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 updateFrontFace();
                 updateScissor(glState);
                 updateDepthStencil(glState);
-                updateDither();
 
                 if (!getFeatures().preferDynamicRendering.enabled)
                 {
