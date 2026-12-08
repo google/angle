@@ -898,7 +898,7 @@ struct GraphicsPipelineShadersInfo final
 angle::FormatID PatchVertexAttribComponentType(angle::FormatID format,
                                                gl::ComponentType vsInputType);
 
-// State changes are applied through the update methods.
+// State changes are applied through the set methods.
 class GraphicsPipelineDesc final
 {
   public:
@@ -930,49 +930,42 @@ class GraphicsPipelineDesc final
                                 CacheLookUpFeedback *feedbackOut) const;
 
     // Vertex input state. For ES 3.1 this should be separated into binding and attribute.
-    void updateVertexInput(ContextVk *contextVk,
-                           uint32_t attribIndex,
-                           GLuint stride,
-                           GLuint divisor,
-                           angle::FormatID format,
-                           GLuint relativeOffset);
-    void updateVertexInputWithStride(ContextVk *contextVk, uint32_t attribIndex, GLuint stride);
+    void setVertexInput(ContextVk *contextVk,
+                        uint32_t attribIndex,
+                        GLuint stride,
+                        GLuint divisor,
+                        angle::FormatID format,
+                        GLuint relativeOffset);
+    void setVertexInputWithStride(uint32_t attribIndex, GLuint stride);
 
     void setVertexShaderComponentTypes(gl::AttributesMask activeAttribLocations,
                                        gl::ComponentTypeMask componentTypeMask);
-    void updateVertexShaderComponentTypes(gl::AttributesMask activeAttribLocations,
-                                          gl::ComponentTypeMask componentTypeMask);
 
     // Input assembly info
     void setTopology(gl::PrimitiveMode drawMode);
-    void updateTopology(gl::PrimitiveMode drawMode);
-    void updatePrimitiveRestartEnabled(bool primitiveRestartEnabled);
+    void setPrimitiveRestartEnabled(bool primitiveRestartEnabled);
 
     // Viewport states
-    void updateDepthClipControl(bool negativeOneToOne);
+    void setDepthClipControl(bool negativeOneToOne);
 
     // Raster states
-    void updatePolygonMode(gl::PolygonMode polygonMode);
-    void updateCullMode(const gl::RasterizerState &rasterState);
-    void updateFrontFace(const gl::RasterizerState &rasterState, bool invertFrontFace);
-    void updateRasterizerDiscardEnabled(bool rasterizerDiscardEnabled);
+    void setPolygonMode(gl::PolygonMode polygonMode);
+    void setCullMode(const gl::RasterizerState &rasterState);
+    void setFrontFace(const gl::RasterizerState &rasterState, bool invertFrontFace);
+    void setRasterizerDiscardEnabled(bool rasterizerDiscardEnabled);
 
     // Multisample states
     void setRasterizationSamples(uint32_t rasterizationSamples);
-    void updateRasterizationSamples(uint32_t rasterizationSamples);
-    void updateAlphaToCoverageEnable(bool enable);
-    void updateAlphaToOneEnable(bool enable);
-    void updateSampleMask(uint32_t maskNumber, uint32_t mask);
+    void setAlphaToCoverageEnable(bool enable);
+    void setAlphaToOneEnable(bool enable);
+    void setSampleMask(uint32_t maskNumber, uint32_t mask);
 
-    void updateSampleShading(bool enable, float value);
+    void setSampleShading(bool enable, float value);
 
     // RenderPass description.
     const RenderPassDesc &getRenderPassDesc() const { return mSharedNonVertexInput.renderPass; }
 
     void setRenderPassDesc(const RenderPassDesc &renderPassDesc);
-    void updateRenderPassDesc(const angle::FeaturesVk &features,
-                              const RenderPassDesc &renderPassDesc,
-                              FramebufferFetchMode framebufferFetchMode);
     void setRenderPassSampleCount(GLint samples);
     void setRenderPassFramebufferFetchMode(FramebufferFetchMode framebufferFetchMode);
     bool getRenderPassColorFramebufferFetchMode() const
@@ -993,11 +986,10 @@ class GraphicsPipelineDesc final
     void setRenderPassColorAttachmentFormat(size_t colorIndexGL, angle::FormatID formatID);
 
     // Blend states
-    void updateBlendEnabled(gl::DrawBufferMask blendEnabledMask);
-    void updateBlendFuncs(const gl::BlendStateExt &blendStateExt,
-                          gl::DrawBufferMask attachmentMask);
-    void updateBlendEquations(const gl::BlendStateExt &blendStateExt,
-                              gl::DrawBufferMask attachmentMask);
+    void setBlendEnabled(gl::DrawBufferMask blendEnabledMask);
+    void setBlendFuncs(const gl::BlendStateExt &blendStateExt, gl::DrawBufferMask attachmentMask);
+    void setBlendEquations(const gl::BlendStateExt &blendStateExt,
+                           gl::DrawBufferMask attachmentMask);
     void resetBlendFuncsAndEquations(const gl::BlendStateExt &blendStateExt,
                                      gl::DrawBufferMask previousAttachmentsMask,
                                      gl::DrawBufferMask newAttachmentsMask);
@@ -1005,14 +997,11 @@ class GraphicsPipelineDesc final
                             const gl::DrawBufferMask &alphaMask,
                             const gl::DrawBufferMask &enabledDrawBuffers);
     void setSingleColorWriteMask(uint32_t colorIndexGL, VkColorComponentFlags colorComponentFlags);
-    void updateColorWriteMasks(gl::BlendStateExt::ColorMaskStorage::Type colorMasks,
-                               const gl::DrawBufferMask &alphaMask,
-                               const gl::DrawBufferMask &enabledDrawBuffers);
-    void updateMissingOutputsMask(gl::DrawBufferMask missingOutputsMask);
+    void setMissingOutputsMask(gl::DrawBufferMask missingOutputsMask);
 
     // Logic op
-    void updateLogicOpEnabled(bool enable);
-    void updateLogicOp(VkLogicOp logicOp);
+    void setLogicOpEnabled(bool enable);
+    void setLogicOp(VkLogicOp logicOp);
 
     // Depth/stencil states.
     void setDepthTestEnabled(bool enabled);
@@ -1026,24 +1015,12 @@ class GraphicsPipelineDesc final
     void setStencilBackOps(VkStencilOp failOp, VkStencilOp passOp, VkStencilOp depthFailOp);
     void setStencilFrontWriteMask(uint8_t mask);
     void setStencilBackWriteMask(uint8_t mask);
-    void updateDepthTestEnabled(const gl::DepthStencilState &depthStencilState,
-                                const gl::Framebuffer *drawFramebuffer);
-    void updateDepthFunc(const gl::DepthStencilState &depthStencilState);
-    void updateDepthClampEnabled(bool enabled);
-    void updateDepthWriteEnabled(const gl::DepthStencilState &depthStencilState,
-                                 const gl::Framebuffer *drawFramebuffer);
-    void updateStencilTestEnabled(const gl::DepthStencilState &depthStencilState,
-                                  const gl::Framebuffer *drawFramebuffer);
-    void updateStencilFrontFuncs(const gl::DepthStencilState &depthStencilState);
-    void updateStencilBackFuncs(const gl::DepthStencilState &depthStencilState);
-    void updateStencilFrontOps(const gl::DepthStencilState &depthStencilState);
-    void updateStencilBackOps(const gl::DepthStencilState &depthStencilState);
 
     // Depth offset.
-    void updatePolygonOffsetEnabled(bool enabled);
+    void setPolygonOffsetEnabled(bool enabled);
 
     // Tessellation
-    void updatePatchVertices(GLuint value);
+    void setPatchVertices(GLuint value);
 
     // Subpass
     void resetSubpass();
@@ -1051,7 +1028,7 @@ class GraphicsPipelineDesc final
     void setSubpass(uint32_t subpass);
     uint32_t getSubpass() const;
 
-    void updateEmulatedDitherControl(uint16_t value);
+    void setEmulatedDitherControl(uint16_t value);
     uint32_t getEmulatedDitherControl() const { return mShaders.shaders.emulatedDitherControl; }
 
     bool isLegacyDitherEnabled() const
@@ -1059,7 +1036,7 @@ class GraphicsPipelineDesc final
         return mSharedNonVertexInput.renderPass.isLegacyDitherEnabled();
     }
 
-    void updateNonZeroStencilWriteMaskWorkaround(bool enabled);
+    void setNonZeroStencilWriteMaskWorkaround(bool enabled);
 
     void setSupportsDynamicStateForTest(bool supports)
     {
@@ -1095,8 +1072,6 @@ class GraphicsPipelineDesc final
     }
 
   private:
-    void updateSubpass(uint32_t subpass);
-
     const void *getPipelineSubsetMemory(GraphicsPipelineSubset subset, size_t *sizeOut) const;
 
     void initializePipelineVertexInputState(

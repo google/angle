@@ -4191,19 +4191,17 @@ void GraphicsPipelineDesc::initializePipelineFragmentOutputState(
     }
 }
 
-void GraphicsPipelineDesc::updateVertexInputWithStride(ContextVk *contextVk,
-                                                       uint32_t attribIndex,
-                                                       GLuint stride)
+void GraphicsPipelineDesc::setVertexInputWithStride(uint32_t attribIndex, GLuint stride)
 {
     SetBitField(mVertexInput.vertex.strides[attribIndex], stride);
 }
 
-void GraphicsPipelineDesc::updateVertexInput(ContextVk *contextVk,
-                                             uint32_t attribIndex,
-                                             GLuint stride,
-                                             GLuint divisor,
-                                             angle::FormatID format,
-                                             GLuint relativeOffset)
+void GraphicsPipelineDesc::setVertexInput(ContextVk *contextVk,
+                                          uint32_t attribIndex,
+                                          GLuint stride,
+                                          GLuint divisor,
+                                          angle::FormatID format,
+                                          GLuint relativeOffset)
 {
     PackedAttribDesc &packedAttrib = mVertexInput.vertex.attribs[attribIndex];
 
@@ -4219,7 +4217,7 @@ void GraphicsPipelineDesc::updateVertexInput(ContextVk *contextVk,
 
     if (!contextVk->getFeatures().useVertexInputBindingStrideDynamicState.enabled)
     {
-        updateVertexInputWithStride(contextVk, attribIndex, stride);
+        setVertexInputWithStride(attribIndex, stride);
     }
 }
 
@@ -4235,66 +4233,41 @@ void GraphicsPipelineDesc::setVertexShaderComponentTypes(gl::AttributesMask acti
     SetBitField(mVertexInput.vertex.shaderAttribComponentType, activeComponentTypeMask.bits());
 }
 
-void GraphicsPipelineDesc::updateVertexShaderComponentTypes(
-    gl::AttributesMask activeAttribLocations,
-    gl::ComponentTypeMask componentTypeMask)
-{
-    if (mVertexInput.inputAssembly.bits.programActiveAttributeLocations !=
-        activeAttribLocations.bits())
-    {
-        SetBitField(mVertexInput.inputAssembly.bits.programActiveAttributeLocations,
-                    activeAttribLocations.bits());
-    }
-
-    const gl::ComponentTypeMask activeComponentTypeMask =
-        componentTypeMask & gl::GetActiveComponentTypeMask(activeAttribLocations);
-
-    if (mVertexInput.vertex.shaderAttribComponentType != activeComponentTypeMask.bits())
-    {
-        SetBitField(mVertexInput.vertex.shaderAttribComponentType, activeComponentTypeMask.bits());
-    }
-}
-
 void GraphicsPipelineDesc::setTopology(gl::PrimitiveMode drawMode)
 {
     VkPrimitiveTopology vkTopology = gl_vk::GetPrimitiveTopology(drawMode);
     SetBitField(mVertexInput.inputAssembly.bits.topology, vkTopology);
 }
 
-void GraphicsPipelineDesc::updateTopology(gl::PrimitiveMode drawMode)
-{
-    setTopology(drawMode);
-}
-
-void GraphicsPipelineDesc::updateDepthClipControl(bool negativeOneToOne)
+void GraphicsPipelineDesc::setDepthClipControl(bool negativeOneToOne)
 {
     SetBitField(mShaders.shaders.bits.viewportNegativeOneToOne, negativeOneToOne);
 }
 
-void GraphicsPipelineDesc::updatePrimitiveRestartEnabled(bool primitiveRestartEnabled)
+void GraphicsPipelineDesc::setPrimitiveRestartEnabled(bool primitiveRestartEnabled)
 {
     mVertexInput.inputAssembly.bits.primitiveRestartEnable =
         static_cast<uint16_t>(primitiveRestartEnabled);
 }
 
-void GraphicsPipelineDesc::updatePolygonMode(gl::PolygonMode polygonMode)
+void GraphicsPipelineDesc::setPolygonMode(gl::PolygonMode polygonMode)
 {
     mShaders.shaders.bits.polygonMode = gl_vk::GetPolygonMode(polygonMode);
 }
 
-void GraphicsPipelineDesc::updateCullMode(const gl::RasterizerState &rasterState)
+void GraphicsPipelineDesc::setCullMode(const gl::RasterizerState &rasterState)
 {
     SetBitField(mShaders.shaders.bits.cullMode, gl_vk::GetCullMode(rasterState));
 }
 
-void GraphicsPipelineDesc::updateFrontFace(const gl::RasterizerState &rasterState,
-                                           bool invertFrontFace)
+void GraphicsPipelineDesc::setFrontFace(const gl::RasterizerState &rasterState,
+                                        bool invertFrontFace)
 {
     SetBitField(mShaders.shaders.bits.frontFace,
                 gl_vk::GetFrontFace(rasterState.frontFace, invertFrontFace));
 }
 
-void GraphicsPipelineDesc::updateRasterizerDiscardEnabled(bool rasterizerDiscardEnabled)
+void GraphicsPipelineDesc::setRasterizerDiscardEnabled(bool rasterizerDiscardEnabled)
 {
     mShaders.shaders.bits.rasterizerDiscardEnable = static_cast<uint32_t>(rasterizerDiscardEnabled);
 }
@@ -4305,28 +4278,23 @@ void GraphicsPipelineDesc::setRasterizationSamples(uint32_t rasterizationSamples
     mSharedNonVertexInput.multisample.bits.rasterizationSamplesMinusOne = rasterizationSamples - 1;
 }
 
-void GraphicsPipelineDesc::updateRasterizationSamples(uint32_t rasterizationSamples)
-{
-    setRasterizationSamples(rasterizationSamples);
-}
-
-void GraphicsPipelineDesc::updateAlphaToCoverageEnable(bool enable)
+void GraphicsPipelineDesc::setAlphaToCoverageEnable(bool enable)
 {
     mSharedNonVertexInput.multisample.bits.alphaToCoverageEnable = enable;
 }
 
-void GraphicsPipelineDesc::updateAlphaToOneEnable(bool enable)
+void GraphicsPipelineDesc::setAlphaToOneEnable(bool enable)
 {
     mSharedNonVertexInput.multisample.bits.alphaToOneEnable = enable;
 }
 
-void GraphicsPipelineDesc::updateSampleMask(uint32_t maskNumber, uint32_t mask)
+void GraphicsPipelineDesc::setSampleMask(uint32_t maskNumber, uint32_t mask)
 {
     ASSERT(maskNumber == 0);
     SetBitField(mSharedNonVertexInput.multisample.bits.sampleMask, mask);
 }
 
-void GraphicsPipelineDesc::updateSampleShading(bool enable, float value)
+void GraphicsPipelineDesc::setSampleShading(bool enable, float value)
 {
     mSharedNonVertexInput.multisample.bits.sampleShadingEnable = enable;
     if (enable)
@@ -4340,13 +4308,13 @@ void GraphicsPipelineDesc::updateSampleShading(bool enable, float value)
     }
 }
 
-void GraphicsPipelineDesc::updateBlendEnabled(gl::DrawBufferMask blendEnabledMask)
+void GraphicsPipelineDesc::setBlendEnabled(gl::DrawBufferMask blendEnabledMask)
 {
     SetBitField(mFragmentOutput.blendMaskAndLogic.bits.blendEnableMask, blendEnabledMask.bits());
 }
 
-void GraphicsPipelineDesc::updateBlendEquations(const gl::BlendStateExt &blendStateExt,
-                                                gl::DrawBufferMask attachmentMask)
+void GraphicsPipelineDesc::setBlendEquations(const gl::BlendStateExt &blendStateExt,
+                                             gl::DrawBufferMask attachmentMask)
 {
     for (size_t attachmentIndex : attachmentMask)
     {
@@ -4359,8 +4327,8 @@ void GraphicsPipelineDesc::updateBlendEquations(const gl::BlendStateExt &blendSt
     }
 }
 
-void GraphicsPipelineDesc::updateBlendFuncs(const gl::BlendStateExt &blendStateExt,
-                                            gl::DrawBufferMask attachmentMask)
+void GraphicsPipelineDesc::setBlendFuncs(const gl::BlendStateExt &blendStateExt,
+                                         gl::DrawBufferMask attachmentMask)
 {
     for (size_t attachmentIndex : attachmentMask)
     {
@@ -4403,8 +4371,8 @@ void GraphicsPipelineDesc::resetBlendFuncsAndEquations(const gl::BlendStateExt &
 
     if (attachmentsToAdd.any())
     {
-        updateBlendFuncs(blendStateExt, attachmentsToAdd);
-        updateBlendEquations(blendStateExt, attachmentsToAdd);
+        setBlendFuncs(blendStateExt, attachmentsToAdd);
+        setBlendEquations(blendStateExt, attachmentsToAdd);
     }
 }
 
@@ -4434,29 +4402,18 @@ void GraphicsPipelineDesc::setSingleColorWriteMask(uint32_t colorIndexGL,
     Int4Array_Set(mFragmentOutput.blend.colorWriteMaskBits.data(), colorIndexGL, colorMask);
 }
 
-void GraphicsPipelineDesc::updateColorWriteMasks(
-    gl::BlendStateExt::ColorMaskStorage::Type colorMasks,
-    const gl::DrawBufferMask &alphaMask,
-    const gl::DrawBufferMask &enabledDrawBuffers)
+void GraphicsPipelineDesc::setMissingOutputsMask(gl::DrawBufferMask missingOutputsMask)
 {
-    setColorWriteMasks(colorMasks, alphaMask, enabledDrawBuffers);
+    SetBitField(mFragmentOutput.blendMaskAndLogic.bits.missingOutputsMask,
+                missingOutputsMask.bits());
 }
 
-void GraphicsPipelineDesc::updateMissingOutputsMask(gl::DrawBufferMask missingOutputsMask)
-{
-    if (mFragmentOutput.blendMaskAndLogic.bits.missingOutputsMask != missingOutputsMask.bits())
-    {
-        SetBitField(mFragmentOutput.blendMaskAndLogic.bits.missingOutputsMask,
-                    missingOutputsMask.bits());
-    }
-}
-
-void GraphicsPipelineDesc::updateLogicOpEnabled(bool enable)
+void GraphicsPipelineDesc::setLogicOpEnabled(bool enable)
 {
     mFragmentOutput.blendMaskAndLogic.bits.logicOpEnable = enable;
 }
 
-void GraphicsPipelineDesc::updateLogicOp(VkLogicOp logicOp)
+void GraphicsPipelineDesc::setLogicOp(VkLogicOp logicOp)
 {
     SetBitField(mFragmentOutput.blendMaskAndLogic.bits.logicOp, logicOp);
 }
@@ -4514,69 +4471,7 @@ void GraphicsPipelineDesc::setStencilBackOps(VkStencilOp failOp,
     SetBitField(mShaders.shaders.back.depthFail, depthFailOp);
 }
 
-void GraphicsPipelineDesc::updateDepthTestEnabled(const gl::DepthStencilState &depthStencilState,
-                                                  const gl::Framebuffer *drawFramebuffer)
-{
-    // Only enable the depth test if the draw framebuffer has a depth buffer.  It's possible that
-    // we're emulating a stencil-only buffer with a depth-stencil buffer
-    setDepthTestEnabled(depthStencilState.depthTest && drawFramebuffer->hasDepth());
-}
-
-void GraphicsPipelineDesc::updateDepthFunc(const gl::DepthStencilState &depthStencilState)
-{
-    setDepthFunc(gl_vk::GetCompareOp(depthStencilState.depthFunc));
-}
-
-void GraphicsPipelineDesc::updateDepthClampEnabled(bool enabled)
-{
-    setDepthClampEnabled(enabled);
-}
-
-void GraphicsPipelineDesc::updateDepthWriteEnabled(const gl::DepthStencilState &depthStencilState,
-                                                   const gl::Framebuffer *drawFramebuffer)
-{
-    // Don't write to depth buffers that should not exist
-    const bool depthWriteEnabled =
-        drawFramebuffer->hasDepth() && depthStencilState.depthTest && depthStencilState.depthMask;
-    if (static_cast<bool>(mShaders.shaders.bits.depthWrite) != depthWriteEnabled)
-    {
-        setDepthWriteEnabled(depthWriteEnabled);
-    }
-}
-
-void GraphicsPipelineDesc::updateStencilTestEnabled(const gl::DepthStencilState &depthStencilState,
-                                                    const gl::Framebuffer *drawFramebuffer)
-{
-    // Only enable the stencil test if the draw framebuffer has a stencil buffer.  It's possible
-    // that we're emulating a depth-only buffer with a depth-stencil buffer
-    setStencilTestEnabled(depthStencilState.stencilTest && drawFramebuffer->hasStencil());
-}
-
-void GraphicsPipelineDesc::updateStencilFrontFuncs(const gl::DepthStencilState &depthStencilState)
-{
-    setStencilFrontFuncs(gl_vk::GetCompareOp(depthStencilState.stencilFunc));
-}
-
-void GraphicsPipelineDesc::updateStencilBackFuncs(const gl::DepthStencilState &depthStencilState)
-{
-    setStencilBackFuncs(gl_vk::GetCompareOp(depthStencilState.stencilBackFunc));
-}
-
-void GraphicsPipelineDesc::updateStencilFrontOps(const gl::DepthStencilState &depthStencilState)
-{
-    setStencilFrontOps(gl_vk::GetStencilOp(depthStencilState.stencilFail),
-                       gl_vk::GetStencilOp(depthStencilState.stencilPassDepthPass),
-                       gl_vk::GetStencilOp(depthStencilState.stencilPassDepthFail));
-}
-
-void GraphicsPipelineDesc::updateStencilBackOps(const gl::DepthStencilState &depthStencilState)
-{
-    setStencilBackOps(gl_vk::GetStencilOp(depthStencilState.stencilBackFail),
-                      gl_vk::GetStencilOp(depthStencilState.stencilBackPassDepthPass),
-                      gl_vk::GetStencilOp(depthStencilState.stencilBackPassDepthFail));
-}
-
-void GraphicsPipelineDesc::updatePolygonOffsetEnabled(bool enabled)
+void GraphicsPipelineDesc::setPolygonOffsetEnabled(bool enabled)
 {
     mShaders.shaders.bits.depthBiasEnable = enabled;
 }
@@ -4586,27 +4481,19 @@ void GraphicsPipelineDesc::setRenderPassDesc(const RenderPassDesc &renderPassDes
     mSharedNonVertexInput.renderPass = renderPassDesc;
 }
 
-void GraphicsPipelineDesc::updateSubpass(uint32_t subpass)
-{
-    if (mSharedNonVertexInput.multisample.bits.subpass != subpass)
-    {
-        SetBitField(mSharedNonVertexInput.multisample.bits.subpass, subpass);
-    }
-}
-
-void GraphicsPipelineDesc::updatePatchVertices(GLuint value)
+void GraphicsPipelineDesc::setPatchVertices(GLuint value)
 {
     SetBitField(mShaders.shaders.bits.patchVertices, value);
 }
 
 void GraphicsPipelineDesc::resetSubpass()
 {
-    updateSubpass(0);
+    setSubpass(0);
 }
 
 void GraphicsPipelineDesc::nextSubpass()
 {
-    updateSubpass(mSharedNonVertexInput.multisample.bits.subpass + 1);
+    setSubpass(mSharedNonVertexInput.multisample.bits.subpass + 1);
 }
 
 void GraphicsPipelineDesc::setSubpass(uint32_t subpass)
@@ -4619,7 +4506,7 @@ uint32_t GraphicsPipelineDesc::getSubpass() const
     return mSharedNonVertexInput.multisample.bits.subpass;
 }
 
-void GraphicsPipelineDesc::updateEmulatedDitherControl(uint16_t value)
+void GraphicsPipelineDesc::setEmulatedDitherControl(uint16_t value)
 {
     // Make sure we don't waste time resetting this to zero in the common no-dither case.
     ASSERT(value != 0 || mShaders.shaders.emulatedDitherControl != 0);
@@ -4627,24 +4514,9 @@ void GraphicsPipelineDesc::updateEmulatedDitherControl(uint16_t value)
     mShaders.shaders.emulatedDitherControl = value;
 }
 
-void GraphicsPipelineDesc::updateNonZeroStencilWriteMaskWorkaround(bool enabled)
+void GraphicsPipelineDesc::setNonZeroStencilWriteMaskWorkaround(bool enabled)
 {
     mShaders.shaders.bits.nonZeroStencilWriteMaskWorkaround = enabled;
-}
-
-void GraphicsPipelineDesc::updateRenderPassDesc(const angle::FeaturesVk &features,
-                                                const RenderPassDesc &renderPassDesc,
-                                                FramebufferFetchMode framebufferFetchMode)
-{
-    setRenderPassDesc(renderPassDesc);
-
-    // Framebuffer fetch mode is an inherent property of the executable.  With dynamic rendering, it
-    // is not tracked in the framebuffer's render pass desc (the source of |renderPassDesc|), and is
-    // overriden at this point.
-    if (features.preferDynamicRendering.enabled)
-    {
-        setRenderPassFramebufferFetchMode(framebufferFetchMode);
-    }
 }
 
 void GraphicsPipelineDesc::setRenderPassSampleCount(GLint samples)
