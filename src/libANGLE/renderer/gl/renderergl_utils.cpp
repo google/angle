@@ -1653,6 +1653,11 @@ void GenerateCaps(const FunctionsGL *functions,
         caps->subPixelInterpolationOffsetBits =
             QuerySingleGLInt(functions, GL_FRAGMENT_INTERPOLATION_OFFSET_BITS_OES);
     }
+    else
+    {
+        // Can't support ES 3.2 without OES_shader_multisample_interpolation.
+        LimitVersion(maxSupportedESVersion, gl::Version(3, 1));
+    }
 
     if (features.multiviewViaViewportArray.enabled)
     {
@@ -2533,8 +2538,13 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     ANGLE_FEATURE_CONDITION(features, disableDrawBuffersIndexed, IsWindows() && isAMD);
 
     // Disabled on PowerVR due to incorrect implementation of interpolateAtSample
-    // http://crbug.com/586988689
-    ANGLE_FEATURE_CONDITION(features, disableShaderMultisampleInterpolation, isPowerVR);
+    // (http://crbug.com/586988689) and on Mesa >= 25.0 (or unknown Mesa version) due to a driver
+    // shader linking bug with sample-qualified varyings (http://crbug.com/594075916).
+    // TODO(crbug.com/594075916): Add an upper Mesa version bound once an upstream fix lands.
+    ANGLE_FEATURE_CONDITION(
+        features, disableShaderMultisampleInterpolation,
+        isPowerVR ||
+            (isMesa && (mesaVersion[0] == 0 || mesaVersion >= (std::array<int, 3>{25, 0, 0}))));
 
     ANGLE_FEATURE_CONDITION(
         features, disableSemaphoreFd,

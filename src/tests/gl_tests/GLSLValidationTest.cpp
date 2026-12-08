@@ -10,6 +10,7 @@
 #include <sstream>
 
 #include "common/span.h"
+#include "gl_tests/ShaderMultisampleInterpolation.h"
 
 using namespace angle;
 
@@ -13747,6 +13748,131 @@ TEST_P(GLSLValidationTest_ES31_PixelLocalStorage, FunctionArguments)
         validateErrors(GL_FRAGMENT_SHADER, kPLSFnArgWithLayoutQualifiers, kExpect);
     }
 }
+
+class SampleMultisampleInterpolationDisabledTest : public GLSLValidationTest
+{
+  protected:
+    SampleMultisampleInterpolationDisabledTest() { setExtensionsEnabled(true); }
+};
+
+// Verify that when DisableShaderMultisampleInterpolation is active, the extension is neither
+// exposed nor requestable (even with default-enabled extensions), AEP is suppressed on ES 3.1,
+// state queries fail with GL_INVALID_ENUM, shaders using sample-qualified varyings or
+// interpolateAtOffset fail compilation cleanly under both :require and :enable, and fallback
+// ESSL 3.00 rendering remains functional.
+TEST_P(SampleMultisampleInterpolationDisabledTest, ExtensionDisabledRejectsSampleInterpolants)
+{
+    EXPECT_FALSE(IsGLExtensionEnabled("GL_OES_shader_multisample_interpolation"));
+    if (IsGLExtensionEnabled("GL_ANGLE_request_extension"))
+    {
+        EXPECT_FALSE(IsGLExtensionRequestable("GL_OES_shader_multisample_interpolation"));
+    }
+    EXPECT_FALSE(EnsureGLExtensionEnabled("GL_OES_shader_multisample_interpolation"));
+    if (getClientMajorVersion() > 3 ||
+        (getClientMajorVersion() == 3 && getClientMinorVersion() >= 1))
+    {
+        EXPECT_FALSE(IsGLExtensionEnabled("GL_ANDROID_extension_pack_es31a"));
+        EXPECT_FALSE(EnsureGLExtensionEnabled("GL_ANDROID_extension_pack_es31a"));
+    }
+
+    GLint bits = 0;
+    glGetIntegerv(GL_FRAGMENT_INTERPOLATION_OFFSET_BITS_OES, &bits);
+    EXPECT_GL_ERROR(GL_INVALID_ENUM);
+    EXPECT_EQ(bits, 0);
+
+    GLfloat minOffset = 0.0f;
+    glGetFloatv(GL_MIN_FRAGMENT_INTERPOLATION_OFFSET_OES, &minOffset);
+    EXPECT_GL_ERROR(GL_INVALID_ENUM);
+    EXPECT_EQ(minOffset, 0.0f);
+
+    GLfloat maxOffset = 0.0f;
+    glGetFloatv(GL_MAX_FRAGMENT_INTERPOLATION_OFFSET_OES, &maxOffset);
+    EXPECT_GL_ERROR(GL_INVALID_ENUM);
+    EXPECT_EQ(maxOffset, 0.0f);
+
+    // :require fails at the preprocessor because the extension is unsupported.
+    {
+        std::string vs;
+        std::string fs;
+        BuildManySampleVaryingsShaders(24, "require", &vs, &fs);
+        validateError(GL_VERTEX_SHADER, vs.c_str(),
+                      "'GL_OES_shader_multisample_interpolation' : extension is not supported");
+        validateError(GL_FRAGMENT_SHADER, fs.c_str(),
+                      "'GL_OES_shader_multisample_interpolation' : extension is not supported");
+    }
+
+    // :enable fails at lexing because `sample` remains a reserved word.
+    {
+        std::string vs;
+        std::string fs;
+        BuildManySampleVaryingsShaders(24, "enable", &vs, &fs);
+        validateError(GL_VERTEX_SHADER, vs.c_str(), "'sample' : Illegal use of reserved word");
+        validateError(GL_FRAGMENT_SHADER, fs.c_str(), "'sample' : Illegal use of reserved word");
+    }
+
+    // Independently verify symbol-table rejection of `interpolateAtOffset` on a regular varying
+    // when using :enable (so `sample` does not fail lexing first).
+    constexpr char kInterpolateAtOnlyFS[] = R"(#version 300 es
+#extension GL_OES_shader_multisample_interpolation : enable
+precision highp float;
+uniform vec2 u_offset;
+in vec4 v_color;
+out vec4 color;
+void main()
+{
+    color = interpolateAtOffset(v_color, u_offset);
+})";
+    validateError(GL_FRAGMENT_SHADER, kInterpolateAtOnlyFS,
+                  "'interpolateAtOffset' : no matching overloaded function found");
+
+    // Verify `noperspective sample` is also rejected when NV_shader_noperspective_interpolation is
+    // enabled alongside :enable.
+    constexpr char kNoPerspectiveSampleFS[] = R"(#version 300 es
+#extension GL_NV_shader_noperspective_interpolation : enable
+#extension GL_OES_shader_multisample_interpolation : enable
+precision highp float;
+noperspective sample in vec4 v_color;
+out vec4 color;
+void main()
+{
+    color = v_color;
+})";
+    validateError(GL_FRAGMENT_SHADER, kNoPerspectiveSampleFS,
+                  IsGLExtensionEnabled("GL_NV_shader_noperspective_interpolation")
+                      ? "'sample' : Illegal use of reserved word"
+                      : "'noperspective' : Illegal use of reserved word");
+
+    // Verify shaders checking the extension macro with :enable take the fallback path and render
+    // cleanly with standard varyings.
+    constexpr char kFallbackVS[] = R"(#version 300 es
+in vec4 a_position;
+out vec4 v_color;
+void main()
+{
+    gl_Position = a_position;
+    v_color = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+    constexpr char kFallbackFS[] = R"(#version 300 es
+#extension GL_OES_shader_multisample_interpolation : enable
+precision highp float;
+in vec4 v_color;
+out vec4 color;
+void main()
+{
+#ifdef GL_OES_shader_multisample_interpolation
+    color = vec4(1.0, 0.0, 0.0, 1.0);
+#else
+    color = v_color;
+#endif
+})";
+    ASSERT_TRUE(compile(GL_VERTEX_SHADER, kFallbackVS).success());
+    ASSERT_TRUE(compile(GL_FRAGMENT_SHADER, kFallbackFS).success());
+    GLuint program = link();
+    ASSERT_NE(0u, program);
+    drawQuad(program, "a_position", 0.0f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+    ASSERT_GL_NO_ERROR();
+}
 }  // namespace
 
 ANGLE_INSTANTIATE_TEST_ES2_AND_ES3(GLSLValidationTest);
@@ -13850,3 +13976,10 @@ ANGLE_INSTANTIATE_TEST(GLSLValidationTest_ES3_PixelLocalStorage,
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLValidationTest_ES31_PixelLocalStorage);
 ANGLE_INSTANTIATE_TEST(GLSLValidationTest_ES31_PixelLocalStorage,
                        ES31_NULL().enable(Feature::EmulatePixelLocalStorage));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SampleMultisampleInterpolationDisabledTest);
+ANGLE_INSTANTIATE_TEST(SampleMultisampleInterpolationDisabledTest,
+                       ES3_OPENGL().enable(Feature::DisableShaderMultisampleInterpolation),
+                       ES3_OPENGLES().enable(Feature::DisableShaderMultisampleInterpolation),
+                       ES31_OPENGL().enable(Feature::DisableShaderMultisampleInterpolation),
+                       ES31_OPENGLES().enable(Feature::DisableShaderMultisampleInterpolation));

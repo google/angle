@@ -497,7 +497,7 @@
             "description": [
                 "Disable OES_shader_multisample_interpolation extension."
             ],
-            "issue": "http://crbug.com/586988689"
+            "issue": "http://crbug.com/586988689 http://crbug.com/594075916"
         },
         {
             "name": "disable_semaphore_fd",
