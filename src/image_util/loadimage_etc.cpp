@@ -15,6 +15,7 @@
 #include <array>
 #include <type_traits>
 #include "common/mathutil.h"
+#include "common/span.h"
 
 #include "image_util/imageformats.h"
 
@@ -776,10 +777,9 @@ struct ETC2Block
                (static_cast<uint16_t>(rgba.B >> 3) << 0);
     }
 
-    uint32_t matchBC1Bits(const int *pixelIndices,
-                          const int *pixelIndexCounts,
-                          const R8G8B8A8 *subblockColors,
-                          size_t numColors,
+    uint32_t matchBC1Bits(Span<const int, kNumPixelsInBlock> pixelIndices,
+                          Span<const int> pixelIndexCounts,
+                          Span<const R8G8B8A8> subblockColors,
                           const R8G8B8A8 &minColor,
                           const R8G8B8A8 &maxColor,
                           bool nonOpaquePunchThroughAlpha) const
@@ -803,6 +803,8 @@ struct ETC2Block
                        decodedColors[i][2] * direction[2];
         }
 
+        ASSERT(pixelIndexCounts.size() == subblockColors.size());
+        const size_t numColors = subblockColors.size();
         ASSERT(numColors <= kNumPixelsInBlock);
 
         std::array<int, kNumPixelsInBlock> encodedColors;
@@ -894,10 +896,9 @@ struct ETC2Block
     }
 
     void packBC1(void *bc1,
-                 const int *pixelIndices,
-                 const int *pixelIndexCounts,
-                 const R8G8B8A8 *subblockColors,
-                 size_t numColors,
+                 Span<const int, kNumPixelsInBlock> pixelIndices,
+                 Span<const int> pixelIndexCounts,
+                 Span<const R8G8B8A8> subblockColors,
                  int minColorIndex,
                  int maxColorIndex,
                  bool nonOpaquePunchThroughAlpha) const
@@ -911,8 +912,8 @@ struct ETC2Block
         if (max16 != min16)
         {
             // Find the best BC1 code for each pixel
-            bits = matchBC1Bits(pixelIndices, pixelIndexCounts, subblockColors, numColors, minColor,
-                                maxColor, nonOpaquePunchThroughAlpha);
+            bits = matchBC1Bits(pixelIndices, pixelIndexCounts, subblockColors, minColor, maxColor,
+                                nonOpaquePunchThroughAlpha);
         }
         else
         {
@@ -1017,8 +1018,8 @@ struct ETC2Block
                                                     alphaValues, nonOpaquePunchThroughAlpha);
     }
 
-    void extractPixelIndices(int *pixelIndices,
-                             int *pixelIndicesCounts,
+    void extractPixelIndices(Span<int, kNumPixelsInBlock> pixelIndices,
+                             Span<int> pixelIndexCounts,
                              size_t x,
                              size_t y,
                              size_t w,
@@ -1038,22 +1039,23 @@ struct ETC2Block
 
         for (size_t j = dyBegin; j < dyEnd; j++)
         {
-            int *row = &pixelIndices[j * 4];
             for (size_t i = dxBegin; i < dxEnd; i++)
             {
                 const size_t pixelIndex = subblockIdx * 4 + getIndex(i, j);
-                row[i]                  = static_cast<int>(pixelIndex);
-                pixelIndicesCounts[pixelIndex]++;
+                pixelIndices[j * 4 + i] = static_cast<int>(pixelIndex);
+                pixelIndexCounts[pixelIndex]++;
             }
         }
     }
 
-    void selectEndPointPCA(const int *pixelIndexCounts,
-                           const R8G8B8A8 *subblockColors,
-                           size_t numColors,
+    void selectEndPointPCA(Span<const int> pixelIndexCounts,
+                           Span<const R8G8B8A8> subblockColors,
                            int *minColorIndex,
                            int *maxColorIndex) const
     {
+        ASSERT(pixelIndexCounts.size() == subblockColors.size());
+        const size_t numColors = subblockColors.size();
+
         // determine color distribution
         std::array<int, 3> mu;
         std::array<int, 3> min;
@@ -1256,16 +1258,15 @@ struct ETC2Block
         // Extract pixel indices from a ETC block.
         for (size_t blockIdx = 0; blockIdx < 2; blockIdx++)
         {
-            extractPixelIndices(pixelIndices.data(), pixelIndexCounts.data(), x, y, w, h,
-                                u.idht.mode.idm.flipbit, blockIdx);
+            extractPixelIndices(pixelIndices, pixelIndexCounts, x, y, w, h, u.idht.mode.idm.flipbit,
+                                blockIdx);
         }
 
         int minColorIndex, maxColorIndex;
-        selectEndPointPCA(pixelIndexCounts.data(), subblockColors.data(), kNumColors,
-                          &minColorIndex, &maxColorIndex);
+        selectEndPointPCA(pixelIndexCounts, subblockColors, &minColorIndex, &maxColorIndex);
 
-        packBC1(dest, pixelIndices.data(), pixelIndexCounts.data(), subblockColors.data(),
-                kNumColors, minColorIndex, maxColorIndex, nonOpaquePunchThroughAlpha);
+        packBC1(dest, pixelIndices, pixelIndexCounts, subblockColors, minColorIndex, maxColorIndex,
+                nonOpaquePunchThroughAlpha);
     }
 
     void transcodeTBlockToBC1(uint8_t *dest,
@@ -1313,11 +1314,10 @@ struct ETC2Block
         }
 
         int minColorIndex, maxColorIndex;
-        selectEndPointPCA(pixelIndexCounts.data(), paintColors.data(), kNumColors, &minColorIndex,
-                          &maxColorIndex);
+        selectEndPointPCA(pixelIndexCounts, paintColors, &minColorIndex, &maxColorIndex);
 
-        packBC1(dest, pixelIndices.data(), pixelIndexCounts.data(), paintColors.data(), kNumColors,
-                minColorIndex, maxColorIndex, nonOpaquePunchThroughAlpha);
+        packBC1(dest, pixelIndices, pixelIndexCounts, paintColors, minColorIndex, maxColorIndex,
+                nonOpaquePunchThroughAlpha);
     }
 
     void transcodeHBlockToBC1(uint8_t *dest,
@@ -1368,11 +1368,10 @@ struct ETC2Block
         }
 
         int minColorIndex, maxColorIndex;
-        selectEndPointPCA(pixelIndexCounts.data(), paintColors.data(), kNumColors, &minColorIndex,
-                          &maxColorIndex);
+        selectEndPointPCA(pixelIndexCounts, paintColors, &minColorIndex, &maxColorIndex);
 
-        packBC1(dest, pixelIndices.data(), pixelIndexCounts.data(), paintColors.data(), kNumColors,
-                minColorIndex, maxColorIndex, nonOpaquePunchThroughAlpha);
+        packBC1(dest, pixelIndices, pixelIndexCounts, paintColors, minColorIndex, maxColorIndex,
+                nonOpaquePunchThroughAlpha);
     }
 
     void transcodePlanarBlockToBC1(uint8_t *dest,
@@ -1384,7 +1383,7 @@ struct ETC2Block
     {
         static const size_t kNumColors = kNumPixelsInBlock;
 
-        std::array<R8G8B8A8, kNumColors> rgbaBlock;
+        std::array<R8G8B8A8, kNumColors> rgbaBlock = {};
         decodePlanarBlock(reinterpret_cast<uint8_t *>(rgbaBlock.data()), x, y, w, h,
                           sizeof(R8G8B8A8) * 4, alphaValues);
 
@@ -1395,11 +1394,10 @@ struct ETC2Block
                                                                          1, 1, 1, 1, 1, 1, 1, 1};
 
         int minColorIndex, maxColorIndex;
-        selectEndPointPCA(pixelIndexCounts.data(), rgbaBlock.data(), kNumColors, &minColorIndex,
-                          &maxColorIndex);
+        selectEndPointPCA(pixelIndexCounts, rgbaBlock, &minColorIndex, &maxColorIndex);
 
-        packBC1(dest, pixelIndices.data(), pixelIndexCounts.data(), rgbaBlock.data(), kNumColors,
-                minColorIndex, maxColorIndex, false);
+        packBC1(dest, pixelIndices, pixelIndexCounts, rgbaBlock, minColorIndex, maxColorIndex,
+                false);
     }
 
     // Single channel utility functions

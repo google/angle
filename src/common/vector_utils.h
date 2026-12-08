@@ -14,7 +14,7 @@
 #include <ostream>
 #include <type_traits>
 #include "common/debug.h"
-#include "common/unsafe_buffers.h"
+#include "common/span.h"
 
 namespace angle
 {
@@ -55,9 +55,9 @@ class VectorBase
     Type *data() { return mData.data(); }
     constexpr size_t size() const { return Dimension; }
 
-    // Load or store the pointer from / to raw data
-    static VectorN Load(const Type *source);
-    static void Store(const VectorN &source, Type *destination);
+    // Load or store the vector from / to a span
+    static VectorN Load(Span<const Type, Dimension> source);
+    static void Store(const VectorN &source, Span<Type, Dimension> destination);
 
     // Index the vector
     Type &operator[](size_t i) { return mData[i]; }
@@ -246,23 +246,18 @@ void VectorBase<Dimension, Type>::initWithList() const
 }
 
 template <size_t Dimension, typename Type>
-Vector<Dimension, Type> VectorBase<Dimension, Type>::Load(const Type *source)
+Vector<Dimension, Type> VectorBase<Dimension, Type>::Load(Span<const Type, Dimension> source)
 {
     Vector<Dimension, Type> result;
-    for (size_t i = 0; i < Dimension; ++i)
-    {
-        result.mData[i] = ANGLE_UNSAFE_TODO(source[i]);
-    }
+    Span(result.mData).copy_from(source);
     return result;
 }
 
 template <size_t Dimension, typename Type>
-void VectorBase<Dimension, Type>::Store(const Vector<Dimension, Type> &source, Type *destination)
+void VectorBase<Dimension, Type>::Store(const Vector<Dimension, Type> &source,
+                                        Span<Type, Dimension> destination)
 {
-    for (size_t i = 0; i < Dimension; ++i)
-    {
-        ANGLE_UNSAFE_TODO(destination[i]) = source.mData[i];
-    }
+    destination.copy_from(Span(source.mData));
 }
 
 // Implementation of basic arithmetic operations
