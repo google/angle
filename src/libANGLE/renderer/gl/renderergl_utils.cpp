@@ -2792,6 +2792,13 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     ANGLE_FEATURE_CONDITION(features, reattachFboDepthStencilOnReallocation,
                             !isMesa && isQualcomm && qualcommVersion < 878);
 
+    // Qualcomm's proprietary GLES driver can leave a pending render bucket referencing freed
+    // storage when a texture or renderbuffer is reallocated or deleted while unflushed framebuffer
+    // work still references it.  Mesa's freedreno driver also reports a Qualcomm vendor but does
+    // not share this driver code, so it is excluded.
+    // https://crbug.com/591789327
+    ANGLE_FEATURE_CONDITION(features, flushBeforeFboAttachmentReallocation, !isMesa && isQualcomm);
+
     // http://crbug.com/507508103
     ANGLE_FEATURE_CONDITION(features, dontInvalidateIncompleteFBOs,
                             !isMesa && isQualcomm && qualcommVersion < 881);

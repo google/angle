@@ -45,7 +45,7 @@ void RenderbufferGL::onDestroy(const gl::Context *context)
     }
 
     StateManagerGL *stateManager = GetStateManagerGL(context);
-    stateManager->flushQueriesIfNecessary();
+    stateManager->flushBeforeAttachmentReallocation();
     stateManager->deleteRenderbuffer(mRenderbufferID);
     mRenderbufferID = 0;
 }
@@ -67,7 +67,7 @@ angle::Result RenderbufferGL::setStorage(const gl::Context *context,
 
     if (mState.getFormat().valid())
     {
-        stateManager->flushQueriesIfNecessary();
+        stateManager->flushBeforeAttachmentReallocation();
     }
 
     if (features.reattachFboDepthStencilOnReallocation.enabled)
@@ -106,7 +106,7 @@ angle::Result RenderbufferGL::setStorageMultisample(const gl::Context *context,
 
     if (mState.getFormat().valid())
     {
-        stateManager->flushQueriesIfNecessary();
+        stateManager->flushBeforeAttachmentReallocation();
     }
 
     if (features.reattachFboDepthStencilOnReallocation.enabled)
@@ -154,7 +154,7 @@ angle::Result RenderbufferGL::setStorageEGLImageTarget(const gl::Context *contex
 {
     if (mState.getFormat().valid())
     {
-        GetStateManagerGL(context)->flushQueriesIfNecessary();
+        GetStateManagerGL(context)->flushBeforeAttachmentReallocation();
     }
     ImageGL *imageGL = GetImplAs<ImageGL>(image);
     ANGLE_TRY(imageGL->setRenderbufferStorage(context, this, &mNativeInternalFormat));

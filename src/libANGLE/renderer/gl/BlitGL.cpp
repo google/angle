@@ -258,6 +258,35 @@ angle::Result UnbindAttachments(const gl::Context *context,
     return angle::Result::Continue;
 }
 
+// Like UnbindAttachment() and UnbindAttachments(), for a caller's texture that BlitGL rendered to
+// or read from through its own framebuffer.  The texture is not known to be a framebuffer
+// attachment, so it may later be reallocated without a flush.  flushBeforeAttachmentReallocation()
+// retires that work here instead of only flushing queries.
+angle::Result UnbindCallerTextureAttachment(const gl::Context *context,
+                                            const FunctionsGL *functions,
+                                            GLenum framebufferTarget,
+                                            GLenum attachment)
+{
+    GetStateManagerGL(context)->flushBeforeAttachmentReallocation();
+    return UnbindAttachmentImpl(context, functions, framebufferTarget, attachment);
+}
+
+angle::Result UnbindCallerTextureAttachments(const gl::Context *context,
+                                             const FunctionsGL *functions,
+                                             GLenum framebufferTarget,
+                                             const ClearBindTargetVector &bindTargets)
+{
+    if (!bindTargets.empty())
+    {
+        GetStateManagerGL(context)->flushBeforeAttachmentReallocation();
+    }
+    for (GLenum bindTarget : bindTargets)
+    {
+        ANGLE_TRY(UnbindAttachmentImpl(context, functions, framebufferTarget, bindTarget));
+    }
+    return angle::Result::Continue;
+}
+
 angle::Result CheckIfAttachmentNeedsClearing(const gl::Context *context,
                                              const gl::FramebufferAttachment *attachment,
                                              bool *needsClearInit)
@@ -648,7 +677,8 @@ angle::Result BlitGL::blitColorBufferWithShader(const gl::Context *context,
     angle::Result result = blitColorBufferWithShader(context, source, mScratchFBO, sourceAreaIn,
                                                      destAreaIn, filter, writeAlpha);
     // Unbind the texture from the the scratch framebuffer.
-    ANGLE_TRY(UnbindAttachment(context, mFunctions, GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0));
+    ANGLE_TRY(
+        UnbindCallerTextureAttachment(context, mFunctions, GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0));
     return result;
 }
 
@@ -900,7 +930,8 @@ angle::Result BlitGL::copySubTexture(const gl::Context *context,
 
     ANGLE_TRY(setVAOState(context));
     ANGLE_GL_TRY(context, mFunctions->drawArrays(GL_TRIANGLES, 0, 3));
-    ANGLE_TRY(UnbindAttachment(context, mFunctions, GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0));
+    ANGLE_TRY(
+        UnbindCallerTextureAttachment(context, mFunctions, GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0));
 
     *copySucceededOut = true;
     ANGLE_TRY(scopedState.exit());
@@ -1111,7 +1142,8 @@ angle::Result BlitGL::copyTexSubImage(const gl::Context *context,
     // Even if copyTexSubImage2D fails with GL_INVALID_OPERATION, check for other unexpected errors.
     ANGLE_TRY(CheckError(context, "copyTexSubImage2D", __FILE__, __FUNCTION__, __LINE__));
 
-    ANGLE_TRY(UnbindAttachment(context, mFunctions, GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0));
+    ANGLE_TRY(
+        UnbindCallerTextureAttachment(context, mFunctions, GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0));
     *copySucceededOut = copyError == GL_NO_ERROR;
     return angle::Result::Continue;
 }
@@ -1228,7 +1260,7 @@ angle::Result BlitGL::clearRenderableTexture(const gl::Context *context,
         }
     }
 
-    ANGLE_TRY(UnbindAttachments(context, mFunctions, GL_FRAMEBUFFER, bindTargets));
+    ANGLE_TRY(UnbindCallerTextureAttachments(context, mFunctions, GL_FRAMEBUFFER, bindTargets));
     *clearSucceededOut = true;
     return angle::Result::Continue;
 }
@@ -1428,7 +1460,8 @@ angle::Result BlitGL::clearRenderableTextureAlphaToOne(const gl::Context *contex
     ANGLE_GL_TRY(context, mFunctions->clear(GL_COLOR_BUFFER_BIT));
 
     // Unbind the texture from the the scratch framebuffer
-    ANGLE_TRY(UnbindAttachment(context, mFunctions, GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0));
+    ANGLE_TRY(
+        UnbindCallerTextureAttachment(context, mFunctions, GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0));
 
     return angle::Result::Continue;
 }
@@ -1486,6 +1519,13 @@ angle::Result BlitGL::generateMipmap(const gl::Context *context,
     {
         gl::Extents levelSize(std::max(sourceBaseLevelSize.width >> levelIdx, 1),
                               std::max(sourceBaseLevelSize.height >> levelIdx, 1), 1);
+
+        // Flush the previous iteration's rendering into the intermediate texture before
+        // reallocating it.
+        if (levelIdx > 1 && mFeatures.flushBeforeFboAttachmentReallocation.enabled)
+        {
+            mStateManager->forcefullyFlush();
+        }
 
         // Downsample from the source texture into the intermediate texture
         mStateManager->bindTexture(sourceType, intermediateTexture);
@@ -1620,7 +1660,8 @@ void BlitGL::bindScratchFramebuffer()
 
 angle::Result BlitGL::orphanScratchTextures(const gl::Context *context)
 {
-    mStateManager->flushQueriesIfNecessary();
+    // The scratch textures may still have pending framebuffer work.
+    mStateManager->flushBeforeAttachmentReallocation();
     for (auto texture : mScratchTextures)
     {
         mStateManager->bindTexture(gl::TextureType::_2D, texture);
