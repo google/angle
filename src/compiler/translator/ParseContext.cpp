@@ -6497,6 +6497,8 @@ void TParseContext::parseGlobalLayoutQualifier(const TTypeQualifierBuilder &type
         }
 
         mComputeShaderLocalSizeDeclared = true;
+        const sh::WorkGroupSize localSize = getComputeShaderLocalSize();
+        mIRBuilder.setComputeLocalSize(localSize[0], localSize[1], localSize[2]);
     }
     else if (typeQualifier.qualifier == EvqGeometryIn)
     {

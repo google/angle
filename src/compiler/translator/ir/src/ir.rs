@@ -2725,6 +2725,9 @@ pub struct IRMeta {
     gs_invocations: u32,
     gs_max_vertices: u32,
 
+    // Affecting compute shaders:
+    compute_local_size: [u32; 3],
+
     // Affecting pre-fragment shaders, whether gl_PerVertex is redeclared by the shader or not
     // matters; with GLSL output, we cannot unconditionally declare gl_PerVertex in geometry shader
     // for example without also doing that in the vertex shader, because then there'd be an
@@ -2889,6 +2892,7 @@ impl IRMeta {
             gs_primitive_out: GeometryPrimitive::Undefined,
             gs_invocations: 0,
             gs_max_vertices: 0,
+            compute_local_size: [1, 1, 1],
             per_vertex_in_is_redeclared: false,
             per_vertex_out_is_redeclared: false,
             variables_pending_zero_initialization: HashSet::new(),
@@ -2985,6 +2989,9 @@ impl IRMeta {
     pub fn get_gs_max_vertices(&self) -> u32 {
         self.gs_max_vertices
     }
+    pub fn get_compute_local_size(&self) -> [u32; 3] {
+        self.compute_local_size
+    }
     pub fn is_per_vertex_in_redeclared(&self) -> bool {
         self.per_vertex_in_is_redeclared
     }
@@ -3027,6 +3034,9 @@ impl IRMeta {
     }
     pub fn set_gs_max_vertices(&mut self, value: u32) {
         self.gs_max_vertices = value;
+    }
+    pub fn set_compute_local_size(&mut self, x: u32, y: u32, z: u32) {
+        self.compute_local_size = [x, y, z];
     }
     pub fn on_per_vertex_in_redeclaration(&mut self) {
         self.per_vertex_in_is_redeclared = true;

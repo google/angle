@@ -3418,6 +3418,7 @@ pub mod ffi {
         fn set_gs_primitive_out(self: &mut BuilderWrapper, value: ASTLayoutPrimitiveType);
         fn set_gs_invocations(self: &mut BuilderWrapper, value: u32);
         fn set_gs_max_vertices(self: &mut BuilderWrapper, value: u32);
+        fn set_compute_local_size(self: &mut BuilderWrapper, x: u32, y: u32, z: u32);
 
         fn declare_interface_variable(
             self: &mut BuilderWrapper,
@@ -4662,6 +4663,9 @@ impl BuilderWrapper {
 
     fn set_gs_max_vertices(&mut self, value: u32) {
         self.builder.ir().meta.set_gs_max_vertices(value);
+    }
+    fn set_compute_local_size(&mut self, x: u32, y: u32, z: u32) {
+        self.builder.ir().meta.set_compute_local_size(x, y, z);
     }
 
     // `is_declaration_internal` is used to know if a built-in is redeclared or not, which matters

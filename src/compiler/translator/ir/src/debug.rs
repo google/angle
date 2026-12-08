@@ -954,7 +954,10 @@ fn dump_shader_properties(ir_meta: &IRMeta, result: &mut String) {
             append_on_new_line(result, gs_invocations_str(ir_meta.get_gs_invocations()), 0);
             append_on_new_line(result, gs_max_vertices_str(ir_meta.get_gs_max_vertices()), 0);
         }
-        _ => {}
+        ShaderType::Compute => {
+            let s = ir_meta.get_compute_local_size();
+            append_on_new_line(result, format!("[Local Size: {}x{}x{}]", s[0], s[1], s[2]), 0);
+        }
     };
 }
 
