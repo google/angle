@@ -812,8 +812,8 @@ struct FeaturesGL : FeatureSetBase
         &members,
     };
 
-    FeatureInfo doubleClear = {
-        "doubleClear",
+    FeatureInfo doubleClearForRobustInit = {
+        "doubleClearForRobustInit",
         FeatureCategory::OpenGLWorkarounds,
         &members,
     };

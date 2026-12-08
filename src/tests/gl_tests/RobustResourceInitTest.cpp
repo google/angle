@@ -7332,8 +7332,8 @@ ANGLE_INSTANTIATE_TEST_ES3_AND(RobustResourceInitTestES3,
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(RobustResourceInitWithInvalidationTest);
 ANGLE_INSTANTIATE_TEST_ES3_AND(RobustResourceInitWithInvalidationTest,
-                               ES3_OPENGL().enable(Feature::DoubleClear),
-                               ES3_OPENGLES().enable(Feature::DoubleClear));
+                               ES3_OPENGL().enable(Feature::DoubleClearForRobustInit),
+                               ES3_OPENGLES().enable(Feature::DoubleClearForRobustInit));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(RobustInitSplitPBOTest);
 // All four explicit configurations force TextureGL::initializeContentsImpl() onto the cached
