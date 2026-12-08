@@ -8,6 +8,7 @@
 
 #include <array>
 #include <atomic>
+#include <locale>
 #include <thread>
 #include <vector>
 
@@ -32137,6 +32138,111 @@ void BindColorTexture(GLenum textureUnit, GLuint texture, const GLColor &color)
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &color);
 }
 
+class ThousandsSeparator : public std::numpunct<char>
+{
+  protected:
+    char do_thousands_sep() const override { return ','; }
+    std::string do_grouping() const override { return "\3"; }
+};
+
+class [[nodiscard]] ScopedLocale : angle::NonCopyable
+{
+  public:
+    explicit ScopedLocale(const std::locale &locale) : mPreviousLocale(std::locale::global(locale))
+    {}
+    ~ScopedLocale() { std::locale::global(mPreviousLocale); }
+
+  private:
+    std::locale mPreviousLocale;
+};
+
+class GLSLTest_StructSamplerNames : public GLSLTest
+{
+  protected:
+    GLSLTest_StructSamplerNames()
+    {
+        // Ensure the locale test cannot reuse shaders translated under a different locale.
+        forceNewDisplay();
+    }
+
+    void testSamplerPaths(const std::string &declarations,
+                          const std::string &firstPath,
+                          const std::string &secondPath)
+    {
+        GLTexture texBlack;
+        GLTexture texRed;
+        GLTexture texGreen;
+        BindColorTexture(GL_TEXTURE0, texBlack, GLColor::black);
+        BindColorTexture(GL_TEXTURE1, texRed, GLColor::red);
+        BindColorTexture(GL_TEXTURE2, texGreen, GLColor::green);
+
+        const std::string fs = "precision mediump float;\n" + declarations +
+                               "\nvoid main()\n{\n"
+                               "    gl_FragColor = vec4(texture2D(" +
+                               firstPath + ", vec2(0.5)).r, texture2D(" + secondPath +
+                               ", vec2(0.5)).g, 0.0, 1.0);\n}\n";
+        ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), fs.c_str());
+        glUseProgram(program);
+
+        GLint firstLocation  = glGetUniformLocation(program, firstPath.c_str());
+        GLint secondLocation = glGetUniformLocation(program, secondPath.c_str());
+        ASSERT_NE(-1, firstLocation);
+        ASSERT_NE(-1, secondLocation);
+        ASSERT_NE(firstLocation, secondLocation);
+        glUniform1i(firstLocation, 1);
+        glUniform1i(secondLocation, 2);
+
+        drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+        EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::yellow);
+        ASSERT_GL_NO_ERROR();
+    }
+};
+
+// Test that direct and nested sampler paths resolve to their respective textures after extraction.
+TEST_P(GLSLTest_StructSamplerNames, NestedPaths)
+{
+    constexpr char kDeclarations[] = R"(
+struct Inner { sampler2D s; };
+struct Outer { sampler2D s; Inner inner; };
+uniform Outer u;
+)";
+    testSamplerPaths(kDeclarations, "u.s", "u.inner.s");
+}
+
+// Test that paths with the same characters but different field boundaries remain distinct.
+TEST_P(GLSLTest_StructSamplerNames, PathsWithSameCharacters)
+{
+    constexpr char kDeclarations[] = R"(
+struct First { sampler2D c; };
+struct Second { sampler2D bc; };
+uniform First ab;
+uniform Second a;
+)";
+    testSamplerPaths(kDeclarations, "ab.c", "a.bc");
+}
+
+// Test that long sampler paths remain usable and distinct across different uniforms.
+TEST_P(GLSLTest_StructSamplerNames, LongPaths)
+{
+    const std::string field(1009, 'a');
+    const std::string declarations =
+        "struct S { sampler2D " + field + "; };\nuniform S u;\nuniform S v;\n";
+    testSamplerPaths(declarations, "u." + field, "v." + field);
+}
+
+// Test that sampler extraction and uniform lookup agree under a locale with digit grouping.
+TEST_P(GLSLTest_StructSamplerNames, IndependentOfGlobalLocale)
+{
+    ScopedLocale locale(std::locale(std::locale::classic(), new ThousandsSeparator));
+
+    constexpr char kDeclarations[] = R"(
+struct Inner { sampler2D s; };
+struct Outer { sampler2D s; Inner inner; };
+uniform Outer u;
+)";
+    testSamplerPaths(kDeclarations, "u.s", "u.inner.s");
+}
+
 // Test that unused samplers in structs (including in arrays, nested structs and uniforms only
 // referenced by an uncalled function) declared before used samplers in structs don't affect the
 // used samplers.  PowerVR drivers crash at draw time on this shader if the samplers are left in the
@@ -32524,6 +32630,17 @@ ANGLE_INSTANTIATE_TEST_ES2_AND_ES3_AND_ES31_AND_ES32(
     ES3_VULKAN().enable(Feature::EmulatedPrerotation270));
 
 ANGLE_INSTANTIATE_TEST_ES2_AND_ES3(GLSLTestNoValidation);
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTest_StructSamplerNames);
+ANGLE_INSTANTIATE_TEST(GLSLTest_StructSamplerNames,
+                       ES2_OPENGL(),
+                       ES3_OPENGL(),
+                       ES2_OPENGL().disable(Feature::UseIr),
+                       ES3_OPENGL().disable(Feature::UseIr),
+                       ES2_OPENGLES().disable(Feature::UseIr),
+                       ES3_OPENGLES().disable(Feature::UseIr),
+                       ES2_OPENGLES(),
+                       ES3_OPENGLES());
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTest_TexelFetchOffset);
 ANGLE_INSTANTIATE_TEST(
