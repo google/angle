@@ -141,9 +141,7 @@ Format::Format()
       mTextureLoadFunctions(),
       mRenderableTextureLoadFunctions(),
       mVertexLoadFunction(nullptr),
-      mCompressedVertexLoadFunction(nullptr),
       mVertexLoadRequiresConversion(false),
-      mCompressedVertexLoadRequiresConversion(false),
       mVkBufferFormatIsPacked(false),
       mVkFormatIsInt(false),
       mVkFormatIsUnsigned(false)
@@ -193,20 +191,15 @@ void Format::initImageFallback(Renderer *renderer, angle::Span<const ImageFormat
     }
 }
 
-void Format::initBufferFallback(Renderer *renderer,
-                                angle::Span<const BufferFormatInitInfo> info,
-                                size_t compressedStartIndex)
+void Format::initBufferFallback(Renderer *renderer, angle::Span<const BufferFormatInitInfo> info)
 {
-    {
-        size_t skip = renderer->getFeatures().forceFallbackFormat.enabled ? 1 : 0;
-        size_t i    = FindSupportedFormat(renderer, info.first(compressedStartIndex), skip,
-                                          HasFullBufferFormatSupport);
+    size_t skip = renderer->getFeatures().forceFallbackFormat.enabled ? 1 : 0;
+    size_t i    = FindSupportedFormat(renderer, info, skip, HasFullBufferFormatSupport);
 
-        mActualBufferFormatID         = info[i].format;
-        mVkBufferFormatIsPacked       = info[i].vkFormatIsPacked;
-        mVertexLoadFunction           = info[i].vertexLoadFunction;
-        mVertexLoadRequiresConversion = info[i].vertexLoadRequiresConversion;
-    }
+    mActualBufferFormatID         = info[i].format;
+    mVkBufferFormatIsPacked       = info[i].vkFormatIsPacked;
+    mVertexLoadFunction           = info[i].vertexLoadFunction;
+    mVertexLoadRequiresConversion = info[i].vertexLoadRequiresConversion;
 }
 
 size_t Format::getVertexInputAlignment() const

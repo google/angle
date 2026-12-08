@@ -165,9 +165,7 @@ class Format final : private angle::NonCopyable
 
     // These are used in the format table init.
     void initImageFallback(Renderer *renderer, angle::Span<const ImageFormatInitInfo> info);
-    void initBufferFallback(Renderer *renderer,
-                            angle::Span<const BufferFormatInitInfo> fallbackInfo,
-                            size_t compressedStartIndex);
+    void initBufferFallback(Renderer *renderer, angle::Span<const BufferFormatInitInfo> info);
 
     angle::FormatID mIntendedFormatID;
     GLenum mIntendedGLFormat;
@@ -179,12 +177,9 @@ class Format final : private angle::NonCopyable
     LoadFunctionMap mTextureLoadFunctions;
     LoadFunctionMap mRenderableTextureLoadFunctions;
     VertexCopyFunction mVertexLoadFunction;
-    VertexCopyFunction mCompressedVertexLoadFunction;
 
     bool mVertexLoadRequiresConversion;
-    bool mCompressedVertexLoadRequiresConversion;
     bool mVkBufferFormatIsPacked;
-    bool mVkCompressedBufferFormatIsPacked;
     bool mVkFormatIsInt;
     bool mVkFormatIsUnsigned;
 };

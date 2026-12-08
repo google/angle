@@ -1737,7 +1737,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      false},
                     {angle::FormatID::R16G16B16A16_SINT, false,
                      CopyXYZ10W2ToXYZWFloatVertexData<true, false, false, false>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -1751,7 +1751,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      CopyNativeVertexData<GLuint, 1, 1, 0>, false},
                     {angle::FormatID::R16G16B16A16_FLOAT, false,
                      CopyXYZ10W2ToXYZWFloatVertexData<true, true, true, true>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -1765,7 +1765,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      CopyNativeVertexData<GLuint, 1, 1, 0>, false},
                     {angle::FormatID::R16G16B16A16_FLOAT, false,
                      CopyXYZ10W2ToXYZWFloatVertexData<true, false, true, true>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -1779,7 +1779,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      false},
                     {angle::FormatID::R16G16B16A16_UINT, false,
                      CopyXYZ10W2ToXYZWFloatVertexData<false, false, false, false>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -1803,7 +1803,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      CopyNativeVertexData<GLuint, 1, 1, 0>, false},
                     {angle::FormatID::R16G16B16A16_FLOAT, false,
                      CopyXYZ10W2ToXYZWFloatVertexData<false, false, true, true>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -1876,10 +1876,8 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                     {angle::FormatID::R16G16B16A16_SSCALED, false,
                      CopyNativeVertexData<GLshort, 4, 4, 0>, false},
                     {angle::FormatID::R32G32B32A32_FLOAT, false,
-                     CopyToFloatVertexData<GLshort, 4, 4, false, false>, true},
-                    {angle::FormatID::R16G16B16A16_FLOAT, false,
-                     CopyToFloatVertexData<GLshort, 4, 4, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                     CopyToFloatVertexData<GLshort, 4, 4, false, false>, true}};
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -1912,10 +1910,8 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                     {angle::FormatID::R16G16B16A16_USCALED, false,
                      CopyNativeVertexData<GLushort, 4, 4, 0>, false},
                     {angle::FormatID::R32G32B32A32_FLOAT, false,
-                     CopyToFloatVertexData<GLushort, 4, 4, false, false>, true},
-                    {angle::FormatID::R16G16B16A16_FLOAT, false,
-                     CopyToFloatVertexData<GLushort, 4, 4, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                     CopyToFloatVertexData<GLushort, 4, 4, false, false>, true}};
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -1935,7 +1931,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      false},
                     {angle::FormatID::R16G16B16A16_FLOAT, false,
                      CopyNativeVertexData<GLhalf, 3, 4, gl::Float16One>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -1955,7 +1951,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      false},
                     {angle::FormatID::R16G16B16A16_SINT, false,
                      CopyNativeVertexData<GLshort, 3, 4, 1>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -1981,12 +1977,8 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      CopyNativeVertexData<GLshort, 3, 4, std::numeric_limits<GLshort>::max()>,
                      true},
                     {angle::FormatID::R32G32B32_FLOAT, false,
-                     CopyToFloatVertexData<GLshort, 3, 3, true, false>, true},
-                    {angle::FormatID::R16G16B16_FLOAT, false,
-                     CopyToFloatVertexData<GLshort, 3, 3, true, true>, true},
-                    {angle::FormatID::R16G16B16A16_FLOAT, false,
-                     CopyToFloatVertexData<GLshort, 3, 4, true, true>, true}};
-                initBufferFallback(renderer, kInfo, 3);
+                     CopyToFloatVertexData<GLshort, 3, 3, true, false>, true}};
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2001,12 +1993,8 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                     {angle::FormatID::R16G16B16A16_SSCALED, false,
                      CopyNativeVertexData<GLshort, 3, 4, 1>, true},
                     {angle::FormatID::R32G32B32_FLOAT, false,
-                     CopyToFloatVertexData<GLshort, 3, 3, false, false>, true},
-                    {angle::FormatID::R16G16B16_FLOAT, false,
-                     CopyToFloatVertexData<GLshort, 3, 3, false, true>, true},
-                    {angle::FormatID::R16G16B16A16_FLOAT, false,
-                     CopyToFloatVertexData<GLshort, 3, 4, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 3);
+                     CopyToFloatVertexData<GLshort, 3, 3, false, false>, true}};
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2026,7 +2014,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      CopyNativeVertexData<GLushort, 3, 3, 0>, false},
                     {angle::FormatID::R16G16B16A16_UINT, false,
                      CopyNativeVertexData<GLushort, 3, 4, 1>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2052,12 +2040,8 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      CopyNativeVertexData<GLushort, 3, 4, std::numeric_limits<GLushort>::max()>,
                      true},
                     {angle::FormatID::R32G32B32_FLOAT, false,
-                     CopyToFloatVertexData<GLushort, 3, 3, true, false>, true},
-                    {angle::FormatID::R16G16B16_FLOAT, false,
-                     CopyToFloatVertexData<GLushort, 3, 3, true, true>, true},
-                    {angle::FormatID::R16G16B16A16_FLOAT, false,
-                     CopyToFloatVertexData<GLushort, 3, 4, true, true>, true}};
-                initBufferFallback(renderer, kInfo, 3);
+                     CopyToFloatVertexData<GLushort, 3, 3, true, false>, true}};
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2072,12 +2056,8 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                     {angle::FormatID::R16G16B16A16_USCALED, false,
                      CopyNativeVertexData<GLushort, 3, 4, 1>, true},
                     {angle::FormatID::R32G32B32_FLOAT, false,
-                     CopyToFloatVertexData<GLushort, 3, 3, false, false>, true},
-                    {angle::FormatID::R16G16B16_FLOAT, false,
-                     CopyToFloatVertexData<GLushort, 3, 3, false, true>, true},
-                    {angle::FormatID::R16G16B16A16_FLOAT, false,
-                     CopyToFloatVertexData<GLushort, 3, 4, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 3);
+                     CopyToFloatVertexData<GLushort, 3, 3, false, false>, true}};
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2122,10 +2102,8 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                     {angle::FormatID::R16G16B16_SSCALED, false,
                      CopyNativeVertexData<GLshort, 2, 3, 0>, true},
                     {angle::FormatID::R32G32_FLOAT, false,
-                     CopyToFloatVertexData<GLshort, 2, 2, false, false>, true},
-                    {angle::FormatID::R16G16_FLOAT, false,
-                     CopyToFloatVertexData<GLshort, 2, 2, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 3);
+                     CopyToFloatVertexData<GLshort, 2, 2, false, false>, true}};
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2160,10 +2138,8 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                     {angle::FormatID::R16G16B16_USCALED, false,
                      CopyNativeVertexData<GLushort, 2, 3, 0>, true},
                     {angle::FormatID::R32G32_FLOAT, false,
-                     CopyToFloatVertexData<GLushort, 2, 2, false, false>, true},
-                    {angle::FormatID::R16G16_FLOAT, false,
-                     CopyToFloatVertexData<GLushort, 2, 2, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 3);
+                     CopyToFloatVertexData<GLushort, 2, 2, false, false>, true}};
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2206,10 +2182,8 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                     {angle::FormatID::R16_SSCALED, false, CopyNativeVertexData<GLshort, 1, 1, 0>,
                      false},
                     {angle::FormatID::R32_FLOAT, false,
-                     CopyToFloatVertexData<GLshort, 1, 1, false, false>, true},
-                    {angle::FormatID::R16_FLOAT, false,
-                     CopyToFloatVertexData<GLshort, 1, 1, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                     CopyToFloatVertexData<GLshort, 1, 1, false, false>, true}};
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2242,10 +2216,8 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                     {angle::FormatID::R16_USCALED, false, CopyNativeVertexData<GLushort, 1, 1, 0>,
                      false},
                     {angle::FormatID::R32_FLOAT, false,
-                     CopyToFloatVertexData<GLushort, 1, 1, false, false>, true},
-                    {angle::FormatID::R16_FLOAT, false,
-                     CopyToFloatVertexData<GLushort, 1, 1, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                     CopyToFloatVertexData<GLushort, 1, 1, false, false>, true}};
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2262,14 +2234,10 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
             mIntendedGLFormat              = GL_RGBA32F;
             mActualSampleOnlyImageFormatID = angle::FormatID::R32G32B32A32_FLOAT;
             mImageInitializerFunction      = nullptr;
-            {
-                static constexpr BufferFormatInitInfo kInfo[] = {
-                    {angle::FormatID::R32G32B32A32_FLOAT, false,
-                     CopyNativeVertexData<GLfloat, 4, 4, 0>, false},
-                    {angle::FormatID::R16G16B16A16_FLOAT, false,
-                     CopyToFloatVertexData<GLfloat, 4, 4, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 1);
-            }
+            mActualBufferFormatID          = angle::FormatID::R32G32B32A32_FLOAT;
+            mVkBufferFormatIsPacked        = false;
+            mVertexLoadFunction            = CopyNativeVertexData<GLfloat, 4, 4, 0>;
+            mVertexLoadRequiresConversion  = false;
             break;
 
         case angle::FormatID::R32G32B32A32_SINT:
@@ -2348,16 +2316,10 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                 };
                 initImageFallback(renderer, kInfo);
             }
-            {
-                static constexpr BufferFormatInitInfo kInfo[] = {
-                    {angle::FormatID::R32G32B32_FLOAT, false,
-                     CopyNativeVertexData<GLfloat, 3, 3, 0>, false},
-                    {angle::FormatID::R16G16B16_FLOAT, false,
-                     CopyToFloatVertexData<GLfloat, 3, 3, false, true>, true},
-                    {angle::FormatID::R16G16B16A16_FLOAT, false,
-                     CopyToFloatVertexData<GLfloat, 3, 4, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 1);
-            }
+            mActualBufferFormatID         = angle::FormatID::R32G32B32_FLOAT;
+            mVkBufferFormatIsPacked       = false;
+            mVertexLoadFunction           = CopyNativeVertexData<GLfloat, 3, 3, 0>;
+            mVertexLoadRequiresConversion = false;
             break;
 
         case angle::FormatID::R32G32B32_SINT:
@@ -2443,14 +2405,10 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
             mIntendedGLFormat              = GL_RG32F;
             mActualSampleOnlyImageFormatID = angle::FormatID::R32G32_FLOAT;
             mImageInitializerFunction      = nullptr;
-            {
-                static constexpr BufferFormatInitInfo kInfo[] = {
-                    {angle::FormatID::R32G32_FLOAT, false, CopyNativeVertexData<GLfloat, 2, 2, 0>,
-                     false},
-                    {angle::FormatID::R16G16_FLOAT, false,
-                     CopyToFloatVertexData<GLfloat, 2, 2, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 1);
-            }
+            mActualBufferFormatID          = angle::FormatID::R32G32_FLOAT;
+            mVkBufferFormatIsPacked        = false;
+            mVertexLoadFunction            = CopyNativeVertexData<GLfloat, 2, 2, 0>;
+            mVertexLoadRequiresConversion  = false;
             break;
 
         case angle::FormatID::R32G32_SINT:
@@ -2522,14 +2480,10 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
             mIntendedGLFormat              = GL_R32F;
             mActualSampleOnlyImageFormatID = angle::FormatID::R32_FLOAT;
             mImageInitializerFunction      = nullptr;
-            {
-                static constexpr BufferFormatInitInfo kInfo[] = {
-                    {angle::FormatID::R32_FLOAT, false, CopyNativeVertexData<GLfloat, 1, 1, 0>,
-                     false},
-                    {angle::FormatID::R16_FLOAT, false,
-                     CopyToFloatVertexData<GLfloat, 1, 1, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 1);
-            }
+            mActualBufferFormatID          = angle::FormatID::R32_FLOAT;
+            mVkBufferFormatIsPacked        = false;
+            mVertexLoadFunction            = CopyNativeVertexData<GLfloat, 1, 1, 0>;
+            mVertexLoadRequiresConversion  = false;
             break;
 
         case angle::FormatID::R32_SINT:
@@ -2663,7 +2617,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      CopyNativeVertexData<GLbyte, 4, 4, 0>, false},
                     {angle::FormatID::R16G16B16A16_FLOAT, false,
                      CopyToFloatVertexData<GLbyte, 4, 4, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2715,7 +2669,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      CopyNativeVertexData<GLubyte, 4, 4, 0>, false},
                     {angle::FormatID::R16G16B16A16_FLOAT, false,
                      CopyToFloatVertexData<GLubyte, 4, 4, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2755,7 +2709,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      false},
                     {angle::FormatID::R8G8B8A8_SINT, false, CopyNativeVertexData<GLbyte, 3, 4, 1>,
                      true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2775,7 +2729,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      false},
                     {angle::FormatID::R8G8B8A8_SNORM, false,
                      CopyNativeVertexData<GLbyte, 3, 4, std::numeric_limits<GLbyte>::max()>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2793,7 +2747,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      CopyToFloatVertexData<GLbyte, 3, 3, false, true>, true},
                     {angle::FormatID::R16G16B16A16_FLOAT, false,
                      CopyToFloatVertexData<GLbyte, 3, 4, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 4);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2813,7 +2767,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      false},
                     {angle::FormatID::R8G8B8A8_UINT, false, CopyNativeVertexData<GLubyte, 3, 4, 1>,
                      true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2834,7 +2788,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                     {angle::FormatID::R8G8B8A8_UNORM, false,
                      CopyNativeVertexData<GLubyte, 3, 4, std::numeric_limits<GLubyte>::max()>,
                      true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2868,7 +2822,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      CopyToFloatVertexData<GLubyte, 3, 3, false, true>, true},
                     {angle::FormatID::R16G16B16A16_FLOAT, false,
                      CopyToFloatVertexData<GLubyte, 3, 4, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 4);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2904,7 +2858,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      true},
                     {angle::FormatID::R16G16_FLOAT, false,
                      CopyToFloatVertexData<GLbyte, 2, 2, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 3);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2950,7 +2904,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      true},
                     {angle::FormatID::R16G16_FLOAT, false,
                      CopyToFloatVertexData<GLubyte, 2, 2, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 3);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -2984,7 +2938,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      false},
                     {angle::FormatID::R16_FLOAT, false,
                      CopyToFloatVertexData<GLbyte, 1, 1, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
@@ -3028,7 +2982,7 @@ void Format::initialize(Renderer *renderer, const angle::Format &angleFormat)
                      false},
                     {angle::FormatID::R16_FLOAT, false,
                      CopyToFloatVertexData<GLubyte, 1, 1, false, true>, true}};
-                initBufferFallback(renderer, kInfo, 2);
+                initBufferFallback(renderer, kInfo);
             }
             break;
 
