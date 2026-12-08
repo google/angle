@@ -750,14 +750,14 @@ const char *QueryStringiANGLE(Thread *thread, ThreadSafeDisplay *display, EGLint
     return display->queryStringi(name, index);
 }
 
-void ReleaseHighPowerGPUANGLE(Thread *thread, Display *display, gl::Context *context)
+void ReleaseHighPowerGPUANGLE(Thread *thread, ThreadSafeDisplay *display, gl::Context *context)
 {
     ANGLE_EGL_TRY(thread, context->releaseHighPowerGPU(), "eglReleaseHighPowerGPUANGLE", display);
 
     thread->setSuccess();
 }
 
-void ReacquireHighPowerGPUANGLE(Thread *thread, Display *display, gl::Context *context)
+void ReacquireHighPowerGPUANGLE(Thread *thread, ThreadSafeDisplay *display, gl::Context *context)
 {
     ANGLE_EGL_TRY(thread, context->reacquireHighPowerGPU(), "eglReacquireHighPowerGPUANGLE",
                   display);
@@ -765,14 +765,17 @@ void ReacquireHighPowerGPUANGLE(Thread *thread, Display *display, gl::Context *c
     thread->setSuccess();
 }
 
-void HandleGPUSwitchANGLE(Thread *thread, Display *display)
+void HandleGPUSwitchANGLE(Thread *thread, ThreadSafeDisplay *display)
 {
     ANGLE_EGL_TRY(thread, display->handleGPUSwitch(), "eglHandleGPUSwitchANGLE", display);
 
     thread->setSuccess();
 }
 
-void ForceGPUSwitchANGLE(Thread *thread, Display *display, EGLint gpuIDHigh, EGLint gpuIDLow)
+void ForceGPUSwitchANGLE(Thread *thread,
+                         ThreadSafeDisplay *display,
+                         EGLint gpuIDHigh,
+                         EGLint gpuIDLow)
 {
     ANGLE_EGL_TRY(thread, display->forceGPUSwitch(gpuIDHigh, gpuIDLow), "eglForceGPUSwitchANGLE",
                   display);

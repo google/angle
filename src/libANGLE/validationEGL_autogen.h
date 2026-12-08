@@ -271,14 +271,15 @@ bool ValidateSetValidationEnabledANGLE(const ValidationContext *val, EGLBoolean 
 
 // EGL_ANGLE_power_preference
 bool ValidateReleaseHighPowerGPUANGLE(const ValidationContext *val,
-                                      const egl::Display *dpyPacked,
+                                      const egl::ThreadSafeDisplay *dpyPacked,
                                       const gl::Context *ctxPackedObject);
 bool ValidateReacquireHighPowerGPUANGLE(const ValidationContext *val,
-                                        const egl::Display *dpyPacked,
+                                        const egl::ThreadSafeDisplay *dpyPacked,
                                         const gl::Context *ctxPackedObject);
-bool ValidateHandleGPUSwitchANGLE(const ValidationContext *val, const egl::Display *dpyPacked);
+bool ValidateHandleGPUSwitchANGLE(const ValidationContext *val,
+                                  const egl::ThreadSafeDisplay *dpyPacked);
 bool ValidateForceGPUSwitchANGLE(const ValidationContext *val,
-                                 const egl::Display *dpyPacked,
+                                 const egl::ThreadSafeDisplay *dpyPacked,
                                  EGLint gpuIDHigh,
                                  EGLint gpuIDLow);
 

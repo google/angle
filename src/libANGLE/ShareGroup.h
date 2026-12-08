@@ -204,15 +204,6 @@ class ContextMap final : public priv::ObjectMap<gl::Context, angle::SimpleMutex>
         return false;
     }
 
-    void onGPUSwitch() const
-    {
-        std::lock_guard<angle::SimpleMutex> lock(mMutex);
-        for (const auto &pair : this->mObjects)
-        {
-            pair.second->onGPUSwitch();
-        }
-    }
-
     template <typename Callback>
     void forEach(Callback &&callback) const
     {

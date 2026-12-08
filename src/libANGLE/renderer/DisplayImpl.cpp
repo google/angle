@@ -59,12 +59,14 @@ const egl::DisplayExtensions &DisplayImpl::getExtensions() const
     return mExtensions;
 }
 
-egl::Error DisplayImpl::handleGPUSwitch()
+egl::Error ThreadSafeDisplayImpl::handleGPUSwitch(egl::ThreadSafeDisplay *display)
 {
     return egl::NoError();
 }
 
-egl::Error DisplayImpl::forceGPUSwitch(EGLint gpuIDHigh, EGLint gpuIDLow)
+egl::Error ThreadSafeDisplayImpl::forceGPUSwitch(egl::ThreadSafeDisplay *display,
+                                                 EGLint gpuIDHigh,
+                                                 EGLint gpuIDLow)
 {
     return egl::NoError();
 }

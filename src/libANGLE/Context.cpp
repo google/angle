@@ -1086,7 +1086,7 @@ egl::Error Context::makeCurrent(egl::ThreadSafeDisplay *display,
                                 egl::Surface *drawSurface,
                                 egl::Surface *readSurface)
 {
-    mDisplay = static_cast<egl::Display *>(display);
+    ASSERT(mDisplay == static_cast<egl::Display *>(display));
 
     EGLint width  = 0;
     EGLint height = 0;

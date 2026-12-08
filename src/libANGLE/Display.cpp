@@ -1559,9 +1559,7 @@ void Display::onSubjectStateChange(angle::SubjectIndex index, angle::SubjectMess
 {
     ASSERT(index == kGPUSwitchedSubjectIndex);
     ASSERT(message == angle::SubjectMessage::SubjectChanged);
-    mDisplayMutex.assertLocked();
     mVendorString.set(DisplayDynamicStringKey{}, generateVendorString());
-    mState.contextMap.onGPUSwitch();
 }
 
 void Display::setupDisplayPlatform(rx::DisplayImpl *impl)
@@ -2961,14 +2959,14 @@ EGLAttrib ThreadSafeDisplay::queryAttrib(const EGLint attribute) const
     return value;
 }
 
-Error Display::handleGPUSwitch()
+Error ThreadSafeDisplay::handleGPUSwitch()
 {
-    return mImplementation->handleGPUSwitch();
+    return mThreadSafeImpl->handleGPUSwitch(this);
 }
 
-Error Display::forceGPUSwitch(EGLint gpuIDHigh, EGLint gpuIDLow)
+Error ThreadSafeDisplay::forceGPUSwitch(EGLint gpuIDHigh, EGLint gpuIDLow)
 {
-    return mImplementation->forceGPUSwitch(gpuIDHigh, gpuIDLow);
+    return mThreadSafeImpl->forceGPUSwitch(this, gpuIDHigh, gpuIDLow);
 }
 
 Error ThreadSafeDisplay::waitUntilWorkScheduled()

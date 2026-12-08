@@ -283,11 +283,15 @@ void UnlockVulkanQueueANGLE(Thread *thread, egl::Display *dpyPacked);
 EGLBoolean PrepareSwapBuffersANGLE(Thread *thread,
                                    egl::ThreadSafeDisplay *dpyPacked,
                                    egl::Surface *surfacePacked);
-void ReleaseHighPowerGPUANGLE(Thread *thread, egl::Display *dpyPacked, gl::Context *ctxPacked);
-void ReacquireHighPowerGPUANGLE(Thread *thread, egl::Display *dpyPacked, gl::Context *ctxPacked);
-void HandleGPUSwitchANGLE(Thread *thread, egl::Display *dpyPacked);
+void ReleaseHighPowerGPUANGLE(Thread *thread,
+                              egl::ThreadSafeDisplay *dpyPacked,
+                              gl::Context *ctxPacked);
+void ReacquireHighPowerGPUANGLE(Thread *thread,
+                                egl::ThreadSafeDisplay *dpyPacked,
+                                gl::Context *ctxPacked);
+void HandleGPUSwitchANGLE(Thread *thread, egl::ThreadSafeDisplay *dpyPacked);
 void ForceGPUSwitchANGLE(Thread *thread,
-                         egl::Display *dpyPacked,
+                         egl::ThreadSafeDisplay *dpyPacked,
                          EGLint gpuIDHigh,
                          EGLint gpuIDLow);
 EGLBoolean QueryDisplayAttribANGLE(Thread *thread,

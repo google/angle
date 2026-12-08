@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <utility>
 #include <vector>
 
 #import "common/debug.h"
@@ -250,10 +251,7 @@ DisplayCGL::DisplayCGL(const egl::DisplayState &state)
       mThreadsWithCurrentContext(),
       mPixelFormat(nullptr),
       mSupportsGPUSwitching(false),
-      mCurrentGPUID(0),
-      mDiscreteGPUPixelFormat(nullptr),
-      mDiscreteGPURefs(0),
-      mLastDiscreteGPUUnrefTime(0.0)
+      mCurrentGPUID(0)
 {}
 
 DisplayCGL::~DisplayCGL() {}
@@ -306,14 +304,15 @@ egl::Error DisplayCGL::initialize(egl::Display *display)
                 ASSERT(error == kCGLNoError);
                 if (error == kCGLNoError)
                 {
-                    mCurrentGPUID = gpuID;
+                    mCurrentGPUID.store(gpuID, std::memory_order_relaxed);
                 }
             }
         }
-        if (mCurrentGPUID == 0)
+        if (mCurrentGPUID.load(std::memory_order_relaxed) == 0)
         {
             // Determine the currently active GPU on the system.
-            mCurrentGPUID = angle::GetGpuIDFromDisplayID(kCGDirectMainDisplay);
+            mCurrentGPUID.store(angle::GetGpuIDFromDisplayID(kCGDirectMainDisplay),
+                                std::memory_order_relaxed);
         }
     }
 
@@ -345,6 +344,8 @@ egl::Error DisplayCGL::initialize(egl::Display *display)
         return egl::Error(EGL_NOT_INITIALIZED, "OpenGL ES 2.0 is not supportable.");
     }
 
+    updateCachedStringsLocked();
+
     return DisplayGL::initialize(display);
 }
 
@@ -354,6 +355,8 @@ void DisplayCGL::terminate()
 
     mRenderer.reset();
     mFeatureSnapshot.clear();
+    mCachedStrings.clear();
+    mCurrentGPUID.store(0, std::memory_order_relaxed);
     if (mPixelFormat != nullptr)
     {
         CGLDestroyPixelFormat(mPixelFormat);
@@ -366,12 +369,7 @@ void DisplayCGL::terminate()
         mContext = nullptr;
         mThreadsWithCurrentContext.clear();
     }
-    if (mDiscreteGPUPixelFormat != nullptr)
-    {
-        CGLDestroyPixelFormat(mDiscreteGPUPixelFormat);
-        mDiscreteGPUPixelFormat   = nullptr;
-        mLastDiscreteGPUUnrefTime = 0.0;
-    }
+    mDiscreteGPUManager.terminate();
 }
 
 egl::Error DisplayCGL::releaseThread()
@@ -393,7 +391,10 @@ egl::Error DisplayCGL::makeCurrent(egl::Surface *drawSurface,
                                    egl::Surface *readSurface,
                                    gl::Context *context)
 {
-    checkDiscreteGPUStatus();
+    if (mSupportsGPUSwitching)
+    {
+        mDiscreteGPUManager.checkStatus();
+    }
     return ThreadSafeDisplayGL::makeCurrent(drawSurface, readSurface, context);
 }
 
@@ -654,73 +655,163 @@ RendererGL *DisplayCGL::getRenderer() const
     return mRenderer.get();
 }
 
+void DisplayCGL::CachedStrings::update(std::string vendor,
+                                       std::string rendererDescription,
+                                       std::string fullVersion,
+                                       std::string shortVersion)
+{
+    std::lock_guard<angle::SimpleMutex> lock(mMutex);
+    mVendor              = std::move(vendor);
+    mRendererDescription = std::move(rendererDescription);
+    mFullVersion         = std::move(fullVersion);
+    mShortVersion        = std::move(shortVersion);
+}
+
+void DisplayCGL::CachedStrings::clear()
+{
+    std::lock_guard<angle::SimpleMutex> lock(mMutex);
+    mVendor.clear();
+    mRendererDescription.clear();
+    mFullVersion.clear();
+    mShortVersion.clear();
+}
+
+std::string DisplayCGL::CachedStrings::getVendor() const
+{
+    std::lock_guard<angle::SimpleMutex> lock(mMutex);
+    return mVendor;
+}
+
+std::string DisplayCGL::CachedStrings::getRendererDescription() const
+{
+    std::lock_guard<angle::SimpleMutex> lock(mMutex);
+    return mRendererDescription;
+}
+
+std::string DisplayCGL::CachedStrings::getVersion(bool includeFullVersion) const
+{
+    std::lock_guard<angle::SimpleMutex> lock(mMutex);
+    return includeFullVersion ? mFullVersion : mShortVersion;
+}
+
+void DisplayCGL::updateCachedStringsLocked()
+{
+    mCachedStrings.update(DisplayGL::getVendorString(), DisplayGL::getRendererDescription(),
+                          DisplayGL::getVersionString(true), DisplayGL::getVersionString(false));
+}
+
+std::string DisplayCGL::getRendererDescription()
+{
+    return mCachedStrings.getRendererDescription();
+}
+
+std::string DisplayCGL::getVendorString()
+{
+    return mCachedStrings.getVendor();
+}
+
+std::string DisplayCGL::getVersionString(bool includeFullVersion)
+{
+    return mCachedStrings.getVersion(includeFullVersion);
+}
+
+egl::Error DisplayCGL::DiscreteGPUManager::reference()
+{
+    std::lock_guard<angle::SimpleMutex> lock(mMutex);
+    // Create discrete pixel format if necessary.
+    if (mPixelFormat != nullptr)
+    {
+        // Clear this out if necessary.
+        mLastUnrefTime = 0.0;
+    }
+    else
+    {
+        ASSERT(mRefs == 0);
+        ASSERT(mLastUnrefTime == 0.0);
+        CGLPixelFormatAttribute discreteAttribs[] = {static_cast<CGLPixelFormatAttribute>(0)};
+        GLint numPixelFormats                     = 0;
+        CGLPixelFormatObj pixelFormat             = nullptr;
+        if (CGLChoosePixelFormat(discreteAttribs, &pixelFormat, &numPixelFormats) != kCGLNoError ||
+            pixelFormat == nullptr)
+        {
+            return egl::Error(EGL_BAD_ALLOC, "Error choosing discrete pixel format.");
+        }
+        mPixelFormat = pixelFormat;
+    }
+    ++mRefs;
+
+    return egl::NoError();
+}
+
+void DisplayCGL::DiscreteGPUManager::unreference()
+{
+    std::lock_guard<angle::SimpleMutex> lock(mMutex);
+    ASSERT(mRefs > 0);
+    ASSERT(mPixelFormat != nullptr);
+    if (--mRefs == 0)
+    {
+        angle::PlatformMethods *platform = ANGLEPlatformCurrent();
+        ASSERT(platform);
+        mLastUnrefTime = platform->monotonicallyIncreasingTime(platform);
+    }
+}
+
+void DisplayCGL::DiscreteGPUManager::checkStatus()
+{
+    const double kDiscreteGPUTimeoutInSeconds = 10.0;
+
+    std::lock_guard<angle::SimpleMutex> lock(mMutex);
+    if (mLastUnrefTime != 0.0)
+    {
+        // A non-zero value implies that the timer is ticking on deleting the discrete GPU pixel
+        // format.
+        ASSERT(mRefs == 0);
+        ASSERT(mPixelFormat != nullptr);
+        angle::PlatformMethods *platform = ANGLEPlatformCurrent();
+        ASSERT(platform);
+        double currentTime = platform->monotonicallyIncreasingTime(platform);
+        if (currentTime > mLastUnrefTime + kDiscreteGPUTimeoutInSeconds)
+        {
+            CGLDestroyPixelFormat(mPixelFormat);
+            mPixelFormat   = nullptr;
+            mLastUnrefTime = 0.0;
+        }
+    }
+}
+
+void DisplayCGL::DiscreteGPUManager::terminate()
+{
+    std::lock_guard<angle::SimpleMutex> lock(mMutex);
+    ASSERT(mRefs == 0);
+    if (mPixelFormat != nullptr)
+    {
+        CGLDestroyPixelFormat(mPixelFormat);
+        mPixelFormat = nullptr;
+    }
+    mRefs          = 0;
+    mLastUnrefTime = 0.0;
+}
+
 egl::Error DisplayCGL::referenceDiscreteGPU()
 {
     // Should have been rejected by validation if not supported.
     ASSERT(mSupportsGPUSwitching);
-    // Create discrete pixel format if necessary.
-    if (mDiscreteGPUPixelFormat)
-    {
-        // Clear this out if necessary.
-        mLastDiscreteGPUUnrefTime = 0.0;
-    }
-    else
-    {
-        ASSERT(mLastDiscreteGPUUnrefTime == 0.0);
-        CGLPixelFormatAttribute discreteAttribs[] = {static_cast<CGLPixelFormatAttribute>(0)};
-        GLint numPixelFormats                     = 0;
-        if (CGLChoosePixelFormat(discreteAttribs, &mDiscreteGPUPixelFormat, &numPixelFormats) !=
-            kCGLNoError)
-        {
-            return egl::Error(EGL_BAD_ALLOC, "Error choosing discrete pixel format.");
-        }
-    }
-    ++mDiscreteGPURefs;
-
-    return egl::NoError();
+    return mDiscreteGPUManager.reference();
 }
 
-egl::Error DisplayCGL::unreferenceDiscreteGPU()
+void DisplayCGL::unreferenceDiscreteGPU()
 {
     // Should have been rejected by validation if not supported.
     ASSERT(mSupportsGPUSwitching);
-    ASSERT(mDiscreteGPURefs > 0);
-    if (--mDiscreteGPURefs == 0)
-    {
-        auto *platform            = ANGLEPlatformCurrent();
-        mLastDiscreteGPUUnrefTime = platform->monotonicallyIncreasingTime(platform);
-    }
-
-    return egl::NoError();
+    mDiscreteGPUManager.unreference();
 }
 
-void DisplayCGL::checkDiscreteGPUStatus()
-{
-    const double kDiscreteGPUTimeoutInSeconds = 10.0;
-
-    if (mLastDiscreteGPUUnrefTime != 0.0)
-    {
-        ASSERT(mSupportsGPUSwitching);
-        // A non-zero value implies that the timer is ticking on deleting the discrete GPU pixel
-        // format.
-        auto *platform = ANGLEPlatformCurrent();
-        ASSERT(platform);
-        double currentTime = platform->monotonicallyIncreasingTime(platform);
-        if (currentTime > mLastDiscreteGPUUnrefTime + kDiscreteGPUTimeoutInSeconds)
-        {
-            CGLDestroyPixelFormat(mDiscreteGPUPixelFormat);
-            mDiscreteGPUPixelFormat   = nullptr;
-            mLastDiscreteGPUUnrefTime = 0.0;
-        }
-    }
-}
-
-egl::Error DisplayCGL::handleGPUSwitch()
+egl::Error DisplayCGL::handleGPUSwitch(egl::ThreadSafeDisplay *display)
 {
     if (mSupportsGPUSwitching)
     {
         uint64_t gpuID = angle::GetGpuIDFromDisplayID(kCGDirectMainDisplay);
-        if (gpuID != mCurrentGPUID)
+        if (gpuID != mCurrentGPUID.load(std::memory_order_acquire))
         {
             auto virtualScreen = GetVirtualScreenByRegistryID(mPixelFormat, gpuID);
             if (!virtualScreen)
@@ -729,7 +820,7 @@ egl::Error DisplayCGL::handleGPUSwitch()
             }
             if (virtualScreen)
             {
-                setContextToGPU(gpuID, *virtualScreen);
+                setContextToGPU(display, gpuID, *virtualScreen);
             }
         }
     }
@@ -737,45 +828,87 @@ egl::Error DisplayCGL::handleGPUSwitch()
     return egl::NoError();
 }
 
-egl::Error DisplayCGL::forceGPUSwitch(EGLint gpuIDHigh, EGLint gpuIDLow)
+egl::Error DisplayCGL::forceGPUSwitch(egl::ThreadSafeDisplay *display,
+                                      EGLint gpuIDHigh,
+                                      EGLint gpuIDLow)
 {
     if (mSupportsGPUSwitching)
     {
         uint64_t gpuID = static_cast<uint64_t>(static_cast<uint32_t>(gpuIDHigh)) << 32 |
                          static_cast<uint32_t>(gpuIDLow);
-        if (gpuID != mCurrentGPUID)
+        if (gpuID != mCurrentGPUID.load(std::memory_order_acquire))
         {
             auto virtualScreen = GetVirtualScreenByRegistryID(mPixelFormat, gpuID);
             if (virtualScreen)
             {
-                setContextToGPU(gpuID, *virtualScreen);
+                setContextToGPU(display, gpuID, *virtualScreen);
             }
         }
     }
     return egl::NoError();
 }
 
-void DisplayCGL::setContextToGPU(uint64_t gpuID, GLint virtualScreen)
+void DisplayCGL::setContextToGPU(egl::ThreadSafeDisplay *display,
+                                 uint64_t gpuID,
+                                 GLint virtualScreen)
 {
-    CGLError error = kCGLNoError;
+    // Snapshot context references while holding ContextMap's mutex, then release it before locking
+    // ContextMutexes (respecting the ContextMutex -> ContextMap::mMutex lock order).
+    //
+    // Note: only contexts in this snapshot are updated below.  A context created concurrently with
+    // the switch (after this snapshot) whose first makeCurrent() runs before mCachedStrings is
+    // updated may keep the pre-switch GL_VENDOR/GL_RENDERER strings, and may observe
+    // RendererGL::handleGPUSwitch() updating mRenderer's features while it draws.  This is accepted
+    // to keep the GPU-switch handling contained in the CGL backend without adding synchronization
+    // to gl::Context.
+    std::vector<egl::ScopedContextRef> contexts = display->getContextRefs();
+
     {
+        // All CGL contexts share a single native CGLContextObj (mContext) and RendererGL
+        // (mRenderer), so lock all contexts' distinct root ContextMutexes together in address order
+        // before switching the virtual screen and updating renderer features.
+        ScopedContextMutexListLock contextsLock(contexts);
         std::lock_guard<angle::SimpleMutex> flushLock(mContextFlushMutex);
-        error = CGLSetVirtualScreen(mContext, virtualScreen);
-        ASSERT(error == kCGLNoError);
-        if (error == kCGLNoError)
+
+        // Re-check under mContextFlushMutex in case another thread already switched to gpuID.
+        if (gpuID == mCurrentGPUID.load(std::memory_order_relaxed))
         {
-            // Performing the above operation seems to need a call to CGLSetCurrentContext to make
-            // the context work properly again. Failing to do this returns null strings for
-            // GL_VENDOR and GL_RENDERER.
-            CGLUpdateContext(mContext);
-            CGLSetCurrentContext(mContext);
-            mCurrentGPUID = gpuID;
-            mRenderer->handleGPUSwitch();
+            return;
         }
-    }
-    if (error == kCGLNoError)
-    {
+
+        CGLContextObj oldContext = CGLGetCurrentContext();
+        CGLError error           = CGLSetVirtualScreen(mContext, virtualScreen);
+        ASSERT(error == kCGLNoError);
+        if (error != kCGLNoError)
+        {
+            return;
+        }
+
+        // Performing the above operation seems to need a call to CGLSetCurrentContext to make
+        // the context work properly again. Failing to do this returns null strings for
+        // GL_VENDOR and GL_RENDERER.
+        CGLUpdateContext(mContext);
+        CGLSetCurrentContext(mContext);
+        mCurrentGPUID.store(gpuID, std::memory_order_release);
+        mRenderer->handleGPUSwitch();
+        updateCachedStringsLocked();
+
+        if (oldContext != mContext)
+        {
+            CGLSetCurrentContext(oldContext);
+        }
+
+        // Notify Display while still holding mContextFlushMutex so concurrent GPU switches publish
+        // vendor/renderer string updates in the exact order they switched the GPU.  Display's
+        // observer reads mCachedStrings (leaf lock) and updates Display::mVendorString without
+        // re-entering mContextFlushMutex or making CGL calls, and we update only the contexts whose
+        // ContextMutexes are locked by contextsLock.
         onStateChange(angle::SubjectMessage::SubjectChanged);
+        for (const egl::ScopedContextRef &contextRef : contexts)
+        {
+            contextRef.get()->getContextMutex().assertLocked();
+            contextRef.get()->onGPUSwitch();
+        }
     }
 }
 

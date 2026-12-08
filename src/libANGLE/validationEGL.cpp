@@ -6971,7 +6971,7 @@ bool ValidateQueryDeviceStringEXT(const ValidationContext *val, const Device *de
 }
 
 bool ValidateReleaseHighPowerGPUANGLE(const ValidationContext *val,
-                                      const Display *display,
+                                      const ThreadSafeDisplay *display,
                                       const gl::Context *context)
 {
     ANGLE_VALIDATION_TRY(ValidateContext(val, display, context));
@@ -6979,21 +6979,21 @@ bool ValidateReleaseHighPowerGPUANGLE(const ValidationContext *val,
 }
 
 bool ValidateReacquireHighPowerGPUANGLE(const ValidationContext *val,
-                                        const Display *display,
+                                        const ThreadSafeDisplay *display,
                                         const gl::Context *context)
 {
     ANGLE_VALIDATION_TRY(ValidateContext(val, display, context));
     return true;
 }
 
-bool ValidateHandleGPUSwitchANGLE(const ValidationContext *val, const Display *display)
+bool ValidateHandleGPUSwitchANGLE(const ValidationContext *val, const ThreadSafeDisplay *display)
 {
     ANGLE_VALIDATION_TRY(ValidateDisplay(val, display));
     return true;
 }
 
 bool ValidateForceGPUSwitchANGLE(const ValidationContext *val,
-                                 const Display *display,
+                                 const ThreadSafeDisplay *display,
                                  EGLint gpuIDHigh,
                                  EGLint gpuIDLow)
 {
