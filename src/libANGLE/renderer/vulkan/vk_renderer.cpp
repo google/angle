@@ -6472,14 +6472,16 @@ void Renderer::initFeatures(const vk::ExtensionNameList &deviceExtensionNames,
                             mSwapchainMaintenance1Features.swapchainMaintenance1 == VK_TRUE &&
                                 useVulkanSwapchain == UseVulkanSwapchain::Yes);
 
-    // ANI crashes on NVIDIA/Wayland on a swapchain with deferred memory allocation.
-    // http://anglebug.com/499347835
-    // Keyed on the window system this display resolved to, so it covers the
-    // Wayland WSI exactly and leaves XWayland's xcb swapchains alone.
+    // Disable deferred swapchain memory allocation on Linux NVIDIA due to driver bugs on both WSI
+    // backends:
+    // - Wayland: vkAcquireNextImageKHR crashes on swapchains created with deferred memory
+    //   allocation (http://anglebug.com/499347835).
+    // - X11: vkCreateSwapchainKHR succeeds, but vkGetSwapchainImagesKHR intermittently fails with
+    //   "Failed to map swapchain image (249561094)" (observed on driver 595.104.02, causing
+    //   eglCreateWindowSurface to fail with EGL_BAD_SURFACE; http://anglebug.com/594493198).
     ANGLE_FEATURE_CONDITION(
         &mFeatures, swapchainDeferredMemoryAllocation,
-        mFeatures.supportsSwapchainMaintenance1.enabled &&
-            !(nativeWindowSystem == angle::NativeWindowSystem::Wayland && isNvidia));
+        mFeatures.supportsSwapchainMaintenance1.enabled && !(IsLinux() && isNvidia));
 
     // The VK_EXT_legacy_dithering extension enables dithering support without emulation
     // Disable the usage of VK_EXT_legacy_dithering on ARM until the driver bug

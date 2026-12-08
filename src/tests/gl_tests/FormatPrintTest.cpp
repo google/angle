@@ -30,9 +30,6 @@ class FormatPrintTest : public ANGLETest<>
 // (InternalFormat,Type,texturable,filterable,textureAttachmentSupported,renderBufferSupported)
 TEST_P(FormatPrintTest, PrintAllSupportedFormats)
 {
-    // http://anglebug.com/594493198
-    ANGLE_SKIP_TEST_IF(IsLinux() && IsNVIDIA() && IsVulkan());
-
     // Hack the angle!
     egl::Display *display   = static_cast<egl::Display *>(getEGLWindow()->getDisplay());
     gl::ContextID contextID = {
