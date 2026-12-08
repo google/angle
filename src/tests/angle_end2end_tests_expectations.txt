@@ -3480,6 +3480,7 @@
 568338695 WGPU : ClearTestES3.ClearAfterDrawClearAndInvalidate/* = SKIP
 568338695 WGPU : ClearTestES3.ClearDepthAfterDrawClearAndInvalidate/* = SKIP
 568338695 WGPU : ClearTestES3.ClearStencilAfterDrawClearAndInvalidate/* = SKIP
+376553328 WGPU : ClearTestES3.ClearAfterInvalidateWithUBOAndNoProgram/* = SKIP
 568338695 MAC METAL AMD : ClearTestES3.ClearDepthAfterDrawClearAndInvalidate/* = SKIP
 
 // Detaching depth while stencil remains attached on a packed depth-stencil buffer does not update

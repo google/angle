@@ -1018,6 +1018,8 @@ class Context final : public egl::LabeledObject, angle::NonCopyable, public angl
     void onFramebufferDestroy(const Framebuffer *framebuffer) const;
     void onProgramPipelineDestroy(const ProgramPipeline *programPipeline) const;
 
+    state::DirtyBits getClearDirtyBits() const;
+
   private:
     void initializeDefaultResources();
     void releaseSharedObjects();

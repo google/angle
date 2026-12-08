@@ -807,14 +807,14 @@ angle::Result FramebufferGL::prepareForClear(const gl::Context *context,
     }
 
     // Issue BlitGL's burn + zero clear even though the frontend already marked the attachments
-    // Initialized during prepareForClear(), then re-sync StateManagerGL to restore the
-    // application's clear values, masks, and scissor state.
+    // Initialized during prepareForClear(), then re-sync clear-related state in StateManagerGL to
+    // restore the application's clear values, masks, and scissor state.
     BlitGL *blitter = GetBlitGL(context);
     ANGLE_TRY(blitter->clearFramebuffer(context, colorToClear, depthToClear, stencilToClear, this,
                                         /*forceClear=*/true));
     resetNeedsDoubleClear(colorToClear, depthToClear, stencilToClear);
     return GetStateManagerGL(context)->syncState(
-        context, gl::state::DirtyBits(), gl::state::DirtyBits().set(),
+        context, gl::state::DirtyBits(), context->getClearDirtyBits(),
         gl::state::ExtendedDirtyBits(), gl::state::ExtendedDirtyBits());
 }
 

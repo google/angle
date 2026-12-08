@@ -4665,6 +4665,58 @@ void main() { oColor = uvec4(5u); })";
     }
 }
 
+// Tests that clearing an invalidated FBO while a UBO is bound and no program is active does not
+// crash when StateManagerGL re-syncs state (crbug.com/591332996).
+TEST_P(ClearTestES3, ClearAfterInvalidateWithUBOAndNoProgram)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision mediump float;
+layout(std140) uniform ColorBlock {
+    vec4 color;
+};
+out vec4 fragColor;
+void main()
+{
+    fragColor = color;
+})";
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    ASSERT_NE(0u, program);
+
+    GLTexture tex;
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 16, 16, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+    // Draw once with a UBO so StateManagerGL tracks the native UBO binding.
+    GLBuffer ubo;
+    glBindBuffer(GL_UNIFORM_BUFFER, ubo);
+    constexpr std::array<GLfloat, 4> kData = {1.0f, 0.0f, 0.0f, 1.0f};
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(kData), kData.data(), GL_STATIC_DRAW);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
+    GLuint blockIndex = glGetUniformBlockIndex(program, "ColorBlock");
+    ASSERT_NE(GL_INVALID_INDEX, blockIndex);
+    glUniformBlockBinding(program, blockIndex, 0);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+
+    // Unbind the program, then delete the UBO so StateManagerGL marks
+    // DIRTY_BIT_UNIFORM_BUFFER_BINDINGS in mLocalDirtyBits while no program is active.
+    glUseProgram(0);
+    ubo.reset();
+
+    const GLenum attachment = GL_COLOR_ATTACHMENT0;
+    glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &attachment);
+
+    glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    EXPECT_PIXEL_COLOR_EQ(8, 8, GLColor::green);
+    EXPECT_GL_NO_ERROR();
+}
+
 // Tests that issuing an application depth clear with the same value right after
 // draw -> clear(depth) -> invalidateFramebuffer does not get elided by the driver.
 TEST_P(ClearTestES3, ClearDepthAfterDrawClearAndInvalidate)

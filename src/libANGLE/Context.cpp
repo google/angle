@@ -6283,6 +6283,11 @@ angle::Result Context::syncStateForClear()
     return syncState(kClearDirtyBits, kClearExtendedDirtyBits, mClearDirtyObjects, Command::Clear);
 }
 
+state::DirtyBits Context::getClearDirtyBits() const
+{
+    return kClearDirtyBits;
+}
+
 angle::Result Context::syncTextureForCopy(Texture *texture)
 {
     ASSERT(texture);
@@ -11116,4 +11121,5 @@ void PrivateStateCache::updateVertexAttribTypesValidation(const Context *context
         }};
     }
 }
+
 }  // namespace gl
