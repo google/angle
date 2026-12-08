@@ -6239,7 +6239,7 @@ void main()
                   "'i' : Loop index cannot be statically assigned to within the body of the loop");
 }
 
-// Shader that writes to FragData at index >= gl_MaxDrawBuffers.
+// Test that an out-of-bounds gl_FragData index is rejected on repeated compilation.
 TEST_P(GLSLValidationTest, FragDataIndexTooLarge)
 {
     ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_draw_buffers"));
@@ -6249,6 +6249,9 @@ precision mediump float;
 void main() {
     gl_FragData[gl_MaxDrawBuffers] = vec4(0.1);
 })";
+    validateError(GL_FRAGMENT_SHADER, kFS, "array index out of range");
+
+    // Reuse the compiler after a failed compilation to check that built-in state was not corrupted.
     validateError(GL_FRAGMENT_SHADER, kFS, "array index out of range");
 }
 
