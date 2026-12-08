@@ -290,7 +290,7 @@ void TextureGL::onDestroy(const gl::Context *context)
     StateManagerGL *stateManager = GetStateManagerGL(context);
     if (mState.hasBeenBoundAsAttachment())
     {
-        stateManager->flushQueriesIfNecessary();
+        stateManager->flushBeforeAttachmentReallocation();
     }
     clearVirtualLevels(context);
     stateManager->deleteTexture(mTextureID);
@@ -1227,7 +1227,7 @@ angle::Result TextureGL::syncVirtualMipchain(const gl::Context *context)
 
         if (mState.hasBeenBoundAsAttachment())
         {
-            stateManager->flushQueriesIfNecessary();
+            stateManager->flushBeforeAttachmentReallocation();
         }
         stateManager->deleteTexture(oldTextureID);
         mTextureID = newTex.release();
@@ -1396,7 +1396,7 @@ angle::Result TextureGL::setImageHelper(const gl::Context *context,
 
     if (mState.hasBeenBoundAsAttachment())
     {
-        stateManager->flushQueriesIfNecessary();
+        stateManager->flushBeforeAttachmentReallocation();
     }
 
     if (features.reattachFboDepthStencilOnReallocation.enabled)
@@ -2395,7 +2395,7 @@ angle::Result TextureGL::setCompressedImage(const gl::Context *context,
 
     if (mState.hasBeenBoundAsAttachment())
     {
-        stateManager->flushQueriesIfNecessary();
+        stateManager->flushBeforeAttachmentReallocation();
     }
 
     const gl::InternalFormat &originalInternalFormatInfo =
@@ -2671,6 +2671,12 @@ angle::Result TextureGL::handleCopyImageSelfCopyRedefine(const gl::Context *cont
     }
 
     // Redefine the destination texture after the temp framebuffer is set up.
+    if (features.flushBeforeFboAttachmentReallocation.enabled)
+    {
+        // Retire the copy out of this texture above before redefining it.  Binding tempFBO above
+        // already flushed queries if needed, so flushBeforeAttachmentReallocation() is not used.
+        stateManager->forcefullyFlush();
+    }
     const gl::Rectangle tempSourceArea(0, 0, clippedArea.width, clippedArea.height);
     if (useVirtualMipchain)
     {
@@ -2706,6 +2712,12 @@ angle::Result TextureGL::handleCopyImageSelfCopyRedefine(const gl::Context *cont
                                               destOffset, tempSourceArea));
     }
 
+    if (features.flushBeforeFboAttachmentReallocation.enabled)
+    {
+        // Retire the copy out of tempTex before tempFBO and tempTex are deleted.  Deleting tempFBO
+        // flushes queries if needed, so flushBeforeAttachmentReallocation() is not used.
+        stateManager->forcefullyFlush();
+    }
     return angle::Result::Continue;
 }
 
@@ -2827,7 +2839,7 @@ angle::Result TextureGL::copyImage(const gl::Context *context,
 
     if (mState.hasBeenBoundAsAttachment())
     {
-        stateManager->flushQueriesIfNecessary();
+        stateManager->flushBeforeAttachmentReallocation();
     }
 
     if (features.flushBeforeDeleteTextureIfCopiedTo.enabled)
@@ -3161,6 +3173,13 @@ angle::Result TextureGL::copySubImage(const gl::Context *context,
                     context, nlt, gl::GetSizedInternalFormatInfo(dstInternalFormat),
                     levelInfo.nativeInternalFormat, clippedOffset,
                     gl::Rectangle(0, 0, clippedArea.width, clippedArea.height)));
+                if (features.flushBeforeFboAttachmentReallocation.enabled)
+                {
+                    // Retire the blit into and the copy out of tempTex before tempFBO and
+                    // tempTex are deleted.  Deleting tempFBO flushes queries if needed, so
+                    // flushBeforeAttachmentReallocation() is not used.
+                    stateManager->forcefullyFlush();
+                }
             }
             else
             {
@@ -3332,7 +3351,7 @@ angle::Result TextureGL::setStorage(const gl::Context *context,
 
     if (mState.hasBeenBoundAsAttachment())
     {
-        stateManager->flushQueriesIfNecessary();
+        stateManager->flushBeforeAttachmentReallocation();
     }
 
     if (features.reattachFboDepthStencilOnReallocation.enabled)
@@ -3611,7 +3630,7 @@ angle::Result TextureGL::setStorageMultisample(const gl::Context *context,
 
     if (mState.hasBeenBoundAsAttachment())
     {
-        stateManager->flushQueriesIfNecessary();
+        stateManager->flushBeforeAttachmentReallocation();
     }
 
     if (features.reattachFboDepthStencilOnReallocation.enabled)
@@ -3701,7 +3720,7 @@ angle::Result TextureGL::setStorageExternalMemory(const gl::Context *context,
 
     if (mState.hasBeenBoundAsAttachment())
     {
-        stateManager->flushQueriesIfNecessary();
+        stateManager->flushBeforeAttachmentReallocation();
     }
 
     MemoryObjectGL *memoryObjectGL = GetImplAs<MemoryObjectGL>(memoryObject);
@@ -3760,7 +3779,7 @@ angle::Result TextureGL::generateMipmap(const gl::Context *context)
     }
     else if (mState.hasBeenBoundAsAttachment())
     {
-        stateManager->flushQueriesIfNecessary();
+        stateManager->flushBeforeAttachmentReallocation();
     }
 
     const GLuint effectiveBaseLevel = mState.getEffectiveBaseLevel();
@@ -4284,7 +4303,7 @@ angle::Result TextureGL::bindTexImage(const gl::Context *context, egl::Surface *
     }
     else if (mState.hasBeenBoundAsAttachment())
     {
-        stateManager->flushQueriesIfNecessary();
+        stateManager->flushBeforeAttachmentReallocation();
     }
 
     // Make sure this texture is bound
@@ -4331,7 +4350,7 @@ angle::Result TextureGL::setEGLImageTarget(const gl::Context *context,
     }
     else if (mState.hasBeenBoundAsAttachment())
     {
-        GetStateManagerGL(context)->flushQueriesIfNecessary();
+        GetStateManagerGL(context)->flushBeforeAttachmentReallocation();
     }
 
     ImageGL *imageGL = GetImplAs<ImageGL>(image);
@@ -4918,7 +4937,7 @@ angle::Result TextureGL::recreateTexture(const gl::Context *context)
 
     if (mState.hasBeenBoundAsAttachment())
     {
-        stateManager->flushQueriesIfNecessary();
+        stateManager->flushBeforeAttachmentReallocation();
     }
 
     clearVirtualLevels(context);

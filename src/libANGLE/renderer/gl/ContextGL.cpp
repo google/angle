@@ -981,9 +981,19 @@ angle::Result ContextGL::onMakeCurrent(const gl::Context *context)
 
 angle::Result ContextGL::onUnMakeCurrent(const gl::Context *context)
 {
-    mRenderer->getStateManager()->flushQueriesIfNecessary();
+    const angle::FeaturesGL &features = getFeaturesGL();
+    if (features.flushBeforeFboAttachmentReallocation.enabled)
+    {
+        // Another context may reallocate shared images this context rendered to.  This also
+        // covers flushQueriesIfNecessary().
+        mRenderer->forcefullyFlush();
+    }
+    else
+    {
+        mRenderer->getStateManager()->flushQueriesIfNecessary();
+    }
     ANGLE_TRY(flush(context));
-    if (getFeaturesGL().unbindFBOBeforeSwitchingContext.enabled)
+    if (features.unbindFBOBeforeSwitchingContext.enabled)
     {
         mRenderer->getStateManager()->bindFramebuffer(GL_FRAMEBUFFER, 0);
     }

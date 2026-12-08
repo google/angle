@@ -2252,6 +2252,17 @@ void StateManagerGL::flushQueriesIfNecessary()
     }
 }
 
+void StateManagerGL::flushBeforeAttachmentReallocation()
+{
+    if (mFeatures.flushBeforeFboAttachmentReallocation.enabled)
+    {
+        // This also covers flushQueriesIfNecessary().
+        forcefullyFlush();
+        return;
+    }
+    flushQueriesIfNecessary();
+}
+
 void StateManagerGL::onSyncedFlushOrFinish()
 {
     // A synced flush only retires the work recorded so far.  While a query is still active on

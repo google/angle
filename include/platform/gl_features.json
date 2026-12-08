@@ -1291,6 +1291,15 @@
                 "image-view rebuild issues when renaming busy attachments."
             ],
             "issue": "https://crbug.com/592314746"
+        },
+        {
+            "name": "flush_before_fbo_attachment_reallocation",
+            "category": "Workarounds",
+            "description": [
+                "Forcefully flush pending work before reallocating or deleting the storage of a ",
+                "texture or renderbuffer that has been attached to a framebuffer."
+            ],
+            "issue": "https://crbug.com/591789327"
         }
     ]
 }

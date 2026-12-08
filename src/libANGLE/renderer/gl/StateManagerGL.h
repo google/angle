@@ -259,6 +259,12 @@ class StateManagerGL final : angle::NonCopyable
     //   3. Reallocates or deletes backing storage of a texture/renderbuffer that may be attached
     //      to an FBO.
     void flushQueriesIfNecessary();
+    // Called before the storage of a texture or renderbuffer that may be attached to a framebuffer
+    // is reallocated or deleted.  With flushBeforeFboAttachmentReallocation, pending work is
+    // forcefully flushed so the driver never frees storage that unflushed framebuffer work still
+    // references.  Otherwise, queries are flushed if flushQueriesBeforeDeletingOrUnbindingFbo
+    // requires it.
+    void flushBeforeAttachmentReallocation();
     void onFinish();
     ExecutionSerial onFenceSync();
     // Must only be called when all GPU commands submitted up to |serial| have
