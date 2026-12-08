@@ -860,6 +860,19 @@ class TParseContext : angle::NonCopyable
     bool checkVariableFieldCount(const TSourceLoc &line,
                                  const ImmutableString &identifier,
                                  const TType *type);
+    bool addVariableFieldCount(const TSourceLoc &line,
+                               const ImmutableString &identifier,
+                               const angle::base::CheckedNumeric<size_t> &fieldCount);
+    // Struct constants are output as nested struct constructors, so they count toward the variable
+    // field limit like those constructors.  The following count the struct constants created for
+    // references to const structs, and by folding indexing and field selection.
+    void checkStructConstantFieldCount(const TSourceLoc &line,
+                                       const ImmutableString &identifier,
+                                       const TType &type);
+    void checkFoldedStructConstantFieldCount(const TSourceLoc &line,
+                                             TIntermTyped *base,
+                                             TIntermBinary *expression,
+                                             TIntermTyped *folded);
     void checkVaryingLocations(const TSourceLoc &line, const TVariable *variable);
     void checkFragmentOutputLocations(const TSourceLoc &line, const TVariable *variable);
     void checkVariableLocations(const TSourceLoc &line, const TVariable *variable);

@@ -3915,6 +3915,180 @@ void main() {
                   "Number of declared variable fields exceeds implementation-defined limit");
 }
 
+// Validate that struct constants count toward the variable field limit when
+// LimitShaderVariableFieldsAtCompileTime is enabled, including those that come from references to
+// const structs and from constant folding instead of from constructors written in the shader.  Each
+// is output as nested struct constructors (crbug.com/593475938).
+TEST_P(WebGL2GLSLValidationTest_LimitShaderVariableFields, StructConstantsExceedFieldLimit)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitShaderVariableFieldsAtCompileTime));
+
+    constexpr char kExpectedError[] =
+        "Number of declared variable fields exceeds implementation-defined limit";
+
+    // An S3 constant is output as S3(S2(S1(S0(1.0))), ...), which counts as many fields as these
+    // constructors written inline: 65 + 16 * (4 + 3 + 2) = 209.
+    constexpr char kS3Header[] = R"(#version 300 es
+precision highp float;
+
+struct S0 { float f0; };
+struct S1 { S0 f0; };
+struct S2 { S1 f0; };
+struct S3 {
+    S2 f0; S2 f1; S2 f2; S2 f3; S2 f4; S2 f5; S2 f6; S2 f7;
+    S2 f8; S2 f9; S2 f10; S2 f11; S2 f12; S2 f13; S2 f14; S2 f15;
+};
+
+uniform int uIdx;
+
+float take(S3 x) { return x.f0.f0.f0.f0; }
+
+void main() {
+    const S0 c0 = S0(1.0);
+    const S1 c1 = S1(c0);
+    const S2 c2 = S2(c1);
+    const S3 c3 = S3(c2, c2, c2, c2, c2, c2, c2, c2, c2, c2, c2, c2, c2, c2, c2, c2);
+    const S3 arr[1] = S3[1](c3);
+    const S2 a2 = S2(S1(S0(1.0)));
+    const S2 b2 = S2(S1(S0(2.0)));
+    float sum = 0.0;
+)";
+
+    // Big has too many components to be replaced with a constant, so |big| stays a variable, but
+    // |big.a| is folded into a T2 constant: 33 + 16 * 2 = 65 fields.
+    constexpr char kBigHeader[] = R"(#version 300 es
+precision highp float;
+
+struct T1 { float f0; };
+struct T2 {
+    T1 f0; T1 f1; T1 f2; T1 f3; T1 f4; T1 f5; T1 f6; T1 f7;
+    T1 f8; T1 f9; T1 f10; T1 f11; T1 f12; T1 f13; T1 f14; T1 f15;
+};
+struct Big { T2 a; vec4 pad; };
+struct Wrapper { Big b; float x; };
+
+uniform float u;
+
+float take(T2 x) { return x.f0.f0; }
+
+void main() {
+    const T1 t1 = T1(1.0);
+    const T2 t2 = T2(t1, t1, t1, t1, t1, t1, t1, t1, t1, t1, t1, t1, t1, t1, t1, t1);
+    const Big big = Big(t2, vec4(0.0));
+    Big nonConstBig = Big(t2, vec4(u));
+    float sum = 0.0;
+)";
+
+    // Passes |constant(i)| to take() |count| times, in statements or in variable initializers.
+    auto buildShader = [](const char *header, bool inInitializer, size_t count, auto constant) {
+        std::ostringstream shader;
+        shader << header;
+        for (size_t i = 0; i < count; ++i)
+        {
+            if (inInitializer)
+            {
+                shader << "    float v" << i << " = take(" << constant(i) << ");\n";
+                shader << "    sum += v" << i << ";\n";
+            }
+            else
+            {
+                shader << "    sum += take(" << constant(i) << ");\n";
+            }
+        }
+        shader << "    gl_Position = vec4(sum, 0.0, 0.0, 1.0);\n}\n";
+        return shader.str();
+    };
+    auto same = [](std::string constant) { return [constant](size_t) { return constant; }; };
+
+    auto expectLimit = [&](const char *header, auto constant, size_t validCount,
+                           size_t excessiveCount) {
+        for (bool inInitializer : {false, true})
+        {
+            const std::string validVS = buildShader(header, inInitializer, validCount, constant);
+            validateSuccess(GL_VERTEX_SHADER, validVS.c_str());
+            const std::string excessiveVS =
+                buildShader(header, inInitializer, excessiveCount, constant);
+            validateError(GL_VERTEX_SHADER, excessiveVS.c_str(), kExpectedError);
+        }
+    };
+
+    expectLimit(kS3Header, same("c3"), 50, 200);
+    expectLimit(kS3Header, same("arr[0]"), 50, 200);
+    expectLimit(kBigHeader, same("big.a"), 200, 600);
+    // Folded only after parsing, once (u, big) or the array constructor is replaced with big, or
+    // all arguments of the Wrapper constructor are folded into constants.
+    expectLimit(kBigHeader, same("(u, big).a"), 200, 600);
+    expectLimit(kBigHeader, same("Big[2](big, nonConstBig)[0].a"), 200, 600);
+    expectLimit(kBigHeader, same("Wrapper((u, big), 1.0).b.a"), 200, 600);
+    expectLimit(kBigHeader, same("Wrapper(big, min(-(u, 1.0), (u, vec2(1.0)).x + 1.0)).b.a"), 200,
+                600);
+    // Side effects can be removed after parsing as well: the unused side of a ternary operator is
+    // dropped, and the side effects of array length() calls are moved to separate statements, along
+    // with the left side of the comma operators that contain them.
+    expectLimit(kBigHeader, same("((true ? 0.0 : (sum = 1.0)), big).a"), 200, 600);
+    expectLimit(kBigHeader, same("(float[2](sum = 1.0, 0.0).length(), big).a"), 200, 600);
+    expectLimit(kBigHeader, same("Wrapper(big, float(float[2](sum = 1.0, 0.0).length())).b.a"), 200,
+                600);
+    expectLimit(kBigHeader,
+                same("Big[2](big, (float[2](sum = 1.0, 0.0).length(), nonConstBig))[0].a"), 200,
+                600);
+
+    // Selecting a field of a struct that is not constant doesn't create a constant.
+    validateSuccess(GL_VERTEX_SHADER,
+                    buildShader(kBigHeader, true, 1000, same("nonConstBig.a")).c_str());
+
+    // Distinct constants, constructed from references to const structs.
+    auto distinctS3 = [](size_t index) {
+        std::string constant = "S3(";
+        for (size_t bit = 0; bit < 16; ++bit)
+        {
+            constant += bit > 0 ? ", " : "";
+            constant += ((index >> bit) & 1) != 0 ? "b2" : "a2";
+        }
+        return constant + ")";
+    };
+    expectLimit(kS3Header, distinctS3, 50, 200);
+
+    // An array constructor is not folded, but each of its struct constant arguments is output.  The
+    // array is not const, because some drivers fail to compile dynamic indexing of const arrays of
+    // structs.
+    auto buildArrayShader = [&](size_t size) {
+        std::ostringstream shader;
+        shader << kS3Header << "    S3 a[" << size << "] = S3[" << size << "](";
+        for (size_t i = 0; i < size; ++i)
+        {
+            shader << (i > 0 ? ", " : "") << "c3";
+        }
+        shader << ");\n";
+        shader << "    sum += a[uIdx].f0.f0.f0.f0;\n";
+        shader << "    gl_Position = vec4(sum, 0.0, 0.0, 1.0);\n}\n";
+        return shader.str();
+    };
+    validateSuccess(GL_VERTEX_SHADER, buildArrayShader(140).c_str());
+    validateError(GL_VERTEX_SHADER, buildArrayShader(160).c_str(), kExpectedError);
+
+    // Struct constructors written inline are counted once, whether or not they are folded into
+    // constants.
+    std::string s3Inline = "S3(";
+    for (size_t i = 0; i < 16; ++i)
+    {
+        s3Inline += i > 0 ? ", S2(S1(S0(1.0)))" : "S2(S1(S0(1.0)))";
+    }
+    s3Inline += ")";
+    validateSuccess(GL_VERTEX_SHADER, buildShader(kS3Header, false, 100, same(s3Inline)).c_str());
+
+    // Reading scalar fields folds to scalar constants, so no struct constant is output.
+    std::ostringstream fieldReads;
+    fieldReads << kS3Header;
+    for (size_t i = 0; i < 1000; ++i)
+    {
+        fieldReads << "    sum += c3.f" << (i % 16) << ".f0.f0.f0 + arr[0].f0.f0.f0.f0;\n";
+    }
+    fieldReads << "    gl_Position = vec4(sum, 0.0, 0.0, 1.0);\n}\n";
+    validateSuccess(GL_VERTEX_SHADER, fieldReads.str().c_str());
+}
+
 class GLSLValidationTest_ES31_LimitShaderVariableFields : public GLSLValidationTest_ES31
 {};
 
