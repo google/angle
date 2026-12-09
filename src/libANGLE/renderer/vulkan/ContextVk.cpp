@@ -5136,6 +5136,14 @@ SurfaceRotation ContextVk::getSurfaceRotationImpl(const gl::Framebuffer *framebu
     return surfaceRotation;
 }
 
+void ContextVk::updateDrawStateOnFramebufferChange()
+{
+    updateColorMasks();
+    updateMissingAttachments();
+    updateBlendEnabled();
+    updateBlendFuncsAndEquationsOnFramebufferChange();
+}
+
 void ContextVk::updateColorMasks()
 {
     const gl::BlendStateExt &blendStateExt = mState.getBlendStateExt();
@@ -6175,6 +6183,10 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 if (hasActiveRenderPass() && hasStartedRenderPassWithQueueSerial(
                                                  drawFramebufferVk->getLastRenderPassQueueSerial()))
                 {
+                    // If enabled draw buffers have changed and the framebuffer is synced while it
+                    // wasn't bound as the draw FBO, we need to update draw state that is derived
+                    // from it when reviving the render pass.
+                    updateDrawStateOnFramebufferChange();
                     break;
                 }
 
@@ -6218,9 +6230,7 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 updateSurfaceRotationDrawFramebuffer(glState, context->getCurrentDrawSurface());
                 updateViewport(drawFramebufferVk, glState.getViewport(), glState.getNearPlane(),
                                glState.getFarPlane());
-                updateColorMasks();
-                updateMissingAttachments();
-                updateBlendEnabled();
+                updateDrawStateOnFramebufferChange();
                 updateRasterizationSamples(drawFramebufferVk->getSamples());
                 updateRasterizerDiscardEnabled(
                     mState.isQueryActive(gl::QueryType::PrimitivesGenerated));
@@ -6229,7 +6239,6 @@ angle::Result ContextVk::syncState(const gl::Context *context,
                 updateScissor(glState);
                 updateDepthStencil(glState);
                 updateDither();
-                updateBlendFuncsAndEquationsOnFramebufferChange();
 
                 if (!getFeatures().preferDynamicRendering.enabled)
                 {

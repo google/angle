@@ -487,9 +487,7 @@ class ContextVk : public ContextImpl, public vk::Context, public MultisampleText
                                        gl::TextureType type,
                                        gl::SamplerFormat format,
                                        gl::Texture **textureOut);
-    void updateColorMasks();
-    void updateBlendEnabled();
-    void updateBlendFuncsAndEquationsOnFramebufferChange();
+    void updateDrawStateOnFramebufferChange();
 
     void handleError(VkResult errorCode,
                      const char *file,
@@ -1223,6 +1221,9 @@ class ContextVk : public ContextImpl, public vk::Context, public MultisampleText
     void updateFrontFace();
     void updateTopology(gl::PrimitiveMode mode);
     void updateDepthRange(float nearPlane, float farPlane);
+    void updateColorMasks();
+    void updateBlendEnabled();
+    void updateBlendFuncsAndEquationsOnFramebufferChange();
     void updateMissingAttachments();
     void updateSampleMaskWithRasterizationSamples(const uint32_t rasterizationSamples);
     void updateAlphaToCoverageWithRasterizationSamples(const uint32_t rasterizationSamples);
