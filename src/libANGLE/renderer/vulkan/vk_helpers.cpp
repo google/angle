@@ -656,7 +656,7 @@ void DeriveImageViewFormatsFromExternalCreateInfo(const void *externalCreateInfo
 }  // anonymous namespace
 
 // This is an arbitrary max. We can change this later if necessary.
-uint32_t DynamicDescriptorPool::mMaxSetsPerPool           = 16;
+uint32_t DynamicDescriptorPool::mDefaultMaxSetsPerPool    = 16;
 uint32_t DynamicDescriptorPool::mMaxSetsPerPoolMultiplier = 2;
 
 bool FormatHasNecessaryFeature(Renderer *renderer,
@@ -3875,7 +3875,8 @@ void DescriptorPoolHelper::destroyGarbage()
 }
 
 // DynamicDescriptorPool implementation.
-DynamicDescriptorPool::DynamicDescriptorPool() : mCachedDescriptorSetLayout(VK_NULL_HANDLE)
+DynamicDescriptorPool::DynamicDescriptorPool()
+    : mMaxSetsPerPool(0), mCachedDescriptorSetLayout(VK_NULL_HANDLE)
 {
     mDescriptorPools.reserve(32);
 }
@@ -3895,6 +3896,7 @@ DynamicDescriptorPool::DynamicDescriptorPool(DynamicDescriptorPool &&other)
 
 DynamicDescriptorPool &DynamicDescriptorPool::operator=(DynamicDescriptorPool &&other)
 {
+    std::swap(mMaxSetsPerPool, other.mMaxSetsPerPool);
     std::swap(mDescriptorPools, other.mDescriptorPools);
     std::swap(mPoolSizes, other.mPoolSizes);
     std::swap(mCachedDescriptorSetLayout, other.mCachedDescriptorSetLayout);
@@ -3915,6 +3917,7 @@ angle::Result DynamicDescriptorPool::init(ErrorContext *context,
     mPoolSizes.reserve(setSizeCount);
     mPoolSizes.assign(setSizes, ANGLE_UNSAFE_TODO(setSizes + setSizeCount));
     mCachedDescriptorSetLayout = descriptorSetLayout.getHandle();
+    mMaxSetsPerPool            = mDefaultMaxSetsPerPool;
 
     DescriptorPoolPointer newPool = DescriptorPoolPointer::MakeShared(context->getDevice());
     ANGLE_TRY(newPool->init(context, mPoolSizes, mMaxSetsPerPool));
@@ -3950,6 +3953,7 @@ void DynamicDescriptorPool::destroy(VkDevice device)
     mDescriptorPools.clear();
 
     mCachedDescriptorSetLayout = VK_NULL_HANDLE;
+    mMaxSetsPerPool            = 0;
 }
 
 bool DynamicDescriptorPool::allocateFromExistingPool(ErrorContext *context,
@@ -4162,7 +4166,7 @@ angle::Result DynamicDescriptorPool::allocateNewPool(ErrorContext *context)
     // the future.
     if (mMaxSetsPerPool < kMaxSetsPerPoolMax)
     {
-        mMaxSetsPerPool *= mMaxSetsPerPoolMultiplier;
+        mMaxSetsPerPool = std::min(mMaxSetsPerPool * mMaxSetsPerPoolMultiplier, kMaxSetsPerPoolMax);
     }
     DescriptorPoolPointer newPool = DescriptorPoolPointer::MakeShared(context->getDevice());
     ANGLE_TRY(newPool->init(context, mPoolSizes, mMaxSetsPerPool));
@@ -4280,13 +4284,13 @@ bool DynamicDescriptorPool::hasCachedDescriptorSet(const DescriptorSetDesc &desc
 // For testing only!
 uint32_t DynamicDescriptorPool::GetMaxSetsPerPoolForTesting()
 {
-    return mMaxSetsPerPool;
+    return mDefaultMaxSetsPerPool;
 }
 
 // For testing only!
 void DynamicDescriptorPool::SetMaxSetsPerPoolForTesting(uint32_t maxSetsPerPool)
 {
-    mMaxSetsPerPool = maxSetsPerPool;
+    mDefaultMaxSetsPerPool = maxSetsPerPool;
 }
 
 // For testing only!

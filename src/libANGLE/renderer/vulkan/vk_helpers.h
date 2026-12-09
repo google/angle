@@ -398,8 +398,9 @@ class DynamicDescriptorPool final : angle::NonCopyable
                                   uint32_t currentFrame);
 
     static constexpr uint32_t kMaxSetsPerPoolMax = 512;
-    static uint32_t mMaxSetsPerPool;
+    static uint32_t mDefaultMaxSetsPerPool;
     static uint32_t mMaxSetsPerPoolMultiplier;
+    uint32_t mMaxSetsPerPool;
     std::vector<DescriptorPoolPointer> mDescriptorPools;
     std::vector<VkDescriptorPoolSize> mPoolSizes;
     // This cached handle is used for verifying the layout being used to allocate descriptor sets
