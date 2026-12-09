@@ -7223,6 +7223,9 @@ void GLSLTest_R32fImages::testLoadStoreAtomicExchange(const ImageCase &imageCase
         case GL_TEXTURE_CUBE_MAP_ARRAY:
             cs << "#extension GL_EXT_texture_cube_map_array : require\n";
             break;
+        case GL_TEXTURE_BUFFER:
+            cs << "#extension GL_EXT_texture_buffer : require\n";
+            break;
         default:
             UNREACHABLE();
             break;
@@ -7261,6 +7264,7 @@ void main()
     glUniform2ui(glGetUniformLocation(program, "dataBits"), 0x80000000u, 0xc0e80000u);
 
     std::array<GLTexture, 2> textures;
+    std::array<GLBuffer, 2> buffers;
     for (GLuint unit = 0; unit < 2; ++unit)
     {
         const GLenum internalFormat = unit == 0 ? GL_R32F : GL_RGBA32F;
@@ -7271,6 +7275,13 @@ void main()
         GLboolean layered = GL_TRUE;
         switch (imageCase.target)
         {
+            case GL_TEXTURE_BUFFER:
+                glBindBuffer(GL_TEXTURE_BUFFER, buffers[unit]);
+                glBufferData(GL_TEXTURE_BUFFER, data.size() * sizeof(GLfloat), data.data(),
+                             GL_STATIC_DRAW);
+                glTexBufferEXT(GL_TEXTURE_BUFFER, internalFormat, buffers[unit]);
+                layered = GL_FALSE;
+                break;
             case GL_TEXTURE_2D:
                 glTexStorage2D(imageCase.target, 1, internalFormat, 2, 2);
                 glTexSubImage2D(imageCase.target, 0, 0, 0, 2, 2, format, GL_FLOAT, data.data());
@@ -7364,6 +7375,13 @@ TEST_P(GLSLTest_R32fImages, LoadStoreAtomicExchangeCubeArray)
     ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_texture_cube_map_array"));
     testLoadStoreAtomicExchange(
         {GL_TEXTURE_CUBE_MAP_ARRAY, "CubeArray", "ivec3(1, 1, 7)", "s == ivec3(2)", 12, "highp"});
+}
+
+// Test r32f image operations and size queries for a buffer texture.
+TEST_P(GLSLTest_R32fImages, LoadStoreAtomicExchangeBuffer)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_texture_buffer"));
+    testLoadStoreAtomicExchange({GL_TEXTURE_BUFFER, "Buffer", "1", "s == 4", 1, "highp"});
 }
 
 // Check that imageLoad gives the correct color after clearing the texture -- anglebug.com/42265826

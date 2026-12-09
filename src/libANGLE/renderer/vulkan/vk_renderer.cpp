@@ -6390,10 +6390,13 @@ void Renderer::initFeatures(const vk::ExtensionNameList &deviceExtensionNames,
         &mFeatures, preferDrawClearOverVkCmdClearAttachments,
         isQualcommProprietary && driverVersion < angle::VersionTriple(512, 762, 12));
 
-    // R32F imageAtomicExchange emulation is done if shaderImageFloat32Atomics feature is not
-    // supported.
-    ANGLE_FEATURE_CONDITION(&mFeatures, emulateR32fImageAtomicExchange,
-                            mShaderAtomicFloatFeatures.shaderImageFloat32Atomics != VK_TRUE);
+    // R32F imageAtomicExchange needs support for both images and texel buffers.  The
+    // shaderImageFloat32Atomics feature does not guarantee atomic support for R32F buffer views.
+    ANGLE_FEATURE_CONDITION(
+        &mFeatures, emulateR32fImageAtomicExchange,
+        mShaderAtomicFloatFeatures.shaderImageFloat32Atomics != VK_TRUE ||
+            !hasBufferFormatFeatureBits(angle::FormatID::R32_FLOAT,
+                                        VK_FORMAT_FEATURE_STORAGE_TEXEL_BUFFER_ATOMIC_BIT));
 
     // Whether non-conformant configurations and extensions should be exposed.
     ANGLE_FEATURE_CONDITION(&mFeatures, exposeNonConformantExtensionsAndVersions,
