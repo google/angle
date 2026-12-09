@@ -5350,8 +5350,8 @@ void main()
     glFinish();
 
     std::array<uint32_t, 12> readback = {};
-    auto mapped = MapBufferRange<const uint32_t>(GL_SHADER_STORAGE_BUFFER, 0, sizeof(kInitialData),
-                                                 GL_MAP_READ_BIT);
+    const Span<const uint32_t> mapped = MapBufferRange<const uint32_t>(
+        GL_SHADER_STORAGE_BUFFER, 0, sizeof(kInitialData), GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
     Span(readback).copy_from(mapped);
     glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
@@ -5574,8 +5574,8 @@ void main() {
 
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 
-    auto mapped = MapBufferRange<const GLuint>(GL_SHADER_STORAGE_BUFFER, 0, sizeof(kOutputInitData),
-                                               GL_MAP_READ_BIT);
+    const Span<const GLuint> mapped = MapBufferRange<const GLuint>(
+        GL_SHADER_STORAGE_BUFFER, 0, sizeof(kOutputInitData), GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
     EXPECT_FALSE(mapped[0]);
     EXPECT_TRUE(mapped[1]);
@@ -6895,8 +6895,8 @@ TEST_P(GLSLTest_ES31, ArraysOfArraysImage)
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 
     // read back
-    auto mapped = MapBufferRange<const GLuint>(GL_SHADER_STORAGE_BUFFER, 0, sizeof(outputInitData),
-                                               GL_MAP_READ_BIT);
+    const Span<const GLuint> mapped = MapBufferRange<const GLuint>(
+        GL_SHADER_STORAGE_BUFFER, 0, sizeof(outputInitData), GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
     Span(outputInitData).copy_from(mapped);
     EXPECT_EQ(outputInitData[0], imageData * 1 * 2 * 3);
@@ -15222,7 +15222,7 @@ bool VerifyBuffer(GLuint buffer, Span<T> data)
 
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, buffer);
 
-    auto mapped =
+    const Span<const T> mapped =
         MapBufferRange<const T>(GL_SHADER_STORAGE_BUFFER, 0, data.size_bytes(), GL_MAP_READ_BIT);
     if (mapped.empty())
     {
@@ -16829,8 +16829,8 @@ void main(void)
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 
     // read back
-    auto mapped = MapBufferRange<const GLuint>(GL_SHADER_STORAGE_BUFFER, 0, sizeof(outputInitData),
-                                               GL_MAP_READ_BIT);
+    const Span<const GLuint> mapped = MapBufferRange<const GLuint>(
+        GL_SHADER_STORAGE_BUFFER, 0, sizeof(outputInitData), GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
     EXPECT_EQ(mapped[0], inputData);
     EXPECT_EQ(mapped[1], uniformData);
@@ -23586,8 +23586,8 @@ void main() {
     ASSERT_GL_NO_ERROR();
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 
-    auto outputData = MapBufferRange<const GLuint>(GL_SHADER_STORAGE_BUFFER, 0,
-                                                   sizeof(kOutputInitData), GL_MAP_READ_BIT);
+    const Span<const GLuint> outputData = MapBufferRange<const GLuint>(
+        GL_SHADER_STORAGE_BUFFER, 0, sizeof(kOutputInitData), GL_MAP_READ_BIT);
     EXPECT_EQ(Span(kInputUniform), outputData);
 }
 
@@ -23663,8 +23663,8 @@ void main() {
     glDeleteProgram(program);
     ASSERT_GL_NO_ERROR();
 
-    auto outputData = MapBufferRange<const GLuint>(GL_SHADER_STORAGE_BUFFER, 0,
-                                                   sizeof(kOutputInitData), GL_MAP_READ_BIT);
+    const Span<const GLuint> outputData = MapBufferRange<const GLuint>(
+        GL_SHADER_STORAGE_BUFFER, 0, sizeof(kOutputInitData), GL_MAP_READ_BIT);
     constexpr std::array<GLuint, 6> kWant = {kInput1Data, kInput1Data, kInput1Data,
                                              kInput2Data, kInput2Data, kInput2Data};
     EXPECT_EQ(Span(kWant), outputData);

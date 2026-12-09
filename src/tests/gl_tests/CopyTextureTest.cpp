@@ -146,7 +146,7 @@ class CopyTextureTest : public ANGLETest<>
             },
         };
 
-        for (const auto &test : kTestCases)
+        for (const TestCase &test : kTestCases)
         {
             // Create image as sRGB.
             GLTexture sourceTexture;
@@ -1597,7 +1597,7 @@ TEST_P(CopyTextureTest, CubeMapTargetRGB)
         for (GLenum face = GL_TEXTURE_CUBE_MAP_POSITIVE_X; face <= GL_TEXTURE_CUBE_MAP_NEGATIVE_Z;
              face++)
         {
-            auto faceData =
+            const Span<const uint8_t> faceData =
                 angle::Span(pixels).subspan((face - GL_TEXTURE_CUBE_MAP_POSITIVE_X + i) * 16, 16);
             glBindTexture(GL_TEXTURE_2D, textures[0]);
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 2, 2, 0, GL_RGB, GL_UNSIGNED_BYTE,
@@ -1620,7 +1620,7 @@ TEST_P(CopyTextureTest, CubeMapTargetRGB)
             // Check that FB is complete.
             EXPECT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
 
-            auto faceData =
+            const Span<const uint8_t> faceData =
                 angle::Span(pixels).subspan((face - GL_TEXTURE_CUBE_MAP_POSITIVE_X + i) * 16, 16);
             EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor(faceData[0], faceData[1], faceData[2], 255));
             EXPECT_PIXEL_COLOR_EQ(1, 0, GLColor(faceData[3], faceData[4], faceData[5], 255));
@@ -2928,7 +2928,7 @@ TEST_P(CopyTextureTestES3, PBOSynchronization)
     // Read pixels again, should still go to the PBO
     glReadPixels(0, 0, 16, 16, GL_RGBA, GL_UNSIGNED_BYTE, reinterpret_cast<GLvoid *>(1024));
 
-    auto mappedColors =
+    const Span<const GLColor> mappedColors =
         MapBufferRangeEXT<const GLColor>(GL_PIXEL_PACK_BUFFER, 0, 4096, GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 

@@ -64,7 +64,7 @@ void SimpleOperationTest::verifyBuffer(const std::vector<uint8_t> &data, GLenum 
         return;
     }
 
-    auto mappedData =
+    const Span<const uint8_t> mappedData =
         MapBufferRangeEXT<const uint8_t>(GL_ARRAY_BUFFER, 0, data.size(), GL_MAP_READ_BIT);
     ASSERT_GL_NO_ERROR();
     ASSERT_FALSE(mappedData.empty());

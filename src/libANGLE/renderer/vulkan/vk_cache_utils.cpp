@@ -3300,7 +3300,7 @@ void GraphicsPipelineDesc::initDefaults(const ErrorContext *context,
         SetBitField(blendAttachmentState.dstAlphaBlendFactor, VK_BLEND_FACTOR_ZERO);
         SetBitField(blendAttachmentState.alphaBlendOp, VK_BLEND_OP_ADD);
 
-        for (auto &attachment : mFragmentOutput.blend.attachments)
+        for (PackedColorBlendAttachmentState &attachment : mFragmentOutput.blend.attachments)
         {
             attachment = blendAttachmentState;
         }

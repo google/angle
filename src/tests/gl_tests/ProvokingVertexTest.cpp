@@ -185,8 +185,8 @@ TEST_P(ProvokingVertexTest, FlatTriWithTransformFeedback)
     ASSERT_GL_NO_ERROR();
     EXPECT_EQ(vertexData[2], pixelValue[0]);
 
-    auto mappedInts = MapBufferRange<const GLint>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                  sizeof(vertexData), GL_MAP_READ_BIT);
+    const Span<const GLint> mappedInts = MapBufferRange<const GLint>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(vertexData), GL_MAP_READ_BIT);
     ASSERT_FALSE(mappedInts.empty());
 
     EXPECT_EQ(Span(vertexData), mappedInts);

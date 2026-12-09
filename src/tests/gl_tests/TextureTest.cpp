@@ -5648,8 +5648,8 @@ TEST_P(Texture2DTestES3, RGB565RenderAndReadIntoRGB565PBO)
     glReadPixels(0, 0, kWidth, kHeight, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, nullptr);
     glFinish();
 
-    auto pixels = MapBufferRange<const GLushort>(GL_PIXEL_PACK_BUFFER, 0, 2 * kWidth * kHeight,
-                                                 GL_MAP_READ_BIT);
+    const Span<const GLushort> pixels = MapBufferRange<const GLushort>(
+        GL_PIXEL_PACK_BUFFER, 0, 2 * kWidth * kHeight, GL_MAP_READ_BIT);
     ASSERT_FALSE(pixels.empty());
     for (GLushort pixel : pixels)
     {
@@ -5686,8 +5686,8 @@ TEST_P(Texture2DTestES3, RGB565RenderAndReadIntoRGBA8PBO)
     glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glFinish();
 
-    auto pixels = MapBufferRange<const GLColor>(GL_PIXEL_PACK_BUFFER, 0, 4 * kWidth * kHeight,
-                                                GL_MAP_READ_BIT);
+    const Span<const GLColor> pixels = MapBufferRange<const GLColor>(
+        GL_PIXEL_PACK_BUFFER, 0, 4 * kWidth * kHeight, GL_MAP_READ_BIT);
     ASSERT_FALSE(pixels.empty());
     for (const GLColor &pixel : pixels)
     {
@@ -15382,8 +15382,8 @@ TEST_P(Texture2DTestES3, TextureRGBXReadPBO)
     glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     ASSERT_GL_NO_ERROR();
 
-    auto colors = MapBufferRange<const GLColor>(GL_PIXEL_PACK_BUFFER, 0, kWidth * kHeight * 4,
-                                                GL_MAP_READ_BIT);
+    Span<const GLColor> colors = MapBufferRange<const GLColor>(
+        GL_PIXEL_PACK_BUFFER, 0, kWidth * kHeight * 4, GL_MAP_READ_BIT);
     ASSERT_FALSE(colors.empty());
     for (int i = 0; i < kWidth * kHeight; i++)
     {
@@ -24989,7 +24989,7 @@ void main() {
 
     // Read back buffer contents and validate marker at offset 16 bytes (index 4).
     glBindBuffer(GL_TEXTURE_BUFFER, buffer);
-    auto mapped =
+    const Span<const uint32_t> mapped =
         MapBufferRange<const uint32_t>(GL_TEXTURE_BUFFER, 0, kBufferBytes, GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
 
@@ -25113,8 +25113,9 @@ void main()
     // Don't read back, so we don't break the render pass.
 
     // Map the buffer and update it.
-    auto mappedBuffer = MapBufferRange<GLColor>(GL_TEXTURE_BUFFER, 0, sizeof(kInitialData),
-                                                GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
+    const Span<GLColor> mappedBuffer =
+        MapBufferRange<GLColor>(GL_TEXTURE_BUFFER, 0, sizeof(kInitialData),
+                                GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
     ASSERT_FALSE(mappedBuffer.empty());
     mappedBuffer.copy_from(Span(kUpdateData));
 
@@ -25440,7 +25441,7 @@ TEST_P(Texture2DTestES3, PackPixels3DAnd2DArrayTypeConfusion)
     EXPECT_GL_NO_ERROR();
 
     // Verify the data was read correctly
-    auto mapped =
+    const Span<const GLubyte> mapped =
         MapBufferRange<const GLubyte>(GL_PIXEL_PACK_BUFFER, 0, 64 * 64 * 4, GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
     EXPECT_EQ(Span(expectData), mapped);
@@ -25830,7 +25831,7 @@ void main()
 
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 
-    auto mapped =
+    const Span<const uint32_t> mapped =
         MapBufferRange<const uint32_t>(GL_SHADER_STORAGE_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
 
@@ -26974,8 +26975,8 @@ void RGBTextureBufferTestES31::TestInt(GLuint format)
     // Update with glMapBuffer (hits a different code path...)
     GLColor colUpd2      = MakeGLColor(111, 122, 133, 255);
     GLuint texDataUpd2[] = {0, 0, 0, colUpd2.R, colUpd2.G, colUpd2.B};  // second texel(1) colUpd2
-    auto mappedBuffer = MapBufferRange<GLuint>(GL_TEXTURE_BUFFER, byteOffset, sizeof(texDataUpd2),
-                                               GL_MAP_WRITE_BIT);
+    const Span<GLuint> mappedBuffer = MapBufferRange<GLuint>(GL_TEXTURE_BUFFER, byteOffset,
+                                                             sizeof(texDataUpd2), GL_MAP_WRITE_BIT);
     ASSERT_FALSE(mappedBuffer.empty());
     mappedBuffer.copy_from(Span(texDataUpd2));
     glUnmapBuffer(GL_TEXTURE_BUFFER);
@@ -27046,7 +27047,7 @@ TEST_P(RGBTextureBufferTestES31, Float)
     texDataUpd2[3] = colUpd2.R;
     texDataUpd2[4] = colUpd2.G;
     texDataUpd2[5] = colUpd2.B;
-    auto mappedBuffer =
+    const Span<GLfloat> mappedBuffer =
         MapBufferRange<GLfloat>(GL_TEXTURE_BUFFER, 0, sizeof(texDataUpd2), GL_MAP_WRITE_BIT);
     ASSERT_FALSE(mappedBuffer.empty());
     mappedBuffer.copy_from(Span(texDataUpd2));

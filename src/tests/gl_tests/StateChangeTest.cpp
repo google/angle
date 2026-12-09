@@ -1275,7 +1275,7 @@ void main()
     ASSERT_GL_NO_ERROR();
 
     // Verify the XFB stage caught the 1.0 attribute values.
-    auto xfbData1 =
+    const Span<const GLfloat> xfbData1 =
         MapBufferRange<const GLfloat>(GL_TRANSFORM_FEEDBACK_BUFFER, 0, size1, GL_MAP_READ_BIT);
     EXPECT_EQ(Span(data1), xfbData1);
     glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
@@ -1293,7 +1293,7 @@ void main()
     ASSERT_GL_NO_ERROR();
 
     // Verify the XFB stage caught the 2.0 attribute values.
-    auto xfbData2 =
+    const Span<const GLfloat> xfbData2 =
         MapBufferRange<const GLfloat>(GL_TRANSFORM_FEEDBACK_BUFFER, 0, size2, GL_MAP_READ_BIT);
     EXPECT_EQ(Span(data2), xfbData2);
     glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
@@ -4725,7 +4725,7 @@ void main()
     EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(63, 95, 159, 255), 1);
 
     // Verify the output from the second draw call
-    auto results = MapBufferRange<const float>(
+    const Span<const float> results = MapBufferRange<const float>(
         GL_SHADER_STORAGE_BUFFER, 0, Span(kBufferInitValue).size_bytes(), GL_MAP_READ_BIT);
     ASSERT_FALSE(results.empty());
 
@@ -4816,7 +4816,7 @@ void main()
     EXPECT_GL_NO_ERROR();
 
     // Verify that the program wrote the SSBO correctly.
-    auto results = MapBufferRange<const float>(
+    Span<const float> results = MapBufferRange<const float>(
         GL_SHADER_STORAGE_BUFFER, 0, Span(kBufferInitValue).size_bytes(), GL_MAP_READ_BIT);
     ASSERT_FALSE(results.empty());
 
@@ -4926,7 +4926,7 @@ void main()
     EXPECT_GL_NO_ERROR();
 
     // Verify that the program wrote the SSBO correctly.
-    auto results = MapBufferRange<const float>(
+    Span<const float> results = MapBufferRange<const float>(
         GL_SHADER_STORAGE_BUFFER, 0, Span(kBufferInitValue).size_bytes(), GL_MAP_READ_BIT);
     ASSERT_FALSE(results.empty());
 
@@ -5022,7 +5022,7 @@ void main()
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
 
     // Verify the output from the compute shader
-    auto results = MapBufferRange<const float>(
+    const Span<const float> results = MapBufferRange<const float>(
         GL_SHADER_STORAGE_BUFFER, 0, Span(kBufferInitValue).size_bytes(), GL_MAP_READ_BIT);
     ASSERT_FALSE(results.empty());
 
@@ -5099,7 +5099,7 @@ void main()
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
 
     // Verify the output from the compute shader
-    auto results = MapBufferRange<const float>(
+    const Span<const float> results = MapBufferRange<const float>(
         GL_SHADER_STORAGE_BUFFER, 0, Span(kBufferInitValue).size_bytes(), GL_MAP_READ_BIT);
     ASSERT_FALSE(results.empty());
 
@@ -5170,7 +5170,7 @@ void main()
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
 
     // Verify the output from the compute shader
-    auto results =
+    const Span<const uint32_t> results =
         MapBufferRange<const uint32_t>(GL_SHADER_STORAGE_BUFFER, 0, kResultSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(results.empty());
 
@@ -5697,7 +5697,7 @@ TEST_P(ValidationStateChangeTest, RebindBufferShouldPickupBufferChange)
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::blue);
 
     // In context2, map color buffer again and draw, should produce produce GL_INVALID_OPERATION
-    auto mappedColors =
+    const Span<GLColor> mappedColors =
         MapBufferRange<GLColor>(GL_ARRAY_BUFFER, 0, colorBufferSize, GL_MAP_WRITE_BIT);
     ASSERT_FALSE(mappedColors.empty());
     std::ranges::fill(mappedColors, GLColor::red);
@@ -6020,7 +6020,7 @@ TEST_P(ValidationStateChangeTestES31, RebindVertexBufferShouldPickupBufferChange
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::blue);
 
     // In context2, map color buffer again and draw, should produce produce GL_INVALID_OPERATION
-    auto mappedColors =
+    const Span<GLColor> mappedColors =
         MapBufferRange<GLColor>(GL_ARRAY_BUFFER, 0, colorBufferSize, GL_MAP_WRITE_BIT);
     ASSERT_FALSE(mappedColors.empty());
     std::ranges::fill(mappedColors, GLColor::red);
@@ -6552,8 +6552,8 @@ void main()
     ASSERT_GL_NO_ERROR();
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
 
-    auto xfbData = MapBufferRange<const Vector4>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                 kTransformFeedbackSize, GL_MAP_READ_BIT);
+    const Span<const Vector4> xfbData = MapBufferRange<const Vector4>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, kTransformFeedbackSize, GL_MAP_READ_BIT);
     ASSERT_GL_NO_ERROR();
     ASSERT_FALSE(xfbData.empty());
     EXPECT_EQ(Span(positionData), xfbData);

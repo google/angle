@@ -540,8 +540,8 @@ TEST_P(BufferDataTestES3, BufferResizing)
         srcBytes[i] = static_cast<uint8_t>(i);
     }
 
-    auto dest = MapBufferRange<uint8_t>(GL_ARRAY_BUFFER, 0, numBytes,
-                                        GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
+    const Span<uint8_t> dest = MapBufferRange<uint8_t>(
+        GL_ARRAY_BUFFER, 0, numBytes, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
 
     ASSERT_GL_NO_ERROR();
     ASSERT_FALSE(dest.empty());
@@ -566,7 +566,8 @@ TEST_P(BufferDataTestES3, BufferResizing)
     ASSERT_GL_NO_ERROR();
 
     // Read back the data and compare it to the original
-    auto data = MapBufferRange<const uint8_t>(GL_COPY_WRITE_BUFFER, 0, numBytes, GL_MAP_READ_BIT);
+    const Span<const uint8_t> data =
+        MapBufferRange<const uint8_t>(GL_COPY_WRITE_BUFFER, 0, numBytes, GL_MAP_READ_BIT);
 
     ASSERT_GL_NO_ERROR();
 
@@ -608,7 +609,8 @@ TEST_P(BufferDataTestES3, MapWriteAndReadManySmallDynamicBuffers)
         }
 
         glBindBuffer(GL_COPY_READ_BUFFER, bufs[i]);
-        auto mapped = MapBufferRange<uint8_t>(GL_COPY_READ_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
+        const Span<uint8_t> mapped =
+            MapBufferRange<uint8_t>(GL_COPY_READ_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
         ASSERT_FALSE(mapped.empty());
 
         for (size_t j = 0; j < kBufferSize; j++)
@@ -631,7 +633,7 @@ TEST_P(BufferDataTestES3, MapWriteAndReadManySmallDynamicBuffers)
         }
 
         glBindBuffer(GL_COPY_READ_BUFFER, bufs[i]);
-        auto mapped =
+        const Span<const uint8_t> mapped =
             MapBufferRange<const uint8_t>(GL_COPY_READ_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
         ASSERT_FALSE(mapped.empty());
 
@@ -705,7 +707,7 @@ void main()
     glCopyBufferSubData(GL_ARRAY_BUFFER, GL_PIXEL_UNPACK_BUFFER, 0, 0, numElements);
 
     // With GL_MAP_READ_BIT, we expect the data to be flushed and updated to match srcData
-    auto data =
+    const Span<const uint8_t> data =
         MapBufferRange<const uint8_t>(GL_PIXEL_UNPACK_BUFFER, 0, numElements, GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
     EXPECT_EQ(Span(srcData), data);
@@ -771,8 +773,8 @@ void main()
     glFinish();
 
     // Map with GL_MAP_UNSYNCHRONIZED_BIT and overwrite buffers data with srcData
-    auto data = MapBufferRange<uint8_t>(GL_PIXEL_UNPACK_BUFFER, 0, numElements,
-                                        GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+    Span<uint8_t> data = MapBufferRange<uint8_t>(GL_PIXEL_UNPACK_BUFFER, 0, numElements,
+                                                 GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
     EXPECT_GL_NO_ERROR();
     ASSERT_FALSE(data.empty());
     data.copy_from(srcData);
@@ -827,8 +829,8 @@ TEST_P(BufferDataTestES3, MapBufferRangeUnsynchronizedBit)
     // NOTE: We are specifying GL_MAP_WRITE_BIT so we can use GL_MAP_UNSYNCHRONIZED_BIT. This is
     // venturing into undefined behavior, since we are actually planning on reading from this
     // pointer.
-    auto data = MapBufferRange<uint8_t>(GL_COPY_WRITE_BUFFER, 0, numElements,
-                                        GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+    Span<uint8_t> data = MapBufferRange<uint8_t>(GL_COPY_WRITE_BUFFER, 0, numElements,
+                                                 GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
     EXPECT_GL_NO_ERROR();
     ASSERT_FALSE(data.empty());
     for (size_t i = 0; i < numElements; ++i)
@@ -881,14 +883,14 @@ TEST_P(BufferDataTest, MapBufferOES)
     EXPECT_GL_ERROR(GL_INVALID_ENUM);
 
     // Map and write.
-    auto mapped = MapBufferOES<uint8_t>(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES);
+    const Span<uint8_t> mapped = MapBufferOES<uint8_t>(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES);
     ASSERT_FALSE(mapped.empty());
     ASSERT_GL_NO_ERROR();
     mapped.copy_from(data);
     glUnmapBufferOES(GL_ARRAY_BUFFER);
 
     // Validate data with EXT_map_buffer_range
-    auto readMapped =
+    const Span<const uint8_t> readMapped =
         MapBufferRangeEXT<const uint8_t>(GL_ARRAY_BUFFER, 0, data.size(), GL_MAP_READ_BIT_EXT);
     ASSERT_FALSE(readMapped.empty());
     ASSERT_GL_NO_ERROR();
@@ -945,8 +947,9 @@ void main()
     ASSERT_GL_NO_ERROR();
 
     // Map with GL_MAP_UNSYNCHRONIZED_BIT and overwrite buffers data at offset 24
-    auto colors = MapBufferRangeEXT<GLColor>(GL_ARRAY_BUFFER, 4 * kNumVertices, 4 * kNumVertices,
-                                             GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+    const Span<GLColor> colors =
+        MapBufferRangeEXT<GLColor>(GL_ARRAY_BUFFER, 4 * kNumVertices, 4 * kNumVertices,
+                                   GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
     EXPECT_GL_NO_ERROR();
     ASSERT_FALSE(colors.empty());
     std::ranges::fill(colors, GLColor::green);
@@ -997,7 +1000,7 @@ TEST_P(BufferDataTest, MapWriteArrayBufferDataDrawQuad)
     EXPECT_GL_NO_ERROR();
 
     // Map and write.
-    auto mapped = MapBufferOES<GLfloat>(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES);
+    const Span<GLfloat> mapped = MapBufferOES<GLfloat>(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES);
     ASSERT_FALSE(mapped.empty());
     ASSERT_GL_NO_ERROR();
     std::ranges::fill(mapped, 1.0f);
@@ -1043,7 +1046,7 @@ TEST_P(BufferDataTest, MapWriteArrayBufferDataDrawArrays)
     EXPECT_GL_NO_ERROR();
 
     // Map and write.
-    auto mapped = MapBufferOES<GLfloat>(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES);
+    const Span<GLfloat> mapped = MapBufferOES<GLfloat>(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES);
     ASSERT_FALSE(mapped.empty());
     ASSERT_GL_NO_ERROR();
     std::ranges::fill(mapped, 1.0f);
@@ -1380,8 +1383,9 @@ void main()
     // in use by the GPU.
 
     // Map the buffer and update it.
-    auto mappedBuffer = MapBufferRange<GLColor>(GL_UNIFORM_BUFFER, 0, sizeof(kInitialData),
-                                                GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
+    const Span<GLColor> mappedBuffer =
+        MapBufferRange<GLColor>(GL_UNIFORM_BUFFER, 0, sizeof(kInitialData),
+                                GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
     ASSERT_FALSE(mappedBuffer.empty());
 
     mappedBuffer.copy_from(Span(kUpdateData1));
@@ -1507,8 +1511,9 @@ TEST_P(BufferDataTestES3, BufferDataWithNullFollowedByMap)
     // Respecify buffer bound to "in_attrib" attribute then map it and fill it with zeroes.
     const std::vector<GLfloat> kZeros(6, 0.0f);
     glBufferData(GL_ARRAY_BUFFER, Span(kZeros).size_bytes(), nullptr, GL_STATIC_DRAW);
-    auto mapped = MapBufferRange<GLfloat>(GL_ARRAY_BUFFER, 0, Span(kZeros).size_bytes(),
-                                          GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+    const Span<GLfloat> mapped =
+        MapBufferRange<GLfloat>(GL_ARRAY_BUFFER, 0, Span(kZeros).size_bytes(),
+                                GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
     ASSERT_FALSE(mapped.empty());
     ASSERT_GL_NO_ERROR();
     mapped.copy_from(kZeros);
@@ -1685,7 +1690,7 @@ TEST_P(BufferStorageTestES3, BufferStorageClobber)
         glBindBuffer(GL_COPY_READ_BUFFER, 0);
         glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
 
-        auto mapped = MapBufferRange<const GLubyte>(
+        const Span<const GLubyte> mapped = MapBufferRange<const GLubyte>(
             GL_ARRAY_BUFFER, 0, sizeof(GLubyte) * readBackSize, GL_MAP_READ_BIT);
         ASSERT_FALSE(mapped.empty());
         ASSERT_GL_NO_ERROR();
@@ -1747,14 +1752,14 @@ TEST_P(BufferStorageTestES3, StorageBufferMapBufferOES)
     EXPECT_GL_ERROR(GL_INVALID_ENUM);
 
     // Map and write.
-    auto mapped = MapBufferOES<uint8_t>(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES);
+    const Span<uint8_t> mapped = MapBufferOES<uint8_t>(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES);
     ASSERT_FALSE(mapped.empty());
     ASSERT_GL_NO_ERROR();
     mapped.copy_from(data);
     glUnmapBufferOES(GL_ARRAY_BUFFER);
 
     // Validate data with EXT_map_buffer_range
-    auto readMapped =
+    const Span<const uint8_t> readMapped =
         MapBufferRangeEXT<const uint8_t>(GL_ARRAY_BUFFER, 0, data.size(), GL_MAP_READ_BIT_EXT);
     ASSERT_FALSE(readMapped.empty());
     ASSERT_GL_NO_ERROR();
@@ -1782,7 +1787,7 @@ TEST_P(BufferStorageTestES3, StorageCopyBufferSubDataMapped)
     glBindBuffer(GL_COPY_WRITE_BUFFER, writeBuffer);
     glBufferStorageEXT(GL_COPY_WRITE_BUFFER, sizeof(kInitialData), nullptr,
                        GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT);
-    auto readMapped = MapBufferRange<const GLColor>(
+    const Span<const GLColor> readMapped = MapBufferRange<const GLColor>(
         GL_COPY_WRITE_BUFFER, 0, sizeof(kInitialData),
         GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT);
     ASSERT_FALSE(readMapped.empty());
@@ -1839,7 +1844,7 @@ TEST_P(BufferStorageTestES3, DrawElementsElementArrayBufferMapped)
     ASSERT_GL_NO_ERROR();
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::transparentBlack);
 
-    auto mapped = MapBufferRange<GLshort>(
+    const Span<GLshort> mapped = MapBufferRange<GLshort>(
         GL_ELEMENT_ARRAY_BUFFER, 0, sizeof(kElementArrayBuffer),
         GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT);
     ASSERT_FALSE(mapped.empty());
@@ -1932,7 +1937,7 @@ TEST_P(BufferStorageTestES3, StorageBufferSubDataMapped)
     glBufferStorageEXT(GL_ARRAY_BUFFER, sizeof(kUpdateData1), nullptr,
                        GL_MAP_READ_BIT | GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT_EXT |
                            GL_MAP_COHERENT_BIT_EXT | GL_DYNAMIC_STORAGE_BIT_EXT);
-    auto readMapped = MapBufferRange<const GLColor>(
+    const Span<const GLColor> readMapped = MapBufferRange<const GLColor>(
         GL_ARRAY_BUFFER, 0, sizeof(kUpdateData1),
         GL_MAP_READ_BIT | GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT);
     ASSERT_FALSE(readMapped.empty());
@@ -1985,9 +1990,10 @@ void main()
     glBufferStorageEXT(GL_UNIFORM_BUFFER, sizeof(float) * 4, nullptr,
                        GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT);
 
-    auto mapped = MapBufferRange<float>(GL_UNIFORM_BUFFER, 0, sizeof(float) * 4,
-                                        GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT |
-                                            GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT);
+    const Span<float> mapped =
+        MapBufferRange<float>(GL_UNIFORM_BUFFER, 0, sizeof(float) * 4,
+                              GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT |
+                                  GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT);
 
     ASSERT_FALSE(mapped.empty());
 
@@ -2039,7 +2045,7 @@ TEST_P(BufferStorageTestES3, VertexBufferMapped)
     glVertexAttribPointer(positionLocation, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
     glEnableVertexAttribArray(positionLocation);
 
-    auto mapped = MapBufferRange<Vector3>(
+    const Span<Vector3> mapped = MapBufferRange<Vector3>(
         GL_ARRAY_BUFFER, 0, bufferSize,
         GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT);
     ASSERT_FALSE(mapped.empty());
@@ -2066,7 +2072,7 @@ TEST_P(BufferStorageTestES3, ReadPixelsPersistentBuffer)
                        GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT);
     ASSERT_GL_NO_ERROR();
 
-    auto mapped = MapBufferRange<const GLColor>(
+    const Span<const GLColor> mapped = MapBufferRange<const GLColor>(
         GL_PIXEL_PACK_BUFFER, 0, 4,
         GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT);
     ASSERT_FALSE(mapped.empty());

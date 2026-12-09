@@ -1661,8 +1661,8 @@ void main()
         glEndTransformFeedback();
         glDisable(GL_RASTERIZER_DISCARD);
 
-        auto mapped = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                  vec4FloatCount * sizeof(float), GL_MAP_READ_BIT);
+        const Span<const float> mapped = MapBufferRange<const float>(
+            GL_TRANSFORM_FEEDBACK_BUFFER, 0, vec4FloatCount * sizeof(float), GL_MAP_READ_BIT);
         ASSERT_EQ(vec4FloatCount, mapped.size());
         EXPECT_NEAR(1.25f, mapped[0], 1e-4f);
         EXPECT_NEAR(static_cast<float>(vec4XfbCount) + 0.25f, mapped[vec4FloatCount - 1], 1e-4f);
@@ -1821,7 +1821,7 @@ void main()
     glEndTransformFeedback();
     glDisable(GL_RASTERIZER_DISCARD);
 
-    auto mapped =
+    const Span<const float> mapped =
         MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0, xfbByteSize, GL_MAP_READ_BIT);
     ASSERT_EQ(static_cast<size_t>(passXfbCount), mapped.size());
     EXPECT_NEAR(1.25f, mapped[0], 1e-4f);

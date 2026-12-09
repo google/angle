@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -655,12 +656,12 @@ TEST(SpanTest, Helpers)
         unsigned int data[4] = {1, 2, 3, 4};
         Span<unsigned int> sp(data);
 
-        auto fixed_sp = sp.to_fixed_extent<4>();
+        std::optional<Span<unsigned int, 4>> fixed_sp = sp.to_fixed_extent<4>();
         ASSERT_TRUE(fixed_sp.has_value());
         EXPECT_EQ(fixed_sp->size(), 4u);
         EXPECT_EQ((*fixed_sp)[0], 1u);
 
-        auto fixed_sp_wrong = sp.to_fixed_extent<5>();
+        std::optional<Span<unsigned int, 5>> fixed_sp_wrong = sp.to_fixed_extent<5>();
         ASSERT_FALSE(fixed_sp_wrong.has_value());
     }
 

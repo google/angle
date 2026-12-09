@@ -961,14 +961,14 @@ void main()
     ASSERT_GL_NO_ERROR();
 
     // clang-format off
-    constexpr auto vertices = std::to_array<GLfloat>({
+    constexpr std::array<GLfloat, 32> vertices = {{
         0.1, 0.1, -0.1, 0.1, -0.1, -0.1, 0.1, -0.1,
         0.1, 0.1, -0.1, 0.1, -0.1, -0.1, 0.1, -0.1,
         0.1, 0.1, -0.1, 0.1, -0.1, -0.1, 0.1, -0.1,
         0.1, 0.1, -0.1, 0.1, -0.1, -0.1, 0.1, -0.1,
-    });
+    }};
 
-    constexpr auto transform = std::to_array<GLfloat>({
+    constexpr std::array<GLfloat, 48> transform = {{
         // first loop transform
         0, 0, 9,
         0, 0, 9,
@@ -989,7 +989,7 @@ void main()
         -0.8, -0.5, 1,
         -0.8, -0.5, 1,
         -0.8, -0.5, 1,
-    });
+    }};
 
     constexpr GLushort lineloopAsStripIndices[] = {
         // first strip
@@ -1145,14 +1145,14 @@ void main()
     ASSERT_GL_NO_ERROR();
 
     // clang-format off
-    constexpr auto vertices = std::to_array<GLfloat>({
+    constexpr std::array<GLfloat, 32> vertices = {{
         0.1, 0.1, -0.1, 0.1, -0.1, -0.1, 0.1, -0.1,
         0.4, 0.1, -0.5, 0.1, -0.6, -0.1, 0.7, -0.1,
         0.8, 0.1, -0.9, 0.1, -1.0, -0.1, 1.1, -0.1,
         0.1, 0.1, -0.1, 0.1, -0.1, -0.1, 0.1, -0.1,
-    });
+    }};
 
-    constexpr auto transform = std::to_array<GLfloat>({
+    constexpr std::array<GLfloat, 48> transform = {{
         // first loop transform
         0, 0, 9,
         0, 0, 9,
@@ -1173,7 +1173,7 @@ void main()
         -0.8, -0.5, 1,
         -0.8, -0.5, 1,
         -0.8, -0.5, 1,
-    });
+    }};
 
     constexpr GLushort lineloopAsStripIndices[] = {
         // first strip
@@ -1270,8 +1270,8 @@ void main()
     }
 
     glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, xfbBuffer);
-    auto mappedBufferData = MapBufferRange<const GLfloat>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                          sizeof(expected), GL_MAP_READ_BIT);
+    const Span<const GLfloat> mappedBufferData = MapBufferRange<const GLfloat>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(expected), GL_MAP_READ_BIT);
     EXPECT_EQ(Span(expected), mappedBufferData);
 
     ASSERT_GL_NO_ERROR();
@@ -1787,8 +1787,8 @@ void main()
 
     glEndTransformFeedback();
     glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, xfbBuffer);
-    auto mapped = MapBufferRange<const GLfloat>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                Span(expected).size_bytes(), GL_MAP_READ_BIT);
+    const Span<const GLfloat> mapped = MapBufferRange<const GLfloat>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, Span(expected).size_bytes(), GL_MAP_READ_BIT);
     ASSERT_GL_NO_ERROR();
     EXPECT_EQ(Span(expected), mapped);
 }

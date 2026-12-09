@@ -723,7 +723,7 @@ void VulkanPerformanceCounterTest::maskedFramebufferFetchDraw(const GLColor &cle
     glBindBufferRange(GL_SHADER_STORAGE_BUFFER, 0, buffer, 0, kBufferSize);
 
     // Zero-initialize it
-    auto bufferData = MapBufferRange<uint8_t>(
+    const Span<uint8_t> bufferData = MapBufferRange<uint8_t>(
         GL_SHADER_STORAGE_BUFFER, 0, kBufferSize,
         GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
     ASSERT_FALSE(bufferData.empty());
@@ -773,7 +773,7 @@ void VulkanPerformanceCounterTest::maskedFramebufferFetchDrawVerify(const GLColo
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 
     constexpr GLsizei kBufferSize = kOpsTestSize * kOpsTestSize * sizeof(float[4]);
-    auto colorData =
+    const Span<const GLColor32F> colorData =
         MapBufferRange<const GLColor32F>(GL_SHADER_STORAGE_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(colorData.empty());
     const GLColor32F expected(expectedAsVec4[0], expectedAsVec4[1], expectedAsVec4[2],
@@ -6576,7 +6576,7 @@ void main()
     // Verify correctness first.
     std::vector<GLColor> expectedData(kIterations * 2, GLColor::green);
 
-    auto mapped =
+    const Span<const GLColor> mapped =
         MapBufferRange<const GLColor>(GL_PIXEL_PACK_BUFFER, 0, kPackBufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
     EXPECT_EQ(Span(expectedData), mapped);
@@ -6655,7 +6655,7 @@ void main()
     // Map the buffer and update it.
     // This should ghost the buffer and avoid breaking the render pass, since the GPU is only
     // reading it.
-    auto mappedBuffer =
+    const Span<GLColor> mappedBuffer =
         MapBufferRange<GLColor>(GL_UNIFORM_BUFFER, 0, sizeof(kInitialData), GL_MAP_WRITE_BIT);
     ASSERT_FALSE(mappedBuffer.empty());
     // 'renderPasses == 0' here means the render pass was broken and a new one was started.
@@ -7252,7 +7252,8 @@ void main()
     EXPECT_GL_NO_ERROR();
 
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, ssbo);
-    auto mapped = MapBufferRange<const GLfloat>(GL_SHADER_STORAGE_BUFFER, 0, 16, GL_MAP_READ_BIT);
+    const Span<const GLfloat> mapped =
+        MapBufferRange<const GLfloat>(GL_SHADER_STORAGE_BUFFER, 0, 16, GL_MAP_READ_BIT);
 
     EXPECT_GL_NO_ERROR();
     ASSERT_FALSE(mapped.empty());
@@ -9279,7 +9280,8 @@ TEST_P(VulkanPerformanceCounterTest,
     glBufferData(GL_ARRAY_BUFFER, bufferSize, data.data(), GL_DYNAMIC_DRAW);
     EXPECT_EQ(getPerfCounters().bufferSuballocationCalls, expectedSuballocationCalls);
 
-    auto mapped = MapBufferRange<const uint32_t>(GL_ARRAY_BUFFER, 0, bufferSize, GL_MAP_READ_BIT);
+    const Span<const uint32_t> mapped =
+        MapBufferRange<const uint32_t>(GL_ARRAY_BUFFER, 0, bufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
     EXPECT_EQ(Span(data), mapped);
     glUnmapBuffer(GL_ARRAY_BUFFER);
@@ -9783,8 +9785,8 @@ TEST_P(VulkanPerformanceCounterTest, DrawThenBlitThenDrawWithXFB)
         // clang-format on
     };
 
-    auto mappedFloats = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                    kQuadCount * sizeof(expect), GL_MAP_READ_BIT);
+    Span<const float> mappedFloats = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, kQuadCount * sizeof(expect), GL_MAP_READ_BIT);
     ASSERT_FALSE(mappedFloats.empty());
 
     while (!mappedFloats.empty())

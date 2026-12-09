@@ -188,7 +188,7 @@ TEST_P(ReadPixelsPBONVTest, Basic)
     glBindBuffer(GL_PIXEL_PACK_BUFFER, mPBO);
     glReadPixels(0, 0, 16, 16, GL_RGBA, GL_UNSIGNED_BYTE, 0);
 
-    auto dataColor =
+    const Span<const GLColor> dataColor =
         MapBufferRangeEXT<const GLColor>(GL_PIXEL_PACK_BUFFER, 0, mPBOBufferSize, GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 
@@ -219,7 +219,8 @@ TEST_P(ReadPixelsPBONVTest, SubDataPreservesContents)
     glBindBuffer(GL_ARRAY_BUFFER, mPBO);
     glBufferSubData(GL_ARRAY_BUFFER, 0, 4, data);
 
-    auto dataColor = MapBufferRangeEXT<const GLColor>(GL_ARRAY_BUFFER, 0, 32, GL_MAP_READ_BIT);
+    const Span<const GLColor> dataColor =
+        MapBufferRangeEXT<const GLColor>(GL_ARRAY_BUFFER, 0, 32, GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 
     EXPECT_EQ(GLColor(1, 2, 3, 4), dataColor[0]);
@@ -251,7 +252,8 @@ TEST_P(ReadPixelsPBONVTest, DynamicPBO)
     glBindBuffer(GL_ARRAY_BUFFER, mPBO);
     glBufferSubData(GL_ARRAY_BUFFER, 0, 4, data);
 
-    auto dataColor = MapBufferRangeEXT<const GLColor>(GL_ARRAY_BUFFER, 0, 32, GL_MAP_READ_BIT);
+    const Span<const GLColor> dataColor =
+        MapBufferRangeEXT<const GLColor>(GL_ARRAY_BUFFER, 0, 32, GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 
     EXPECT_EQ(GLColor(1, 2, 3, 4), dataColor[0]);
@@ -280,8 +282,8 @@ TEST_P(ReadPixelsPBONVTest, ReadFromFBO)
     glBindBuffer(GL_PIXEL_PACK_BUFFER, mPBO);
     glReadPixels(0, 0, mFBOWidth, mFBOHeight, GL_RGBA, GL_UNSIGNED_BYTE, 0);
 
-    auto dataColor = MapBufferRangeEXT<const GLColor>(GL_PIXEL_PACK_BUFFER, 0,
-                                                      4 * mFBOWidth * mFBOHeight, GL_MAP_READ_BIT);
+    const Span<const GLColor> dataColor = MapBufferRangeEXT<const GLColor>(
+        GL_PIXEL_PACK_BUFFER, 0, 4 * mFBOWidth * mFBOHeight, GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 
     EXPECT_EQ(GLColor::red, dataColor[0]);
@@ -315,8 +317,8 @@ TEST_P(ReadPixelsPBONVTest, ReadFromFBOWithDataOffset)
     glReadPixels(0, 0, mFBOWidth, mFBOHeight - 1, GL_RGBA, GL_UNSIGNED_BYTE,
                  reinterpret_cast<void *>(mFBOWidth * static_cast<uintptr_t>(4)));
 
-    auto dataColor = MapBufferRangeEXT<const GLColor>(GL_PIXEL_PACK_BUFFER, 0,
-                                                      4 * mFBOWidth * mFBOHeight, GL_MAP_READ_BIT);
+    const Span<const GLColor> dataColor = MapBufferRangeEXT<const GLColor>(
+        GL_PIXEL_PACK_BUFFER, 0, 4 * mFBOWidth * mFBOHeight, GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 
     EXPECT_EQ(GLColor::green, dataColor[mFBOWidth]);
@@ -374,7 +376,8 @@ TEST_P(ReadPixelsPBOTest, Basic)
     glBindBuffer(GL_PIXEL_PACK_BUFFER, mPBO);
     glReadPixels(0, 0, 16, 16, GL_RGBA, GL_UNSIGNED_BYTE, 0);
 
-    auto dataColor = MapBufferRange<const GLColor>(GL_PIXEL_PACK_BUFFER, 0, 32, GL_MAP_READ_BIT);
+    const Span<const GLColor> dataColor =
+        MapBufferRange<const GLColor>(GL_PIXEL_PACK_BUFFER, 0, 32, GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 
     EXPECT_EQ(GLColor::red, dataColor[0]);
@@ -656,7 +659,8 @@ TEST_P(ReadPixelsPBOTest, ArrayBufferTarget)
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     glBindBuffer(GL_ARRAY_BUFFER, mPBO);
 
-    auto dataColor = MapBufferRange<const GLColor>(GL_ARRAY_BUFFER, 0, 32, GL_MAP_READ_BIT);
+    const Span<const GLColor> dataColor =
+        MapBufferRange<const GLColor>(GL_ARRAY_BUFFER, 0, 32, GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 
     EXPECT_EQ(GLColor::red, dataColor[0]);
@@ -684,8 +688,8 @@ TEST_P(ReadPixelsPBOTest, ExistingDataPreserved)
 
     // Read 16x16 region from green backbuffer to PBO at offset 16
     glReadPixels(0, 0, 16, 16, GL_RGBA, GL_UNSIGNED_BYTE, reinterpret_cast<void *>(16));
-    auto dataColor = MapBufferRange<const GLColor>(GL_PIXEL_PACK_BUFFER, 0, 17 * sizeof(GLColor),
-                                                   GL_MAP_READ_BIT);
+    const Span<const GLColor> dataColor = MapBufferRange<const GLColor>(
+        GL_PIXEL_PACK_BUFFER, 0, 17 * sizeof(GLColor), GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 
     // Test pixel 0 is red (existing data)
@@ -714,7 +718,8 @@ TEST_P(ReadPixelsPBOTest, SubDataPreservesContents)
     glBindBuffer(GL_ARRAY_BUFFER, mPBO);
     glBufferSubData(GL_ARRAY_BUFFER, 0, 4, data);
 
-    auto dataColor = MapBufferRange<const GLColor>(GL_ARRAY_BUFFER, 0, 32, GL_MAP_READ_BIT);
+    const Span<const GLColor> dataColor =
+        MapBufferRange<const GLColor>(GL_ARRAY_BUFFER, 0, 32, GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 
     EXPECT_EQ(GLColor(1, 2, 3, 4), dataColor[0]);
@@ -742,7 +747,8 @@ TEST_P(ReadPixelsPBOTest, SubDataOffsetPreservesContents)
     glBindBuffer(GL_ARRAY_BUFFER, mPBO);
     glBufferSubData(GL_ARRAY_BUFFER, 16, 4, data);
 
-    auto dataColor = MapBufferRange<const GLColor>(GL_ARRAY_BUFFER, 0, 32, GL_MAP_READ_BIT);
+    const Span<const GLColor> dataColor =
+        MapBufferRange<const GLColor>(GL_ARRAY_BUFFER, 0, 32, GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 
     EXPECT_EQ(GLColor::red, dataColor[0]);
@@ -803,8 +809,8 @@ void main()
     // Read the framebuffer pixels
     glReadPixels(0, 0, mFBOWidth, mFBOHeight, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 
-    auto dataColor = MapBufferRange<const GLColor>(GL_PIXEL_PACK_BUFFER, 0, sizeof(kInitialData),
-                                                   GL_MAP_READ_BIT);
+    const Span<const GLColor> dataColor = MapBufferRange<const GLColor>(
+        GL_PIXEL_PACK_BUFFER, 0, sizeof(kInitialData), GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 
     EXPECT_EQ(GLColor::blue, dataColor[0]);
@@ -847,7 +853,7 @@ TEST_P(ReadPixelsPBOTest, SmallRowLength)
     glReadPixels(0, 0, kSize, kSize, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     ASSERT_GL_NO_ERROR();
 
-    auto dataColor =
+    const Span<const GLColor> dataColor =
         MapBufferRange<const GLColor>(GL_PIXEL_PACK_BUFFER, 0, mPBOBufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(dataColor.empty());
     ASSERT_GL_NO_ERROR();
@@ -891,7 +897,7 @@ TEST_P(ReadPixelsPBOTest, PackLargeRowLength)
     glReadPixels(0, 0, 1, 2, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     EXPECT_GL_NO_ERROR();
 
-    auto dataColor =
+    const Span<const GLColor> dataColor =
         MapBufferRange<const GLColor>(GL_PIXEL_PACK_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(dataColor.empty());
 
@@ -1349,7 +1355,8 @@ class ReadPixelsTextureNorm16PBOTest : public ReadPixelsTest
             ANGLE_SKIP_TEST_IF(!supportedCombination);
         }
 
-        auto dataRead = MapBufferRange<const T>(GL_PIXEL_PACK_BUFFER, offset, 8, GL_MAP_READ_BIT);
+        const Span<const T> dataRead =
+            MapBufferRange<const T>(GL_PIXEL_PACK_BUFFER, offset, 8, GL_MAP_READ_BIT);
         ASSERT_GL_NO_ERROR();
 
         EXPECT_EQ(dataRead[0], data[0]);
@@ -1559,7 +1566,7 @@ TEST_P(ReadPixelsMultisampleTest, DefaultFramebufferPBO)
 
     const std::vector<angle::GLColor> expectedColor(w * h, GLColor::red);
     std::vector<angle::GLColor> actualColor(w * h);
-    auto mapped = MapBufferRange<const angle::GLColor>(
+    const Span<const angle::GLColor> mapped = MapBufferRange<const angle::GLColor>(
         GL_PIXEL_PACK_BUFFER, 0, sizeof(angle::GLColor) * w * h, GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
     Span(actualColor).copy_from(mapped);
@@ -1700,7 +1707,7 @@ class ReadPixelsTextureTest : public ANGLETest<>
         const std::vector<angle::GLColor> expectedColor(size * size, getColorValue(level, layer));
         std::vector<angle::GLColor> actualColor(size * size);
 
-        auto mapped = MapBufferRange<const angle::GLColor>(
+        const Span<const angle::GLColor> mapped = MapBufferRange<const angle::GLColor>(
             GL_PIXEL_PACK_BUFFER, offset, sizeof(angle::GLColor) * size * size, GL_MAP_READ_BIT);
         ASSERT_FALSE(mapped.empty());
         Span(actualColor).copy_from(mapped);
@@ -2050,7 +2057,7 @@ TEST_P(ReadPixelsFloat32TypePBOTest, Basic)
     glReadPixels(0, 0, mFBOWidth, mFBOHeight, GL_RGBA, GL_FLOAT, 0);
     EXPECT_GL_NO_ERROR();
 
-    auto dataColor =
+    const Span<const GLColor32F> dataColor =
         MapBufferRange<const GLColor32F>(GL_PIXEL_PACK_BUFFER, 0, mPBOBufferSize, GL_MAP_READ_BIT);
     EXPECT_GL_NO_ERROR();
 

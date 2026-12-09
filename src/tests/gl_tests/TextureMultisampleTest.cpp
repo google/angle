@@ -1943,7 +1943,7 @@ void main()
     // Verify that the buffer has correct data.
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 
-    auto data =
+    const Span<const uint32_t> data =
         MapBufferRange<const uint32_t>(GL_SHADER_STORAGE_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(data.empty());
     constexpr std::array<GLColor, 4> kExpectedColors = {

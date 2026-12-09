@@ -2887,7 +2887,7 @@ void main() {
     drawQuad(program, essl1_shaders::PositionAttrib(), 0.0f);
     ASSERT_GL_NO_ERROR();
 
-    auto data =
+    const Span<const float> data =
         MapBufferRange<const float>(GL_SHADER_STORAGE_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
     ASSERT_GL_NO_ERROR();
     ASSERT_FALSE(data.empty());
@@ -2990,7 +2990,7 @@ layout(std140, binding=0) buffer debugBlock {
     glClear(GL_COLOR_BUFFER_BIT);
     drawQuad(program, essl1_shaders::PositionAttrib(), 0.0f);
 
-    auto data =
+    const Span<const GLuint> data =
         MapBufferRange<const GLuint>(GL_SHADER_STORAGE_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
     ASSERT_GL_NO_ERROR();
     ASSERT_FALSE(data.empty());
@@ -3089,7 +3089,7 @@ TEST_P(UniformTestES31, PackedEncoderDoesNotApplyToStructNamedDefaultUniforms)
 
     ASSERT_GL_NO_ERROR();
 
-    auto data =
+    const Span<const float> data =
         MapBufferRange<const float>(GL_SHADER_STORAGE_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
     ASSERT_GL_NO_ERROR();
     ASSERT_FALSE(data.empty());
@@ -3184,7 +3184,7 @@ TEST_P(UniformTestES31, PackedEncoderDoesNotApplyToCustomizedUBONamedDefaultUnif
 
     ASSERT_GL_NO_ERROR();
 
-    auto data =
+    const Span<const float> data =
         MapBufferRange<const float>(GL_SHADER_STORAGE_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
     ASSERT_GL_NO_ERROR();
     ASSERT_FALSE(data.empty());
@@ -3278,7 +3278,7 @@ TEST_P(UniformTestES31, PackedEncoderDoesNotApplyToCustomizedUBONamedDefaultUnif
 
     ASSERT_GL_NO_ERROR();
 
-    auto data =
+    const Span<const float> data =
         MapBufferRange<const float>(GL_SHADER_STORAGE_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
     ASSERT_GL_NO_ERROR();
     ASSERT_FALSE(data.empty());
@@ -3388,7 +3388,7 @@ TEST_P(UniformTestES31, PackedEncoderWorksForArrayOfStructs)
 
     ASSERT_GL_NO_ERROR();
 
-    auto data =
+    const Span<const float> data =
         MapBufferRange<const float>(GL_SHADER_STORAGE_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
     ASSERT_GL_NO_ERROR();
     ASSERT_FALSE(data.empty());
@@ -3533,7 +3533,7 @@ TEST_P(UniformTestES31, PackedEncoderWorksForArrayOfNestedStructs)
 
     ASSERT_GL_NO_ERROR();
 
-    auto data =
+    const Span<const float> data =
         MapBufferRange<const float>(GL_SHADER_STORAGE_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
     ASSERT_GL_NO_ERROR();
     ASSERT_FALSE(data.empty());

@@ -154,8 +154,8 @@ void main()
     EXPECT_GL_NO_ERROR();
 
     // Ensure that triangles were actually captured.
-    auto mappedFloats = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                    sizeof(float) * 24, GL_MAP_READ_BIT);
+    const Span<const float> mappedFloats = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(float) * 24, GL_MAP_READ_BIT);
     ASSERT_FALSE(mappedFloats.empty());
 
     static constexpr std::array<GLfloat, 24> expect = {
@@ -386,8 +386,8 @@ void main() {
     for (int i = 0; i < 4; ++i)
     {
         glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, xfbBuffers[i]);
-        auto bufferData = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                      sizeof(GLfloat), GL_MAP_READ_BIT);
+        const Span<const float> bufferData = MapBufferRange<const float>(
+            GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(GLfloat), GL_MAP_READ_BIT);
         ASSERT_FALSE(bufferData.empty());
         EXPECT_EQ(bufferData[0], 1.0f + static_cast<float>(i));
         glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
@@ -424,8 +424,8 @@ void main() {
     for (int i = 0; i < 2; ++i)
     {
         glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, xfbBuffers[i]);
-        auto bufferData = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                      sizeof(GLfloat), GL_MAP_READ_BIT);
+        const Span<const float> bufferData = MapBufferRange<const float>(
+            GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(GLfloat), GL_MAP_READ_BIT);
         ASSERT_FALSE(bufferData.empty());
         EXPECT_EQ(bufferData[0], -(1.0f + static_cast<float>(i)));
         glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
@@ -498,8 +498,8 @@ void main() {
     for (int i = 0; i < 4; ++i)
     {
         glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, xfbBuffers[i]);
-        auto bufferData = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                      sizeof(GLfloat), GL_MAP_READ_BIT);
+        const Span<const float> bufferData = MapBufferRange<const float>(
+            GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(GLfloat), GL_MAP_READ_BIT);
         ASSERT_FALSE(bufferData.empty());
         EXPECT_EQ(bufferData[0], 1.0f + static_cast<float>(i));
         glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
@@ -542,8 +542,8 @@ void main() {
     for (int i = 0; i < 2; ++i)
     {
         glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, xfbBuffers[i]);
-        auto bufferData = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                      sizeof(GLfloat), GL_MAP_READ_BIT);
+        const Span<const float> bufferData = MapBufferRange<const float>(
+            GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(GLfloat), GL_MAP_READ_BIT);
         ASSERT_FALSE(bufferData.empty());
         EXPECT_EQ(bufferData[0], -(1.0f + static_cast<float>(i)));
         glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
@@ -560,8 +560,8 @@ void main() {
     for (int i = 0; i < 4; ++i)
     {
         glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, xfbBuffers[i]);
-        auto bufferData = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                      sizeof(GLfloat), GL_MAP_READ_BIT);
+        const Span<const float> bufferData = MapBufferRange<const float>(
+            GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(GLfloat), GL_MAP_READ_BIT);
         ASSERT_FALSE(bufferData.empty());
         EXPECT_EQ(bufferData[0], 1.0f + static_cast<float>(i));
         glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
@@ -625,8 +625,8 @@ TEST_P(TransformFeedbackTest, BufferRebinding)
     EXPECT_EQ(loopCount * 2, primitivesWritten);
 
     // Check the buffer data
-    auto bufferData = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                  mTransformFeedbackBufferSize, GL_MAP_READ_BIT);
+    const Span<const float> bufferData = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, mTransformFeedbackBufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(bufferData.empty());
 
     for (size_t vertexIdx = 0; vertexIdx < 6; vertexIdx++)
@@ -1261,8 +1261,8 @@ void main() {
 
     glUseProgram(0);
 
-    auto mappedFloats = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                    sizeof(float) * 6, GL_MAP_READ_BIT);
+    const Span<const float> mappedFloats = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(float) * 6, GL_MAP_READ_BIT);
     ASSERT_FALSE(mappedFloats.empty());
 
     for (unsigned int cnt = 0; cnt < 6; ++cnt)
@@ -1330,8 +1330,8 @@ TEST_P(TransformFeedbackTest, InactiveStructureVarying)
 
     glUseProgram(0);
 
-    auto mappedFloats = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                    sizeof(float) * 6, GL_MAP_READ_BIT);
+    const Span<const float> mappedFloats = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(float) * 6, GL_MAP_READ_BIT);
     ASSERT_FALSE(mappedFloats.empty());
 
     for (unsigned int cnt = 0; cnt < 6; ++cnt)
@@ -1574,7 +1574,7 @@ void main(void)
         }
         EXPECT_EQ(static_cast<GLuint>(totalPrimCount), result);
 
-        auto bufferData = MapBufferRange<const float>(
+        const Span<const float> bufferData = MapBufferRange<const float>(
             GL_TRANSFORM_FEEDBACK_BUFFER, 0, bufferSize * sizeof(GLfloat), GL_MAP_READ_BIT);
         ASSERT_FALSE(bufferData.empty());
 
@@ -1671,8 +1671,8 @@ void main() {
     glUseProgram(0);
     ASSERT_GL_NO_ERROR();
 
-    auto xfbData = MapBufferRange<const Vector2>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                 sizeof(Vector2) * 2 * 6, GL_MAP_READ_BIT);
+    const Span<const Vector2> xfbData = MapBufferRange<const Vector2>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(Vector2) * 2 * 6, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbData.empty());
 
     for (unsigned int vectorIndex = 0; vectorIndex < 3; ++vectorIndex)
@@ -1776,8 +1776,8 @@ void main() {
     glUseProgram(0);
     ASSERT_GL_NO_ERROR();
 
-    auto xfbData = MapBufferRange<const Vector3>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                 sizeof(Vector3) * 2 * 6, GL_MAP_READ_BIT);
+    const Span<const Vector3> xfbData = MapBufferRange<const Vector3>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(Vector3) * 2 * 6, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbData.empty());
 
     const auto &quadVertices = GetQuadVertices();
@@ -1857,8 +1857,8 @@ void main() {
 
     glEndTransformFeedback();
 
-    auto xfbData = MapBufferRange<const Vector4>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                 sizeof(Vector4) * 2, GL_MAP_READ_BIT);
+    const Span<const Vector4> xfbData = MapBufferRange<const Vector4>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(Vector4) * 2, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbData.empty());
 
     ASSERT_EQ(drawVertex2, xfbData[0]);
@@ -2191,8 +2191,8 @@ void main() {
     glUseProgram(0);
     ASSERT_GL_NO_ERROR();
 
-    auto xfbData = MapBufferRange<const Vector3>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                 sizeof(Vector3) * 2 * 6, GL_MAP_READ_BIT);
+    const Span<const Vector3> xfbData = MapBufferRange<const Vector3>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(Vector3) * 2 * 6, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbData.empty());
 
     const auto &quadVertices = GetQuadVertices();
@@ -2255,8 +2255,8 @@ void main() {
     glUseProgram(0);
     ASSERT_GL_NO_ERROR();
 
-    auto xfbData = MapBufferRange<const Vector3>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                 sizeof(Vector3) * 2 * 6, GL_MAP_READ_BIT);
+    const Span<const Vector3> xfbData = MapBufferRange<const Vector3>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(Vector3) * 2 * 6, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbData.empty());
 
     const auto &quadVertices = GetQuadVertices();
@@ -2329,8 +2329,8 @@ void main() {
     glUseProgram(0);
     ASSERT_GL_NO_ERROR();
 
-    auto xfbData = MapBufferRange<const Vector3>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                 sizeof(Vector3) * 2 * 6, GL_MAP_READ_BIT);
+    const Span<const Vector3> xfbData = MapBufferRange<const Vector3>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(Vector3) * 2 * 6, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbData.empty());
 
     const auto &quadVertices = GetQuadVertices();
@@ -2455,8 +2455,8 @@ TEST_P(TransformFeedbackTestES31, CaptureArray)
     glUseProgram(0);
     ASSERT_GL_NO_ERROR();
 
-    auto mappedFloats = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                    sizeof(float) * 3 * 6, GL_MAP_READ_BIT);
+    const Span<const float> mappedFloats = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(float) * 3 * 6, GL_MAP_READ_BIT);
     ASSERT_FALSE(mappedFloats.empty());
 
     for (int i = 0; i < 6; i++)
@@ -2533,8 +2533,8 @@ void main() {
     glUseProgram(0);
     ASSERT_GL_NO_ERROR();
 
-    auto xfbData = MapBufferRange<const Vector3>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                 sizeof(Vector3) * 6, GL_MAP_READ_BIT);
+    const Span<const Vector3> xfbData = MapBufferRange<const Vector3>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(Vector3) * 6, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbData.empty());
 
     const auto &quadVertices = GetQuadVertices();
@@ -2651,8 +2651,8 @@ TEST_P(TransformFeedbackTest, EndWithDifferentProgram)
 
     // Make sure that transform feedback did not happen. We always paused transform feedback before
     // rendering, but a buggy driver will fail to pause.
-    auto xfbData = MapBufferRange<const Vector4>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                 sizeof(Vector4) * 4, GL_MAP_READ_BIT);
+    const Span<const Vector4> xfbData = MapBufferRange<const Vector4>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(Vector4) * 4, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbData.empty());
     ASSERT_EQ(xfbData[0], Vector4(0, 0, 0, 0));
     glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
@@ -2722,8 +2722,8 @@ TEST_P(TransformFeedbackTest, EndWithDifferentProgramContextSwitch)
 
     // Make sure that transform feedback did not happen. We always paused transform feedback before
     // rendering, but a buggy driver will fail to pause.
-    auto xfbData = MapBufferRange<const Vector4>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                 sizeof(Vector4) * 4, GL_MAP_READ_BIT);
+    const Span<const Vector4> xfbData = MapBufferRange<const Vector4>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(Vector4) * 4, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbData.empty());
     ASSERT_EQ(xfbData[0], Vector4(0, 0, 0, 0));
     glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
@@ -2835,8 +2835,8 @@ TEST_P(TransformFeedbackTest, Overrun)
     ASSERT_GL_NO_ERROR();
 
     // Verify only the first data was output.
-    auto xfbFloats = MapBufferRange<const GLfloat>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                   mTransformFeedbackBufferSize, GL_MAP_READ_BIT);
+    const Span<const GLfloat> xfbFloats = MapBufferRange<const GLfloat>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, mTransformFeedbackBufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbFloats.empty());
 
     VerifyVertexFloats(xfbFloats, vertices, 1);
@@ -2862,8 +2862,8 @@ TEST_P(TransformFeedbackTest, OverrunWithPause)
     ASSERT_GL_NO_ERROR();
 
     // Verify only the first data was output.
-    auto xfbFloats = MapBufferRange<const GLfloat>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                   mTransformFeedbackBufferSize, GL_MAP_READ_BIT);
+    const Span<const GLfloat> xfbFloats = MapBufferRange<const GLfloat>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, mTransformFeedbackBufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbFloats.empty());
 
     VerifyVertexFloats(xfbFloats, vertices, 1);
@@ -2896,8 +2896,8 @@ TEST_P(TransformFeedbackTest, OverrunWithPauseAndResume)
     ASSERT_GL_NO_ERROR();
 
     // Verify only the first and third data was output.
-    auto xfbFloats = MapBufferRange<const GLfloat>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                   mTransformFeedbackBufferSize, GL_MAP_READ_BIT);
+    const Span<const GLfloat> xfbFloats = MapBufferRange<const GLfloat>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, mTransformFeedbackBufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbFloats.empty());
 
     VerifyVertexFloats(xfbFloats, vertices, 2);
@@ -2932,8 +2932,8 @@ TEST_P(TransformFeedbackTest, OverrunWithMultiplePauseAndResume)
     ASSERT_GL_NO_ERROR();
 
     // Verify only the first and third data was output.
-    auto xfbFloats = MapBufferRange<const GLfloat>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                   mTransformFeedbackBufferSize, GL_MAP_READ_BIT);
+    const Span<const GLfloat> xfbFloats = MapBufferRange<const GLfloat>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, mTransformFeedbackBufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbFloats.empty());
 
     VerifyVertexFloats(xfbFloats, vertices, 3);
@@ -2994,14 +2994,14 @@ TEST_P(TransformFeedbackTest, EndThenBindNewBufferAndRestart)
 
     // Read back buffer datas.
     glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, mTransformFeedbackBuffer);
-    auto posMap1 =
+    const Span<const GLfloat> posMap1 =
         MapBufferRange<const GLfloat>(GL_TRANSFORM_FEEDBACK_BUFFER, 0, posBytes, GL_MAP_READ_BIT);
     ASSERT_FALSE(posMap1.empty());
 
     EXPECT_EQ(Span(posData1), posMap1);
 
     glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, secondBuffer);
-    auto posMap2 =
+    const Span<const GLfloat> posMap2 =
         MapBufferRange<const GLfloat>(GL_TRANSFORM_FEEDBACK_BUFFER, 0, posBytes, GL_MAP_READ_BIT);
     ASSERT_FALSE(posMap2.empty());
 
@@ -3087,8 +3087,8 @@ void main() {
     glEndTransformFeedback();
 
     // Verify transform feedback buffer.
-    auto xfbOutput = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                 sizeof(kXfbInitData), GL_MAP_READ_BIT);
+    const Span<const float> xfbOutput = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(kXfbInitData), GL_MAP_READ_BIT);
     ASSERT_FALSE(xfbOutput.empty());
 
     for (size_t index = 0; index < kXfbInitData.size(); ++index)
@@ -3314,8 +3314,8 @@ void main()
         glDrawArrays(GL_POINTS, 0, 1);
         glEndTransformFeedback();
 
-        auto bufferData = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                      kBufferSize * sizeof(float), GL_MAP_READ_BIT);
+        const Span<const float> bufferData = MapBufferRange<const float>(
+            GL_TRANSFORM_FEEDBACK_BUFFER, 0, kBufferSize * sizeof(float), GL_MAP_READ_BIT);
         EXPECT_GL_NO_ERROR();
         ASSERT_FALSE(bufferData.empty());
 
@@ -4020,8 +4020,8 @@ void main()
     glDrawArrays(GL_POINTS, 0, 1);
     glEndTransformFeedback();
 
-    auto bufferData = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                  totalSize * sizeof(float), GL_MAP_READ_BIT);
+    const Span<const float> bufferData = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, totalSize * sizeof(float), GL_MAP_READ_BIT);
     ASSERT_FALSE(bufferData.empty());
 
     size_t currentOffset = 0;
@@ -4122,7 +4122,7 @@ void main()
     {
         glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, xfbBuffers[index]);
 
-        auto bufferData = MapBufferRange<const float>(
+        const Span<const float> bufferData = MapBufferRange<const float>(
             GL_TRANSFORM_FEEDBACK_BUFFER, 0, kCaptureSizes[index] * sizeof(float), GL_MAP_READ_BIT);
         ASSERT_FALSE(bufferData.empty());
 
@@ -4267,8 +4267,8 @@ void main()
 
     EXPECT_EQ(primitivesWritten, 6u);
 
-    auto mappedFloats = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                    sizeof(float) * 4 * 3 * 2, GL_MAP_READ_BIT);
+    const Span<const float> mappedFloats = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(float) * 4 * 3 * 2, GL_MAP_READ_BIT);
     ASSERT_FALSE(mappedFloats.empty());
 
     for (unsigned int cnt = 0; cnt < 6; ++cnt)
@@ -4342,8 +4342,8 @@ void main (void)
     EXPECT_GL_NO_ERROR();
     EXPECT_EQ(primitivesWritten, 3u);
 
-    auto actual = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(clearData),
-                                              GL_MAP_READ_BIT);
+    const Span<const float> actual = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(clearData), GL_MAP_READ_BIT);
     ASSERT_FALSE(actual.empty());
     static constexpr std::array<float, 10> expected = {
         22,  24, 26, 28, 30, 32,  // from first draw, 2 triangles
@@ -4446,8 +4446,8 @@ void main() {
 
     glUseProgram(0);
 
-    auto mappedFloats = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                    sizeof(float) * 10, GL_MAP_READ_BIT);
+    const Span<const float> mappedFloats = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, sizeof(float) * 10, GL_MAP_READ_BIT);
     ASSERT_FALSE(mappedFloats.empty());
 
     for (unsigned int cnt = 0; cnt < 10; ++cnt)
@@ -4723,8 +4723,8 @@ TEST_P(TransformFeedbackTestES31, ModeMismatchButSameClass)
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glEndTransformFeedback();
 
-    auto mapped = MapBufferRange<const GLfloat>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                6 * 4 * sizeof(float), GL_MAP_READ_BIT);
+    const Span<const GLfloat> mapped = MapBufferRange<const GLfloat>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, 6 * 4 * sizeof(float), GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
 
     // First triangle
@@ -4811,8 +4811,8 @@ TEST_P(TransformFeedbackTestES31, ModeMismatchClassMismatch)
     glDrawArraysIndirect(GL_TRIANGLE_STRIP, nullptr);
     glEndTransformFeedback();
 
-    auto mapped = MapBufferRange<const GLfloat>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                6 * 4 * sizeof(float), GL_MAP_READ_BIT);
+    const Span<const GLfloat> mapped = MapBufferRange<const GLfloat>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, 6 * 4 * sizeof(float), GL_MAP_READ_BIT);
     ASSERT_FALSE(mapped.empty());
 
     // First triangle
@@ -5376,7 +5376,7 @@ TEST_P(TransformFeedbackTest, InstancedOverflowIncompletePrimitive)
     ASSERT_GL_NO_ERROR();
 
     // Map buffer and check results.
-    auto mappedFloats =
+    const Span<const float> mappedFloats =
         MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0, kBufferSize, GL_MAP_READ_BIT);
     ASSERT_FALSE(mappedFloats.empty());
 
@@ -5454,8 +5454,8 @@ void main() {
     glFinish();
     ASSERT_GL_NO_ERROR();
 
-    auto captured = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                kCount * sizeof(kMarker), GL_MAP_READ_BIT);
+    const Span<const float> captured = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, kCount * sizeof(kMarker), GL_MAP_READ_BIT);
     ASSERT_FALSE(captured.empty());
     for (GLsizei vertex = 0; vertex < kCount; ++vertex)
     {
@@ -5541,8 +5541,8 @@ void main()
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
 
     {
-        auto captured = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                    6 * sizeof(float), GL_MAP_READ_BIT);
+        const Span<const float> captured = MapBufferRange<const float>(
+            GL_TRANSFORM_FEEDBACK_BUFFER, 0, 6 * sizeof(float), GL_MAP_READ_BIT);
         ASSERT_FALSE(captured.empty());
         for (size_t i = 0; i < captured.size(); ++i)
         {
@@ -5563,8 +5563,8 @@ void main()
     ASSERT_GL_NO_ERROR();
 
     {
-        auto captured = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                    3 * sizeof(float), GL_MAP_READ_BIT);
+        const Span<const float> captured = MapBufferRange<const float>(
+            GL_TRANSFORM_FEEDBACK_BUFFER, 0, 3 * sizeof(float), GL_MAP_READ_BIT);
         ASSERT_FALSE(captured.empty());
         for (size_t i = 0; i < captured.size(); ++i)
         {
@@ -5656,8 +5656,8 @@ void main()
     ASSERT_GL_NO_ERROR();
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::blue);
 
-    auto captured = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 6 * sizeof(float),
-                                                GL_MAP_READ_BIT);
+    const Span<const float> captured = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, 6 * sizeof(float), GL_MAP_READ_BIT);
     ASSERT_FALSE(captured.empty());
     for (size_t i = 0; i < captured.size(); ++i)
     {
@@ -5806,8 +5806,8 @@ void main()
             ASSERT_GL_NO_ERROR();
 
             {
-                auto captured = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                            6 * sizeof(float), GL_MAP_READ_BIT);
+                const Span<const float> captured = MapBufferRange<const float>(
+                    GL_TRANSFORM_FEEDBACK_BUFFER, 0, 6 * sizeof(float), GL_MAP_READ_BIT);
                 ASSERT_FALSE(captured.empty());
                 for (size_t i = 0; i < captured.size(); ++i)
                 {
