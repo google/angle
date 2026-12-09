@@ -16,6 +16,56 @@
 
 42266611 SWIFTSHADER : gangstar_vegas = SKIP
 42266679 SWIFTSHADER : street_fighter_iv_ce = SKIP
+
+// Lavapipe crash or error issues
+560206557 LAVAPIPE : antutu_refinery = SKIP
+560206557 LAVAPIPE : archero_2 = SKIP
+560206557 LAVAPIPE : arena_breakout = SKIP
+560206557 LAVAPIPE : aztec_ruins = SKIP
+560206557 LAVAPIPE : aztec_ruins_high = SKIP
+560206557 LAVAPIPE : basemark_gpu = SKIP
+560206557 LAVAPIPE : botworld_adventure = SKIP
+560206557 LAVAPIPE : car_chase = SKIP
+560206557 LAVAPIPE : dice_dreams = SKIP
+560206557 LAVAPIPE : grimvalor = SKIP
+560206557 LAVAPIPE : gwent_witcher_card_game = SKIP
+560206557 LAVAPIPE : hole_io = SKIP
+560206557 LAVAPIPE : honkai_star_rail = SKIP
+560206557 LAVAPIPE : i9_inferno_nine = SKIP
+560206557 LAVAPIPE : kentucky_route_zero = SKIP
+560206557 LAVAPIPE : kingshot = SKIP
+560206557 LAVAPIPE : lands_of_jail = SKIP
+560206557 LAVAPIPE : life_after = SKIP
+560206557 LAVAPIPE : manhattan_31 = SKIP
+560206557 LAVAPIPE : match_factory = SKIP
+560206557 LAVAPIPE : minecraft_vibrant_visuals = SKIP
+560206557 LAVAPIPE : my_friend_pedro = SKIP
+560206557 LAVAPIPE : nier_reincarnation = SKIP
+560206557 LAVAPIPE : paper_io2 = SKIP
+560206557 LAVAPIPE : pokemon_go = SKIP
+560206557 LAVAPIPE : ragnarok_m_eternal_love = SKIP
+560206557 LAVAPIPE : real_cricket_20 = SKIP
+560206557 LAVAPIPE : slingshot_test1 = SKIP
+560206557 LAVAPIPE : slingshot_test2 = SKIP
+560206557 LAVAPIPE : sniper_3d = SKIP
+560206557 LAVAPIPE : solar_smash = SKIP
+560206557 LAVAPIPE : stumble_guys = SKIP
+560206557 LAVAPIPE : summoners_war = SKIP
+560206557 LAVAPIPE : umamusume_pretty_derby = SKIP
+560206557 LAVAPIPE : warcraft_rumble = SKIP
+560206557 LAVAPIPE : whiteout_survival = SKIP
+560206557 LAVAPIPE : world_war_doh = SKIP
+// Mesa texcompress_astc.cpp:Block::decode() calls unpack_colour_endpoints() before
+// checking num_cem_values > 18, trapping -fsanitize=array-bounds on invalid ASTC blocks.
+560206557 LAVAPIPE : wuthering_waves = SKIP
+560206557 LAVAPIPE : zillow = SKIP
+
+// Lavapipe image quality issues
+560206557 LAVAPIPE : black_clover_m = SKIP
+560206557 LAVAPIPE : gangstar_vegas = SKIP
+560206557 LAVAPIPE : professional_baseball_spirits = SKIP
+560206557 LAVAPIPE : tower_of_fantasy = SKIP
+
 42266627 WIN NATIVE : respawnables = SKIP
 42266627 LINUX NATIVE : respawnables = SKIP
 42266627 PIXEL4ORXL NATIVE : respawnables = SKIP

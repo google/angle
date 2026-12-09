@@ -458,7 +458,7 @@ EGLAttrib GetDisplayTypeFromEnvironment()
 
 #if defined(ANGLE_ENABLE_VULKAN)
     if ((angleDefaultEnv == "vulkan") || (angleDefaultEnv == "vulkan-null") ||
-        (angleDefaultEnv == "swiftshader"))
+        (angleDefaultEnv == "swiftshader") || (angleDefaultEnv == "lavapipe"))
     {
         return EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE;
     }
@@ -532,6 +532,10 @@ EGLAttrib GetDeviceTypeFromEnvironment()
     else if (angleDefaultEnv == "swiftshader")
     {
         return EGL_PLATFORM_ANGLE_DEVICE_TYPE_SWIFTSHADER_ANGLE;
+    }
+    else if (angleDefaultEnv == "lavapipe")
+    {
+        return EGL_PLATFORM_ANGLE_DEVICE_TYPE_LAVAPIPE_ANGLE;
     }
 #endif
     return EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE_ANGLE;
@@ -2564,6 +2568,10 @@ static ClientExtensions GenerateClientExtensions()
 
 #if defined(ANGLE_ENABLE_SWIFTSHADER)
     extensions.platformANGLEDeviceTypeSwiftShader = true;
+#endif
+
+#if defined(ANGLE_ENABLE_LAVAPIPE)
+    extensions.platformANGLEDeviceTypeLavapipe = true;
 #endif
 
 #if defined(ANGLE_ENABLE_METAL)

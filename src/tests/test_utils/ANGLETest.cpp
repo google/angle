@@ -235,6 +235,10 @@ GPUTestConfig::API GetTestConfigAPIFromRenderer(angle::GLESDriverType driverType
             {
                 return GPUTestConfig::kAPISwiftShader;
             }
+            else if (deviceType == EGL_PLATFORM_ANGLE_DEVICE_TYPE_LAVAPIPE_ANGLE)
+            {
+                return GPUTestConfig::kAPILavapipe;
+            }
             else
             {
                 return GPUTestConfig::kAPIVulkan;

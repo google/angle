@@ -277,3 +277,22 @@
 // Adreno 702 (not on the ANGLE CI): advanced blend applied twice to shared-edge samples with MSAA
 573852917 QUALCOMM VULKAN ANDROID : dEQP-GLES31.functional.blend_equation_advanced.basic.colorburn = FAIL
 573852917 QUALCOMM VULKAN ANDROID : dEQP-GLES31.functional.blend_equation_advanced.msaa.colorburn = FAIL
+
+// Lavapipe
+560206557 LAVAPIPE : dEQP-GLES31.functional.blend_equation_advanced.*msaa* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.blend_equation_advanced.*srgb* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.blend_equation_advanced.barrier.* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.blend_equation_advanced.basic.* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.blend_equation_advanced.coherent.* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.copy_image.compressed.viewclass_astc_*srgb* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.copy_image.compressed.viewclass_eac_* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.copy_image.compressed.viewclass_etc2_*srgb* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.copy_image.mixed.viewclass_128_bits_mixed.* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.copy_image.mixed.viewclass_64_bits_mixed.* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.copy_image.non_compressed.viewclass_24_bits.*rgb8* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.geometry_shading.basic.output_vary_by_texture = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.geometry_shading.instanced.invocation_output_vary_by_texture = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.image_load_store.early_fragment_tests.* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.shaders.builtin_functions.*tess* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.shaders.opaque_type_indexing.*tessellation* = SKIP
+560206557 LAVAPIPE : dEQP-GLES31.functional.shaders.opaque_type_indexing.sampler.*geometry* = SKIP

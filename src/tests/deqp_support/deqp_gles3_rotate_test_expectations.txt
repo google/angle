@@ -14,3 +14,7 @@
 // same two tests are already skipped in deqp_gles3_test_expectations.txt.
 575489396 SWIFTSHADER : dEQP-GLES3.functional.pbo.upload.split_upload_last_line = SKIP
 575489396 SWIFTSHADER : dEQP-GLES3.functional.pbo.upload.split_upload_last_pixel = SKIP
+
+// Lavapipe
+560206557 LAVAPIPE : dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_out_of_bounds_blit_to_default = SKIP
+560206557 LAVAPIPE : dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_nearest_scale_blit_to_default = SKIP

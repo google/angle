@@ -83,6 +83,7 @@ constexpr std::array kDisplayTypes = {
     DisplayTypeInfo{"d3d11", EGL_PLATFORM_ANGLE_TYPE_D3D11_ANGLE},
     DisplayTypeInfo{"gl", EGL_PLATFORM_ANGLE_TYPE_OPENGL_ANGLE},
     DisplayTypeInfo{"gles", EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE},
+    DisplayTypeInfo{"lavapipe", EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE},
     DisplayTypeInfo{"metal", EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE},
     DisplayTypeInfo{"null", EGL_PLATFORM_ANGLE_TYPE_NULL_ANGLE},
     DisplayTypeInfo{"swiftshader", EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE},
@@ -345,6 +346,10 @@ uint32_t GetANGLEDeviceTypeFromArg(const char *useANGLEArg, uint32_t defaultDevi
         if (useANGLEView == "swiftshader")
         {
             return EGL_PLATFORM_ANGLE_DEVICE_TYPE_SWIFTSHADER_ANGLE;
+        }
+        if (useANGLEView == "lavapipe")
+        {
+            return EGL_PLATFORM_ANGLE_DEVICE_TYPE_LAVAPIPE_ANGLE;
         }
         if (useANGLEView.find("null") != std::string_view::npos)
         {

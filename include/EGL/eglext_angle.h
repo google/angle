@@ -123,6 +123,11 @@
 #define EGL_PLATFORM_ANGLE_DEVICE_TYPE_SWIFTSHADER_ANGLE 0x3487
 #endif /* EGL_ANGLE_platform_angle_device_type_swiftshader */
 
+#ifndef EGL_ANGLE_platform_angle_device_type_lavapipe
+#define EGL_ANGLE_platform_angle_device_type_lavapipe
+#define EGL_PLATFORM_ANGLE_DEVICE_TYPE_LAVAPIPE_ANGLE 0x34FB
+#endif /* EGL_ANGLE_platform_angle_device_type_lavapipe */
+
 #ifndef EGL_ANGLE_platform_angle_device_type_egl_angle
 #define EGL_ANGLE_platform_angle_device_type_egl_angle
 #define EGL_PLATFORM_ANGLE_DEVICE_TYPE_EGL_ANGLE 0x348E

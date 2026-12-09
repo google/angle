@@ -1,12 +1,12 @@
 {
   "scripts/egl_angle_ext.xml":
-    "c46b3ec1eb958c2159077867f0696b7b",
+    "7961216581f238f408ff7bb2432cf4f1",
   "scripts/generate_loader.py":
     "93c78a8d11323fa311fed5118fbcf083",
   "scripts/gl_angle_ext.xml":
     "b97b45573cad0a655d9a41471f0000f9",
   "scripts/registry_xml.py":
-    "8d2bcb8de1a6f24a6d04636cc6ddc183",
+    "85deffe6a39e4f4bddf964cbd537e4aa",
   "src/libEGL/egl_loader_autogen.cpp":
     "7bdf3a941c768f48817eaad95e7eb3d1",
   "src/libEGL/egl_loader_autogen.h":

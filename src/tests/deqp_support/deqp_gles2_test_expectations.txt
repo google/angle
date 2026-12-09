@@ -410,3 +410,6 @@
 // Translator IR failures
 // Some |bool| variables seem to be given a precision
 349994211 IR PIXEL10 GLES : dEQP-GLES2.functional.shaders.random.* = SKIP
+
+// Lavapipe
+560206557 LAVAPIPE : dEQP-GLES2.functional.fbo.render.*stencil_index8 = SKIP

@@ -481,6 +481,12 @@ class ANGLETestBase : public ::testing::Test
         return mCurrentParams->isSwiftshader() || angle::IsSwiftshaderDevice();
     }
 
+    bool isLavapipe() const
+    {
+        // Renderer might be lavapipe even if local lavapipe not used.
+        return mCurrentParams->isLavapipe() || angle::IsLavapipeDevice();
+    }
+
     bool enableDebugLayers() const
     {
         return mCurrentParams->eglParameters.debugLayersEnabled != EGL_FALSE;

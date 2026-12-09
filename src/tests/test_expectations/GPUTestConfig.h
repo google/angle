@@ -23,6 +23,7 @@ struct GPUTestConfig
         kAPIGLES,
         kAPIVulkan,
         kAPISwiftShader,
+        kAPILavapipe,
         kAPIMetal,
         kAPIWgpu,
         kAPINative,
@@ -90,6 +91,7 @@ struct GPUTestConfig
         kConditionNVIDIAGTX1660,
         kConditionPineapple,
         kConditionSwiftShader,
+        kConditionLavapipe,
         kConditionPreRotation,
         kConditionPreRotation90,
         kConditionPreRotation180,
@@ -107,7 +109,7 @@ struct GPUTestConfig
     using ConditionArray = angle::BitSet<GPUTestConfig::kNumberOfConditions>;
 
     GPUTestConfig();
-    GPUTestConfig(bool isSwiftShader);
+    GPUTestConfig(bool isSwiftShader, bool isLavapipe);
     GPUTestConfig(const API &api, uint32_t preRotation);
 
     const GPUTestConfig::ConditionArray &getConditions() const;

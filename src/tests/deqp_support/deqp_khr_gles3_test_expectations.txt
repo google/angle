@@ -103,3 +103,14 @@
 539554093 WIN VULKAN NVIDIA : KHR-GLES3.number_parsing.float_overflow* = FAIL
 
 557268102 LINUX NVIDIA VULKAN : KHR-GLES3.number_parsing.float_overflow_to_*_infinity = FAIL
+
+// Lavapipe
+// Mesa lp_bld_nir_soa.c:emit_store_var() adds const_index % 4 to comp without
+// carrying >= 4 into location, trapping -fsanitize=array-bounds on bld->outputs[loc][4].
+560206557 LAVAPIPE : KHR-GLES3.cull_distance.functional_test_item_*_max_culldist_1 = SKIP
+560206557 LAVAPIPE : KHR-GLES3.cull_distance.functional_test_item_*_max_culldist_2 = SKIP
+560206557 LAVAPIPE : KHR-GLES3.cull_distance.functional_test_item_*_max_culldist_3 = SKIP
+// ANGLE CopyImageToBuffer.comp truncates instead of rounding in the isDstSnorm
+// branch (ivec4(srcValue * 127.0)), exposed now that Lavapipe supports EXT_render_snorm.
+560206557 LAVAPIPE : KHR-GLES3.packed_pixels.pbo_rectangle.r8_snorm_format_red = SKIP
+560206557 LAVAPIPE : KHR-GLES3.packed_pixels.pbo_rectangle.rg8_snorm_format_rg = SKIP

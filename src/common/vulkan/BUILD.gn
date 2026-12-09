@@ -90,6 +90,11 @@ if (angle_enable_vulkan || angle_build_vulkan_system_info) {
       ]
     }
 
+    if (angle_enable_lavapipe) {
+      defines += [ "ANGLE_VK_LAVAPIPE_ICD_JSON=\"./lvp_icd.json\"" ]
+      data_deps += [ "$angle_root/third_party/mesa" ]
+    }
+
     public_deps = [
       ":angle_vulkan_headers",
       "$angle_root:angle_common",

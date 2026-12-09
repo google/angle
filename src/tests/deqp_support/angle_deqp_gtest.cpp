@@ -158,6 +158,7 @@ constexpr APIInfo kEGLDisplayAPIs[] = {
     {"angle-metal", GPUTestConfig::kAPIMetal},
     {"angle-null", GPUTestConfig::kAPIUnknown},
     {"angle-swiftshader", GPUTestConfig::kAPISwiftShader},
+    {"angle-lavapipe", GPUTestConfig::kAPILavapipe},
     {"angle-vulkan", GPUTestConfig::kAPIVulkan},
     {"angle-webgpu", GPUTestConfig::kAPIWgpu},
     {"win32", GPUTestConfig::kAPIUnknown},
@@ -957,7 +958,7 @@ int RunGLCTSTests(int *argc, char **argv)
 #endif
     }
     if (gOptions.preRotation != 0 && api != GPUTestConfig::kAPIVulkan &&
-        api != GPUTestConfig::kAPISwiftShader)
+        api != GPUTestConfig::kAPISwiftShader && api != GPUTestConfig::kAPILavapipe)
     {
         std::cout << "PreRotation is only supported on Vulkan" << std::endl;
         exit(1);

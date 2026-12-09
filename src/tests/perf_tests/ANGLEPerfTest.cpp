@@ -858,6 +858,9 @@ std::string RenderTestParams::backend() const
         case EGL_PLATFORM_ANGLE_DEVICE_TYPE_SWIFTSHADER_ANGLE:
             strstr << "_swiftshader";
             break;
+        case EGL_PLATFORM_ANGLE_DEVICE_TYPE_LAVAPIPE_ANGLE:
+            strstr << "_lavapipe";
+            break;
         default:
             break;
     }

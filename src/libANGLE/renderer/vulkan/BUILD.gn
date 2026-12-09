@@ -74,6 +74,9 @@ config("angle_vulkan_backend_config") {
   if (angle_enable_swiftshader) {
     defines += [ "ANGLE_ENABLE_SWIFTSHADER" ]
   }
+  if (angle_enable_lavapipe) {
+    defines += [ "ANGLE_ENABLE_LAVAPIPE" ]
+  }
   if (angle_enable_vulkan_validation_layers) {
     defines += [ "ANGLE_ENABLE_VULKAN_VALIDATION_LAYERS" ]
   }

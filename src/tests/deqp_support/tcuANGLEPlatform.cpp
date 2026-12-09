@@ -226,6 +226,15 @@ ANGLEPlatform::ANGLEPlatform(angle::LogErrorFunc logErrorFunc,
     }
 #endif
 
+#if (DE_OS == DE_OS_UNIX)
+    {
+        std::vector<eglw::EGLAttrib> lvpAttribs = initAttribs(
+            EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE, EGL_PLATFORM_ANGLE_DEVICE_TYPE_LAVAPIPE_ANGLE);
+        m_nativeDisplayFactoryRegistry.registerFactory(new ANGLENativeDisplayFactory(
+            "angle-lavapipe", "ANGLE Lavapipe Display", lvpAttribs, &mEvents));
+    }
+#endif
+
 #if (DE_OS == DE_OS_WIN32) || (DE_OS == DE_OS_UNIX) || (DE_OS == DE_OS_OSX)
     {
         std::vector<eglw::EGLAttrib> webgpuAttribs =

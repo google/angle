@@ -428,6 +428,11 @@
                 <enum name="EGL_PLATFORM_ANGLE_DEVICE_TYPE_SWIFTSHADER_ANGLE"/>
             </require>
         </extension>
+        <extension name="EGL_ANGLE_platform_angle_device_type_lavapipe" supported="egl">
+            <require>
+                <enum name="EGL_PLATFORM_ANGLE_DEVICE_TYPE_LAVAPIPE_ANGLE"/>
+            </require>
+        </extension>
         <extension name="EGL_ANGLE_platform_angle_metal" supported="egl">
             <require>
                 <enum name="EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE"/>
@@ -670,6 +675,7 @@
         <enum value="0x34F8" name="EGL_CONTEXT_HARDENED_ANGLE"/>
         <enum value="0x34F9" name="EGL_RENDERER_STRING_ANGLE"/>
         <enum value="0x34FA" name="EGL_ANGLE_VERSION_STRING_ANGLE"/>
+        <enum value="0x34FB" name="EGL_PLATFORM_ANGLE_DEVICE_TYPE_LAVAPIPE_ANGLE"/>
     </enums>
     <enums namespace="EGL" vendor="ANGLE">
         <enum value="0x0001" name="EGL_LOW_POWER_ANGLE"/>

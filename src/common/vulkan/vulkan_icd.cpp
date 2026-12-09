@@ -15,6 +15,7 @@
 #include "common/Optional.h"
 #include "common/bitset_utils.h"
 #include "common/debug.h"
+#include "common/string_utils.h"
 #include "common/system_utils.h"
 
 namespace
@@ -74,6 +75,9 @@ constexpr uint32_t kGoogleVendorID      = 0x1AE0;
 constexpr uint32_t kSwiftShaderDeviceID = 0xC0DE;
 constexpr char kSwiftShaderDeviceName[] = "SwiftShader Device";
 
+constexpr uint32_t kMesaVendorID     = 0x10005;
+constexpr char kLavapipeDeviceName[] = "llvmpipe";
+
 using ICDFilterFunc = std::function<bool(const VkPhysicalDeviceProperties &)>;
 
 ICDFilterFunc GetFilterForICD(vk::ICD preferredICD)
@@ -94,6 +98,11 @@ ICDFilterFunc GetFilterForICD(vk::ICD preferredICD)
                     (deviceProperties.deviceID == kSwiftShaderDeviceID) &&
                     (ANGLE_UNSAFE_TODO(strncmp(deviceProperties.deviceName, kSwiftShaderDeviceName,
                                                strlen(kSwiftShaderDeviceName))) == 0));
+            };
+        case vk::ICD::Lavapipe:
+            return [](const VkPhysicalDeviceProperties &deviceProperties) {
+                return deviceProperties.vendorID == kMesaVendorID &&
+                       angle::BeginsWith(deviceProperties.deviceName, kLavapipeDeviceName);
             };
         default:
             const std::string anglePreferredDevice =
@@ -136,6 +145,16 @@ ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment(bool enableDebugLayers, vk:
         }
     }
 #    endif  // defined(ANGLE_VK_SWIFTSHADER_ICD_JSON)
+
+#    if defined(ANGLE_VK_LAVAPIPE_ICD_JSON)
+    else if (icd == vk::ICD::Lavapipe)
+    {
+        if (!setICDEnvironment(WrapICDEnvironment(ANGLE_VK_LAVAPIPE_ICD_JSON).c_str()))
+        {
+            ERR() << "Error setting environment for Lavapipe.";
+        }
+    }
+#    endif  // defined(ANGLE_VK_LAVAPIPE_ICD_JSON)
 
 #    if !defined(ANGLE_PLATFORM_MACOS)
     if (mEnableDebugLayers || icd != vk::ICD::Default)

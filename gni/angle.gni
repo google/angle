@@ -351,6 +351,16 @@ if (!defined(checkout_angle_mesa)) {
 }
 
 declare_args() {
+  # Enable Lavapipe, Mesa's software Vulkan renderer, as an ANGLE backend.
+  angle_enable_lavapipe = false
+}
+
+# The Mesa build in third_party/mesa is generated for Linux x64 only.
+assert(!angle_enable_lavapipe ||
+           (is_linux && target_cpu == "x64" && angle_enable_vulkan),
+       "Lavapipe is only supported on Linux x64 with Vulkan enabled")
+
+declare_args() {
   # Currently SwiftShader's Vulkan front-end doesn't build on Android.
   # Disabled by default on MSVC because of compiler warnings/errors.
   angle_enable_swiftshader = angle_enable_vulkan && !is_android && is_clang
@@ -795,7 +805,7 @@ if (angle_standalone || build_with_chromium ||
   }
 }
 
-if (angle_enable_cl) {
+if (angle_enable_cl || angle_enable_lavapipe) {
   # need the llvm build flags
   import("$angle_clspv_dir/gn/build/llvm_buildflags.gni")
 }

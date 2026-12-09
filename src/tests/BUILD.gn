@@ -138,6 +138,9 @@ config("angle_common_test_utils_config") {
   if (angle_enable_swiftshader) {
     defines += [ "ANGLE_ENABLE_SWIFTSHADER" ]
   }
+  if (angle_enable_lavapipe) {
+    defines += [ "ANGLE_ENABLE_LAVAPIPE" ]
+  }
 }
 
 template("angle_common_test_utils") {

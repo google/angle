@@ -52,6 +52,7 @@ bool IsQualcomm();
 
 // GPU devices.
 bool IsSwiftshaderDevice();
+bool IsLavapipeDevice();
 bool IsIntelUHD630Mobile();
 
 
@@ -122,11 +123,12 @@ struct CombinedPrintToStringParamName
 
 #define ANGLE_ALL_TEST_PLATFORMS_ES1                                      \
     ES1_D3D11(), ES1_METAL(), ES1_OPENGL(), ES1_OPENGLES(), ES1_VULKAN(), \
-        ES1_VULKAN_SWIFTSHADER(), ES1_VULKAN().enable(Feature::EnableParallelCompileAndLink)
+        ES1_VULKAN_SWIFTSHADER(), ES1_VULKAN_LAVAPIPE(),                  \
+        ES1_VULKAN().enable(Feature::EnableParallelCompileAndLink)
 
 #define ANGLE_ALL_TEST_PLATFORMS_ES2                                                   \
     ES2_D3D11(), ES2_OPENGL(), ES2_OPENGLES(), ES2_VULKAN(), ES2_VULKAN_SWIFTSHADER(), \
-        ES2_METAL(), ES2_WEBGPU(),                                                     \
+        ES2_VULKAN_LAVAPIPE(), ES2_METAL(), ES2_WEBGPU(),                              \
         ES2_VULKAN()                                                                   \
             .enable(Feature::EnableParallelCompileAndLink)                             \
             .enable(Feature::VaryingsRequireMatchingPrecisionInSpirv),                 \
@@ -137,7 +139,7 @@ struct CombinedPrintToStringParamName
 
 #define ANGLE_ALL_TEST_PLATFORMS_ES3                                                   \
     ES3_D3D11(), ES3_OPENGL(), ES3_OPENGLES(), ES3_VULKAN(), ES3_VULKAN_SWIFTSHADER(), \
-        ES3_METAL(),                                                                   \
+        ES3_VULKAN_LAVAPIPE(), ES3_METAL(),                                            \
         ES3_VULKAN()                                                                   \
             .enable(Feature::EnableParallelCompileAndLink)                             \
             .enable(Feature::VaryingsRequireMatchingPrecisionInSpirv),                 \
@@ -150,6 +152,7 @@ struct CombinedPrintToStringParamName
 
 #define ANGLE_ALL_TEST_PLATFORMS_ES31                                           \
     ES31_OPENGL(), ES31_OPENGLES(), ES31_VULKAN(), ES31_VULKAN_SWIFTSHADER(),   \
+        ES31_VULKAN_LAVAPIPE(),                                                 \
         ES31_VULKAN()                                                           \
             .enable(Feature::EnableParallelCompileAndLink)                      \
             .enable(Feature::VaryingsRequireMatchingPrecisionInSpirv),          \
@@ -159,10 +162,11 @@ struct CombinedPrintToStringParamName
             .disable(Feature::SupportsGraphicsPipelineLibrary)                  \
             .enable(Feature::VaryingsRequireMatchingPrecisionInSpirv)
 
-#define ANGLE_ALL_TEST_PLATFORMS_ES32                                 \
-    ES32_VULKAN(), ES32_VULKAN()                                      \
-                       .enable(Feature::EnableParallelCompileAndLink) \
-                       .enable(Feature::VaryingsRequireMatchingPrecisionInSpirv)
+#define ANGLE_ALL_TEST_PLATFORMS_ES32                      \
+    ES32_VULKAN(), ES32_VULKAN_LAVAPIPE(),                 \
+        ES32_VULKAN()                                      \
+            .enable(Feature::EnableParallelCompileAndLink) \
+            .enable(Feature::VaryingsRequireMatchingPrecisionInSpirv)
 
 #define ANGLE_ALL_TEST_PLATFORMS_NULL ES2_NULL(), ES3_NULL(), ES31_NULL()
 

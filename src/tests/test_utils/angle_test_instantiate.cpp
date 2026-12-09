@@ -372,6 +372,15 @@ bool SwiftshaderTestsEnabled()
 #endif
 }
 
+bool LavapipeTestsEnabled()
+{
+#if defined(ANGLE_ENABLE_LAVAPIPE)
+    return true;
+#else
+    return false;
+#endif
+}
+
 bool IsNVIDIA()
 {
 #if defined(ANGLE_PLATFORM_ANDROID)
@@ -406,6 +415,11 @@ bool IsConfigAllowlisted(const SystemInfo &systemInfo, const PlatformParameters 
     }
 
     if (param.isSwiftshader() && !SwiftshaderTestsEnabled())
+    {
+        return false;
+    }
+
+    if (param.isLavapipe() && !LavapipeTestsEnabled())
     {
         return false;
     }

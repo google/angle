@@ -57,25 +57,32 @@ int main(int argc, char **argv)
     bool useVulkan      = false;
     bool listTests      = false;
     bool useSwiftShader = false;
+    bool useLavapipe    = false;
     std::string output_dir;
 
     for (int arg = 1; arg < argc; ++arg)
     {
-        if (ANGLE_UNSAFE_TODO(strcmp(argv[arg], "--vulkan")) == 0)
+        // SAFETY: arg is bounded by argc.
+        std::string_view argStr = ANGLE_UNSAFE_BUFFERS(argv[arg]);
+        if (argStr == "--vulkan")
         {
             useVulkan = true;
         }
-        else if (ANGLE_UNSAFE_TODO(strcmp(argv[arg], "--gtest_list_tests")) == 0)
+        else if (argStr == "--gtest_list_tests")
         {
             listTests = true;
         }
-        else if (ANGLE_UNSAFE_TODO(strcmp(argv[arg], "--swiftshader")) == 0)
+        else if (argStr == "--swiftshader")
         {
             useSwiftShader = true;
         }
-        else if (ANGLE_UNSAFE_TODO(strstr(argv[arg], kRenderTestOutputDir)))
+        else if (argStr == "--lavapipe")
         {
-            output_dir = ANGLE_UNSAFE_TODO(argv[arg] + strlen(kRenderTestOutputDir));
+            useLavapipe = true;
+        }
+        else if (argStr.rfind(kRenderTestOutputDir, 0) == 0)
+        {
+            output_dir = std::string(argStr.substr(strlen(kRenderTestOutputDir)));
         }
     }
 
@@ -88,11 +95,19 @@ int main(int argc, char **argv)
     if (useVulkan)
     {
 #if defined(ANGLE_ENABLE_VULKAN)
-        angle::vk::ICD preferredICD =
-            useSwiftShader ? angle::vk::ICD::SwiftShader : angle::vk::ICD::Default;
+        angle::vk::ICD preferredICD = angle::vk::ICD::Default;
+        if (useSwiftShader)
+        {
+            preferredICD = angle::vk::ICD::SwiftShader;
+        }
+        else if (useLavapipe)
+        {
+            preferredICD = angle::vk::ICD::Lavapipe;
+        }
         angle::GetSystemInfoVulkanWithICD(&info, preferredICD);
 #else
         ANGLE_UNUSED_VARIABLE(useSwiftShader);
+        ANGLE_UNUSED_VARIABLE(useLavapipe);
         printf("Vulkan not supported.\n");
         return EXIT_FAILURE;
 #endif  // defined(ANGLE_ENABLE_VULKAN)

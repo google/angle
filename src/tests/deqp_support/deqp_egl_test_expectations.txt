@@ -311,3 +311,37 @@
 42265173 TSAN : dEQP-EGL.functional.multithread.* = SKIP
 42265173 TSAN : dEQP-EGL.functional.sharing.gles2.multithread.* = SKIP
 40096841 TSAN : dEQP-EGL.functional.render.multi_thread.gles3.rgba8888_window = SKIP
+
+// Lavapipe
+560206557 LAVAPIPE : dEQP-EGL.functional.color_clears.multi_context.gles2.rgba8888_pbuffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.color_clears.multi_context.gles2.rgba8888_window = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.color_clears.multi_context.gles3.rgba8888_pbuffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.color_clears.multi_context.gles3.rgba8888_window = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.color_clears.multi_thread.gles2.rgba8888_pbuffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.color_clears.multi_thread.gles2.rgba8888_window = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.color_clears.multi_thread.gles3.rgba8888_pbuffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.color_clears.multi_thread.gles3.rgba8888_window = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.color_clears.single_context.gles2.rgba8888_pbuffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.color_clears.single_context.gles2.rgba8888_window = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.color_clears.single_context.gles3.rgba8888_pbuffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.color_clears.single_context.gles3.rgba8888_window = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.image.create.gles2_renderbuffer_stencil_stencil_buffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.image.modify.renderbuffer_stencil_renderbuffer_clear_stencil = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.image.render_multiple_contexts.gles2_renderbuffer_stencil_stencil_buffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.render.multi_thread.gles2.rgba8888_pbuffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.render.multi_thread.gles2.rgba8888_window = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.render.multi_thread.gles2_gles3.rgba8888_pbuffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.render.multi_thread.gles2_gles3.rgba8888_window = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.render.multi_thread.gles3.rgba8888_pbuffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.render.multi_thread.gles3.rgba8888_window = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.render.single_context.gles2.rgba8888_pbuffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.render.single_context.gles2.rgba8888_window = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.render.single_context.gles3.rgba8888_pbuffer = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.render.single_context.gles3.rgba8888_window = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.robustness.reset_context.shaders.out_of_bounds_non_robust.reset_status.reads.uniform_block.compute = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.robustness.reset_context.shaders.out_of_bounds_non_robust.reset_status.reads.uniform_block.fragment = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.robustness.reset_context.shaders.out_of_bounds_non_robust.reset_status.reads.uniform_block.vertex = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.robustness.reset_context.shaders.out_of_bounds_non_robust.reset_status.reads.uniform_block.vertex_and_fragment = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.robustness.reset_context.shaders.out_of_bounds_non_robust.reset_status.writes.local_array.compute = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.robustness.reset_context.shaders.out_of_bounds_non_robust.reset_status.writes.shader_storage_block.compute = SKIP
+560206557 LAVAPIPE : dEQP-EGL.functional.robustness.reset_context.shaders.out_of_bounds_non_robust.reset_status.writes.uniform_block.compute = SKIP

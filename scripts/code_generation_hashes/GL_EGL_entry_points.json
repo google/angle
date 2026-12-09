@@ -1,6 +1,6 @@
 {
   "scripts/egl_angle_ext.xml":
-    "c46b3ec1eb958c2159077867f0696b7b",
+    "7961216581f238f408ff7bb2432cf4f1",
   "scripts/entry_point_packed_egl_enums.json":
     "5d23c7b5a79e1e50b039ef624e2e0d1e",
   "scripts/entry_point_packed_gl_enums.json":
@@ -10,7 +10,7 @@
   "scripts/gl_angle_ext.xml":
     "b97b45573cad0a655d9a41471f0000f9",
   "scripts/registry_xml.py":
-    "8d2bcb8de1a6f24a6d04636cc6ddc183",
+    "85deffe6a39e4f4bddf964cbd537e4aa",
   "src/common/entry_points_enum_autogen.cpp":
     "e4666950f84e047b8bdc7b4f2bc254b1",
   "src/common/entry_points_enum_autogen.h":

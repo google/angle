@@ -869,7 +869,7 @@ TEST_P(EGLSyncTest, NegativeValidationBadAttributes)
 // throttling during submission (when `kInFlightCommandsLimit` is exceeded).
 TEST_P(EGLSyncTest, BlockingOnSubmitCPUThrottling)
 {
-    ANGLE_SKIP_TEST_IF(!isVulkanRenderer() || isSwiftshader());
+    ANGLE_SKIP_TEST_IF(!isVulkanRenderer() || isSwiftshader() || isLavapipe());
     ANGLE_SKIP_TEST_IF(!hasFenceSyncExtension() || !hasGLSyncExtension());
     ANGLE_SKIP_TEST_IF(getClientMajorVersion() < 3);
 

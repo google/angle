@@ -471,7 +471,8 @@ inline bool IsGLES(const GPUTestConfig::API &api)
 // Check whether the backend API has been set to Vulkan in the constructor
 inline bool IsVulkan(const GPUTestConfig::API &api)
 {
-    return (api == GPUTestConfig::kAPIVulkan) || (api == GPUTestConfig::kAPISwiftShader);
+    return (api == GPUTestConfig::kAPIVulkan) || (api == GPUTestConfig::kAPISwiftShader) ||
+           (api == GPUTestConfig::kAPILavapipe);
 }
 
 // Check whether the backend API has been set to ANGLE Native in the constructor
@@ -483,6 +484,11 @@ inline bool IsNative(const GPUTestConfig::API &api)
 inline bool IsSwiftShader(const GPUTestConfig::API &api)
 {
     return (api == GPUTestConfig::kAPISwiftShader);
+}
+
+inline bool IsLavapipe(const GPUTestConfig::API &api)
+{
+    return (api == GPUTestConfig::kAPILavapipe);
 }
 
 // Check whether the backend API has been set to Metal in the constructor
@@ -499,9 +505,9 @@ inline bool IsWgpu(const GPUTestConfig::API &api)
 }  // anonymous namespace
 
 // Load all conditions in the constructor since this data will not change during a test set.
-GPUTestConfig::GPUTestConfig() : GPUTestConfig(false) {}
+GPUTestConfig::GPUTestConfig() : GPUTestConfig(false, false) {}
 
-GPUTestConfig::GPUTestConfig(bool isSwiftShader)
+GPUTestConfig::GPUTestConfig(bool isSwiftShader, bool isLavapipe)
 {
     mConditions[kConditionNone]            = false;
     mConditions[kConditionWinXP]           = IsWindowsXP();
@@ -526,15 +532,17 @@ GPUTestConfig::GPUTestConfig(bool isSwiftShader)
     mConditions[kConditionLinux]           = IsLinux();
     mConditions[kConditionAndroid]         = IsAndroid();
     // HW vendors are irrelevant if we are running on SW
-    mConditions[kConditionNVIDIA]      = !isSwiftShader && IsNVIDIA();
-    mConditions[kConditionAMD]         = !isSwiftShader && IsAMD();
-    mConditions[kConditionIntel]       = !isSwiftShader && IsIntel();
-    mConditions[kConditionVMWare]      = !isSwiftShader && IsVMWare();
-    mConditions[kConditionApple]       = !isSwiftShader && IsAppleGPU();
-    mConditions[kConditionQualcomm]    = !isSwiftShader && IsQualcomm();
-    mConditions[kConditionARM]         = !isSwiftShader && IsARM();
-    mConditions[kConditionSamsung]     = !isSwiftShader && IsSamsung();
+    bool isSoftwareRenderer            = isSwiftShader || isLavapipe;
+    mConditions[kConditionNVIDIA]      = !isSoftwareRenderer && IsNVIDIA();
+    mConditions[kConditionAMD]         = !isSoftwareRenderer && IsAMD();
+    mConditions[kConditionIntel]       = !isSoftwareRenderer && IsIntel();
+    mConditions[kConditionVMWare]      = !isSoftwareRenderer && IsVMWare();
+    mConditions[kConditionApple]       = !isSoftwareRenderer && IsAppleGPU();
+    mConditions[kConditionQualcomm]    = !isSoftwareRenderer && IsQualcomm();
+    mConditions[kConditionARM]         = !isSoftwareRenderer && IsARM();
+    mConditions[kConditionSamsung]     = !isSoftwareRenderer && IsSamsung();
     mConditions[kConditionSwiftShader] = isSwiftShader;
+    mConditions[kConditionLavapipe]    = isLavapipe;
 
     mConditions[kConditionRelease] = IsRelease();
     mConditions[kConditionDebug]   = IsDebug();
@@ -553,25 +561,25 @@ GPUTestConfig::GPUTestConfig(bool isSwiftShader)
     mConditions[kConditionNative]    = true;
 
     // Devices are irrelevant if we are running on SW
-    mConditions[kConditionNexus5X]          = !isSwiftShader && IsNexus5X();
-    mConditions[kConditionPixel2OrXL]       = !isSwiftShader && (IsPixel2() || IsPixel2XL());
-    mConditions[kConditionPixel4OrXL]       = !isSwiftShader && (IsPixel4() || IsPixel4XL());
-    mConditions[kConditionPixel6]           = !isSwiftShader && (IsPixel6());
-    mConditions[kConditionPixel7]           = !isSwiftShader && (IsPixel7());
-    mConditions[kConditionPixel10]           = !isSwiftShader && (IsPixel10());
-    mConditions[kConditionFlipN2]           = !isSwiftShader && (IsOppoFlipN2());
-    mConditions[kConditionMaliG710]         = !isSwiftShader && (IsMaliG710());
-    mConditions[kConditionGalaxyA23]        = !isSwiftShader && (IsGalaxyA23());
-    mConditions[kConditionGalaxyA34]        = !isSwiftShader && (IsGalaxyA34());
-    mConditions[kConditionGalaxyA54]        = !isSwiftShader && (IsGalaxyA54());
-    mConditions[kConditionGalaxyS22]        = !isSwiftShader && (IsGalaxyS22());
-    mConditions[kConditionGalaxyS23]        = !isSwiftShader && (IsGalaxyS23());
-    mConditions[kConditionGalaxyS24Exynos]   = !isSwiftShader && (IsGalaxyS24Exynos());
-    mConditions[kConditionGalaxyS24Qualcomm] = !isSwiftShader && (IsGalaxyS24Qualcomm());
-    mConditions[kConditionFindX6]           = !isSwiftShader && (IsFindX6());
-    mConditions[kConditionPineapple]        = !isSwiftShader && IsPineapple();
-    mConditions[kConditionNVIDIAQuadroP400] = !isSwiftShader && IsNVIDIAQuadroP400();
-    mConditions[kConditionNVIDIAGTX1660]    = !isSwiftShader && IsNVIDIAGTX1660();
+    mConditions[kConditionNexus5X]           = !isSoftwareRenderer && IsNexus5X();
+    mConditions[kConditionPixel2OrXL]        = !isSoftwareRenderer && (IsPixel2() || IsPixel2XL());
+    mConditions[kConditionPixel4OrXL]        = !isSoftwareRenderer && (IsPixel4() || IsPixel4XL());
+    mConditions[kConditionPixel6]            = !isSoftwareRenderer && (IsPixel6());
+    mConditions[kConditionPixel7]            = !isSoftwareRenderer && (IsPixel7());
+    mConditions[kConditionPixel10]           = !isSoftwareRenderer && (IsPixel10());
+    mConditions[kConditionFlipN2]            = !isSoftwareRenderer && (IsOppoFlipN2());
+    mConditions[kConditionMaliG710]          = !isSoftwareRenderer && (IsMaliG710());
+    mConditions[kConditionGalaxyA23]         = !isSoftwareRenderer && (IsGalaxyA23());
+    mConditions[kConditionGalaxyA34]         = !isSoftwareRenderer && (IsGalaxyA34());
+    mConditions[kConditionGalaxyA54]         = !isSoftwareRenderer && (IsGalaxyA54());
+    mConditions[kConditionGalaxyS22]         = !isSoftwareRenderer && (IsGalaxyS22());
+    mConditions[kConditionGalaxyS23]         = !isSoftwareRenderer && (IsGalaxyS23());
+    mConditions[kConditionGalaxyS24Exynos]   = !isSoftwareRenderer && (IsGalaxyS24Exynos());
+    mConditions[kConditionGalaxyS24Qualcomm] = !isSoftwareRenderer && (IsGalaxyS24Qualcomm());
+    mConditions[kConditionFindX6]            = !isSoftwareRenderer && (IsFindX6());
+    mConditions[kConditionPineapple]         = !isSoftwareRenderer && IsPineapple();
+    mConditions[kConditionNVIDIAQuadroP400]  = !isSoftwareRenderer && IsNVIDIAQuadroP400();
+    mConditions[kConditionNVIDIAGTX1660]     = !isSoftwareRenderer && IsNVIDIAGTX1660();
 
     mConditions[kConditionPreRotation]    = false;
     mConditions[kConditionPreRotation90]  = false;
@@ -596,7 +604,7 @@ GPUTestConfig::GPUTestConfig(bool isSwiftShader)
 
 // If the constructor is passed an API, load those conditions as well
 GPUTestConfig::GPUTestConfig(const API &api, uint32_t preRotation)
-    : GPUTestConfig(IsSwiftShader(api))
+    : GPUTestConfig(IsSwiftShader(api), IsLavapipe(api))
 {
     mConditions[kConditionD3D11]     = IsD3D11(api);
     mConditions[kConditionGLDesktop] = IsGLDesktop(api);

@@ -41,6 +41,7 @@ DEFAULT_TEST_SUITE = angle_test_util.ANGLE_TRACE_TEST_SUITE
 DEFAULT_TEST_PREFIX = 'TraceTest.'
 DEFAULT_SCREENSHOT_PREFIX = 'angle_vulkan_'
 SWIFTSHADER_SCREENSHOT_PREFIX = 'angle_vulkan_swiftshader_'
+LAVAPIPE_SCREENSHOT_PREFIX = 'angle_vulkan_lavapipe_'
 DEFAULT_BATCH_SIZE = 5
 DEFAULT_LOG = 'info'
 DEFAULT_GOLD_INSTANCE = 'angle'
@@ -149,6 +150,8 @@ def get_skia_gold_keys(args, env):
     sysinfo_args = ['--vulkan', '-v']
     if args.swiftshader:
         sysinfo_args.append('--swiftshader')
+    elif args.lavapipe:
+        sysinfo_args.append('--lavapipe')
 
     if angle_test_util.IsAndroid():
         json_data = android_helper.AngleSystemInfo(sysinfo_args)
@@ -242,7 +245,12 @@ def upload_test_result_to_skia_gold(args, gold_session_manager, gold_session, go
         logging.debug('Using %s as image_name for upload' % image_name)
 
     # Note: this would be better done by iterating the screenshot directory.
-    prefix = SWIFTSHADER_SCREENSHOT_PREFIX if args.swiftshader else DEFAULT_SCREENSHOT_PREFIX
+    if args.swiftshader:
+        prefix = SWIFTSHADER_SCREENSHOT_PREFIX
+    elif args.lavapipe:
+        prefix = LAVAPIPE_SCREENSHOT_PREFIX
+    else:
+        prefix = DEFAULT_SCREENSHOT_PREFIX
     png_file_name = os.path.join(screenshot_dir, prefix + image_name + '.png')
 
     if not os.path.isfile(png_file_name):
@@ -413,6 +421,8 @@ def _run_tests(args, tests, extra_flags, env, screenshot_dir, results, test_resu
                 ] + extra_flags
                 if args.swiftshader:
                     cmd_args += ['--use-angle=swiftshader']
+                elif args.lavapipe:
+                    cmd_args += ['--use-angle=lavapipe']
 
                 # break here to debug new options
 
@@ -504,7 +514,10 @@ def main():
         default=DEFAULT_BATCH_SIZE)
     parser.add_argument(
         '-l', '--log', help='Log output level. Default is %s.' % DEFAULT_LOG, default=DEFAULT_LOG)
-    parser.add_argument('--swiftshader', help='Test with SwiftShader.', action='store_true')
+    software_renderer = parser.add_mutually_exclusive_group()
+    software_renderer.add_argument(
+        '--swiftshader', help='Test with SwiftShader.', action='store_true')
+    software_renderer.add_argument('--lavapipe', help='Test with Lavapipe.', action='store_true')
     parser.add_argument(
         '-i',
         '--instance',

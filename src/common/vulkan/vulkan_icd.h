@@ -30,6 +30,7 @@ enum class ICD
     Default,
     Mock,
     SwiftShader,
+    Lavapipe,
 };
 
 struct SimpleDisplayWindow

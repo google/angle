@@ -79,6 +79,7 @@ enum Token
     kConfigGLES,
     kConfigVulkan,
     kConfigSwiftShader,
+    kConfigLavapipe,
     kConfigMetal,
     kConfigWgpu,
     kConfigNative,
@@ -211,6 +212,7 @@ constexpr std::array<TokenInfo, kNumberOfTokens> kTokenData = {{
     {"vulkan", GPUTestConfig::kConditionVulkan},
     {"native", GPUTestConfig::kConditionNative},
     {"swiftshader", GPUTestConfig::kConditionSwiftShader},
+    {"lavapipe", GPUTestConfig::kConditionLavapipe},
     {"metal", GPUTestConfig::kConditionMetal},
     {"wgpu", GPUTestConfig::kConditionWgpu},
     {"nexus5x", GPUTestConfig::kConditionNexus5X},
@@ -594,6 +596,7 @@ bool GPUTestExpectationsParser::parseLine(const GPUTestConfig *config,
             case kConfigGLES:
             case kConfigVulkan:
             case kConfigSwiftShader:
+            case kConfigLavapipe:
             case kConfigMetal:
             case kConfigWgpu:
             case kConfigNative:

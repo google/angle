@@ -11,6 +11,77 @@
 // Skip backward compatible context tests on Windows to reduce resource usage
 522318550 WIN VULKAN : */*_NoEnableCreateContextBackwardsCompatible* = SKIP
 
+// Lavapipe (Upstream Mesa llvmpipe issues)
+560206557 LAVAPIPE : BlitFramebufferTest.BlitStencilScissoredScaled/* = SKIP
+560206557 LAVAPIPE : BlitFramebufferTest.MultisampleStencil/* = SKIP
+560206557 LAVAPIPE : BlitFramebufferTest.ScissoredMultisampleStencil/* = SKIP
+560206557 LAVAPIPE : ClearTest.Stencil8Scissored/* = SKIP
+560206557 LAVAPIPE : ClearTestES3.RepeatedStencilClearWithBlitInBetween/* = SKIP
+560206557 LAVAPIPE : ClearTextureEXTTest.StencilTexture/* = SKIP
+560206557 LAVAPIPE : DepthStencilTest.StencilDisable/* = SKIP
+560206557 LAVAPIPE : DepthStencilTest.StencilOnlyDrawThenCopyThenDraw/* = SKIP
+560206557 LAVAPIPE : DepthStencilTest.StencilOnlyEmulatedWithPacked/* = SKIP
+560206557 LAVAPIPE : DepthStencilTest.StencilRef/* = SKIP
+560206557 LAVAPIPE : DepthStencilTest.StencilRefWithScissor/* = SKIP
+560206557 LAVAPIPE : DepthStencilTest.StencilReplace/* = SKIP
+560206557 LAVAPIPE : DepthStencilTestES3.FramebufferClearThenStencilAttachedThenStencilTestState/* = SKIP
+560206557 LAVAPIPE : DepthStencilTestES3.FramebufferClearThenStencilTestStateThenStencilAttached/* = SKIP
+560206557 LAVAPIPE : DepthStencilTestES3.StencilTestStateThenFramebufferClearThenStencilAttached/* = SKIP
+560206557 LAVAPIPE : DrawBuffersTest.NoneWithStencil/* = SKIP
+560206557 LAVAPIPE : FramebufferFetchES31.DepthFetchStencilOnlyAttachmentStale/* = SKIP
+560206557 LAVAPIPE : FramebufferFetchES31.DrawFetchPerFragmentAndWriteOutWithMultisample_ARM/* = SKIP
+560206557 LAVAPIPE : FramebufferFetchES31.DrawFetchPerFragmentAndWriteOut_ARM/* = SKIP
+560206557 LAVAPIPE : FramebufferFetchES31.DrawFetchPerSampleAndWriteOutWithMultisample_ARM/* = SKIP
+560206557 LAVAPIPE : FramebufferFetchES31.Stencil/* = SKIP
+560206557 LAVAPIPE : FramebufferTest_ES31.ClearTextureEXT2DMSStencil/* = SKIP
+560206557 LAVAPIPE : FramebufferTest_ES31.DepthStencilResolveThenChangeAttachmentThenResolveAgain/* = SKIP
+560206557 LAVAPIPE : FramebufferTest_ES31.DepthStencilResolveThenDrawWithoutResolve/* = SKIP
+560206557 LAVAPIPE : FramebufferTest_ES31.DepthStencilResolveThenDrawWithoutResolveThenDrawWithResolve/* = SKIP
+560206557 LAVAPIPE : FramebufferTest_ES31.MultisampleDepthStencilResolveMultipleTimes/* = SKIP
+560206557 LAVAPIPE : FramebufferTest_ES31.MultisampleDepthStencilResolveMultipleTimesWithDrawInBetween/* = SKIP
+560206557 LAVAPIPE : FramebufferTest_ES31_MSAA.MultisampleStencilSampling/* = SKIP
+560206557 LAVAPIPE : GLSLTest_ES31.HelperInvocationsAfterDiscard/* = SKIP
+560206557 LAVAPIPE : RobustResourceInitTestES3.ClearThenRedirtyThenInvalidateThenReadBackStencilOnly/* = SKIP
+560206557 LAVAPIPE : RobustResourceInitTestES3.InvalidateUndefinedThenReadBackStencilOnly/* = SKIP
+560206557 LAVAPIPE : RobustResourceInitTestES3.StencilOnlyMaskedStencilClearBufferfi/* = SKIP
+560206557 LAVAPIPE : Texture2DArrayTestES3.RedefineStencilOnly/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.PreInitializedOnGLImportAndBlend/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.PreInitializedOnGLImportAndBlendWithFlags/* = SKIP
+540256225 LAVAPIPE : ImageTestES3.SourceYUVTextureTargetExternalRGBSample/* = SKIP
+560206557 LAVAPIPE : RobustResourceInitTest.MaskedStencilClear/* = SKIP
+560206557 LAVAPIPE : RobustResourceInitTestES3.MaskedStencilClearBuffer/* = SKIP
+560206557 LAVAPIPE : RobustResourceInitWithInvalidationTest.InvalidateAfterDrawAndClearZeroStencil/* = SKIP
+560206557 LAVAPIPE : StateChangeTestES3.LogicOp/* = SKIP
+560206557 LAVAPIPE : Texture2DTestES3.TexImageWithStencilData/* = SKIP
+560206557 LAVAPIPE : Texture2DTestES3.TexImageWithStencilPBO/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.NonRenderableWithFlags/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.PreInitializedOnGLImport/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.PreInitializedOnGLImportWithFlags/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.ShouldClearMutableNoStorageUsageOpaqueFdRGBA8/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.ShouldClearNoStorageUsageOpaqueFdRGBA8/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.ShouldClearOpaqueFdRGBA8/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.ShouldClearOpaqueFdWithSemaphores/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.ShouldClearOpaqueFdWithSemaphoresMutableNoStorage/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.ShouldClearOpaqueFdWithSemaphoresNoStorage/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.ShouldClearOpaqueFdWithSemaphoresWithFlags/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.ShouldClearOpaqueWithFlagsFdRGBA8/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.ShouldDrawOpaqueFdWithSemaphores/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.ShouldImportSemaphoreOpaqueFd/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.TextureFormatCompatChromiumFd/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.TextureFormatCompatChromiumMutableNoStorageFd/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.TextureFormatCompatChromiumNoStorageFd/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.TextureFormatCompatChromiumWithFlagsFd/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.UninitializedOnGLImport/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.UninitializedOnGLImportAndCopy/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.UninitializedOnGLImportAndExport/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.UninitializedOnGLImportAndSample/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTest.WaitSemaphoresRetainsContentOpaqueFd/* = SKIP
+560206557 LAVAPIPE : VulkanExternalImageTestES31.UninitializedOnGLImportAndStorageWrite/* = SKIP
+560206557 LAVAPIPE : VulkanExternalRGB565ImageTest.ShouldClearOpaqueFdNoStorage/* = SKIP
+560206557 LAVAPIPE : VulkanExternalRGB565ImageTest.ShouldClearOpaqueWithFlagsFdNoStorage/* = SKIP
+// Timeout due to large CPU upload workload (same as SwiftShader)
+42265860 LAVAPIPE : Texture2DTest.ManySupersedingTextureUpdates/* = SKIP
+
 // Generic
 // Crashes in setUniformValuesFromBindingQualifiers() because mUniformRealLocationMap is not
 // initialized when the program is loaded from cache.

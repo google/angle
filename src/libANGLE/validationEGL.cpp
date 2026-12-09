@@ -824,6 +824,16 @@ bool ValidateGetPlatformDisplayCommon(const ValidationContext *val,
                             }
                             break;
 
+                        case EGL_PLATFORM_ANGLE_DEVICE_TYPE_LAVAPIPE_ANGLE:
+                            if (!clientExtensions.platformANGLEDeviceTypeLavapipe)
+                            {
+                                val->setError(EGL_BAD_ATTRIBUTE,
+                                              "EGL_ANGLE_platform_angle_device_type_"
+                                              "lavapipe is not supported");
+                                return false;
+                            }
+                            break;
+
                         default:
                             val->setError(EGL_BAD_ATTRIBUTE,
                                           "Invalid value for "
@@ -1057,6 +1067,7 @@ bool ValidateGetPlatformDisplayCommon(const ValidationContext *val,
                     break;
 
                 case EGL_PLATFORM_ANGLE_DEVICE_TYPE_SWIFTSHADER_ANGLE:
+                case EGL_PLATFORM_ANGLE_DEVICE_TYPE_LAVAPIPE_ANGLE:
                     if (platformType != EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE)
                     {
                         val->setError(EGL_BAD_ATTRIBUTE,

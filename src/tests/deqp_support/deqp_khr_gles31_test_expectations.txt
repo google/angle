@@ -289,3 +289,20 @@
 376899587 SWIFTSHADER : KHR-GLES31.core.framebuffer_no_attachments.api = SKIP
 376899587 PIXEL4ORXL : KHR-GLES31.core.draw_indirect.negative-xfb = SKIP
 376899587 PIXEL4ORXL : KHR-GLES31.core.framebuffer_no_attachments.api = SKIP
+
+// Lavapipe
+560206557 LAVAPIPE : KHR-GLES31.core.blend_equation_advanced.blend_all.* = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.blend_equation_advanced.blend_specific.* = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.blend_equation_advanced.test_coherency.multiplySequence = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.constant_expressions.*tess* = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.geometry_shader.limits.max_combined_texture_units = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.gpu_shader5.texture_gather_offset_color_array = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.gpu_shader5.texture_gather_offset_color_clamp_to_border = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.gpu_shader5.texture_gather_offset_color_clamp_to_edge = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.gpu_shader5.texture_gather_offset_color_repeat = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.gpu_shader5.texture_gather_offsets_color = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.tessellation_shader.single.primitive_coverage = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.tessellation_shader.tessellation_shader_tessellation.gl_InvocationID_PatchVerticesIn_PrimitiveID = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.tessellation_shader.vertex.vertex_ordering = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.texture_cube_map_array.sampling = SKIP
+560206557 LAVAPIPE : KHR-GLES31.core.texture_stencil8.multisample = SKIP

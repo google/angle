@@ -1,12 +1,12 @@
 {
   "scripts/egl_angle_ext.xml":
-    "c46b3ec1eb958c2159077867f0696b7b",
+    "7961216581f238f408ff7bb2432cf4f1",
   "scripts/gen_proc_table.py":
     "660a9c0af8f2cda9634532a8929ba3e0",
   "scripts/gl_angle_ext.xml":
     "b97b45573cad0a655d9a41471f0000f9",
   "scripts/registry_xml.py":
-    "8d2bcb8de1a6f24a6d04636cc6ddc183",
+    "85deffe6a39e4f4bddf964cbd537e4aa",
   "src/libGLESv2/egl_stubs_getprocaddress_autogen.cpp":
     "bea7a86f75592217015e668779f89276",
   "src/libGLESv2/proc_table_cl_autogen.cpp":

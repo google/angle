@@ -129,6 +129,8 @@ angle::vk::ICD ChooseICDFromAttribs(const egl::AttributeMap &attribs)
             return angle::vk::ICD::Mock;
         case EGL_PLATFORM_ANGLE_DEVICE_TYPE_SWIFTSHADER_ANGLE:
             return angle::vk::ICD::SwiftShader;
+        case EGL_PLATFORM_ANGLE_DEVICE_TYPE_LAVAPIPE_ANGLE:
+            return angle::vk::ICD::Lavapipe;
         default:
             UNREACHABLE();
             break;
