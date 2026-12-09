@@ -5018,8 +5018,7 @@ angle::Result UtilsVk::generateMipmapWithDraw(ContextVk *contextVk,
     vk::LevelIndex maxLevelVK  = baseLevelVK + (levelCount - 1);
 
     const bool is3D = image->getType() == VK_IMAGE_TYPE_3D;
-    uint32_t layerOrDepthCount =
-        is3D ? image->getLevelExtents(baseLevelVK).depth : image->getLayerCount();
+    uint32_t layerOrDepthCount = image->getLevelLayerCountOrDepth(baseLevelVK);
 
     // Transition the entire image to color attachment layout. Passing |resources| to
     // getOutsideRenderPassCommandBuffer invokes ContextVk::onResourceAccess, which

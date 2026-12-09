@@ -4359,6 +4359,267 @@ void main()
     }
 }
 
+// Test that writes via compute are visible to draw call.  Uses a 3D texture
+TEST_P(ComputeShaderTest, DispatchDrawBlend3D)
+{
+    constexpr char kCS[] = R"(#version 310 es
+layout(local_size_x=4, local_size_y=4, local_size_z=4) in;
+layout(rgba8, binding = 0) writeonly uniform highp image3D img;
+uniform vec4 color;
+void main()
+{
+    imageStore(img, ivec3(gl_GlobalInvocationID), color);
+})";
+    ANGLE_GL_COMPUTE_PROGRAM(imageWrite, kCS);
+    ANGLE_GL_PROGRAM(drawRed, essl1_shaders::vs::Simple(), essl1_shaders::fs::Red());
+
+    glUseProgram(imageWrite);
+    const GLint uniLoc = glGetUniformLocation(imageWrite, "color");
+
+    constexpr uint32_t kWidth = 32, kHeight = 16, kDepth = 8;
+    constexpr uint32_t kLevels = 2;
+
+    glViewport(0, 0, kWidth, kHeight);
+
+    // Leave the texture intentionally uninitialized, it's initialized by the compute shader.
+    GLTexture texture;
+    glBindTexture(GL_TEXTURE_3D, texture);
+    glTexStorage3D(GL_TEXTURE_3D, kLevels, GL_RGBA8, kWidth, kHeight, kDepth);
+
+    // Use with compute shader once; in the Vulkan backend, this may recreate the image's
+    // backing storage (which may copy the undefined values from the existing image into a new
+    // image, marking it as having defined values).  glInvalidateFramebuffer is used to mark the
+    // contents undefined again.
+    glUseProgram(imageWrite);
+    glUniform4f(uniLoc, 0, 1, 0, 1);
+    glBindImageTexture(0, texture, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_RGBA8);
+    glDispatchCompute(1, 1, 1);
+    EXPECT_GL_NO_ERROR();
+
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+
+    glMemoryBarrier(GL_FRAMEBUFFER_BARRIER_BIT);
+    for (uint32_t level = 0; level < kLevels; ++level)
+    {
+        for (uint32_t slice = 0; slice < (kDepth >> level); ++slice)
+        {
+            glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, texture, level, slice);
+
+            constexpr GLenum kInvalidate = GL_COLOR_ATTACHMENT0;
+            glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &kInvalidate);
+        }
+    }
+    ASSERT_GL_NO_ERROR();
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+
+    // Initialize the image through storage image
+    glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+    for (uint32_t level = 0; level < kLevels; ++level)
+    {
+        glBindImageTexture(0, texture, level, GL_TRUE, 0, GL_WRITE_ONLY, GL_RGBA8);
+
+        glUseProgram(imageWrite);
+        glUniform4f(uniLoc, 0, 0, 1, 1);
+        glDispatchCompute((kWidth >> level) / 4, (kHeight >> level) / 4, (kDepth >> level) / 4);
+        EXPECT_GL_NO_ERROR();
+    }
+
+    // Verify via blending and readback
+    glMemoryBarrier(GL_FRAMEBUFFER_BARRIER_BIT);
+    for (uint32_t level = 0; level < kLevels; ++level)
+    {
+        for (uint32_t slice = 0; slice < (kDepth >> level); ++slice)
+        {
+            SCOPED_TRACE(::testing::Message() << "Level " << level << " slice " << slice);
+            glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, texture, level, slice);
+            drawQuad(drawRed, essl1_shaders::PositionAttrib(), 0.0f);
+            EXPECT_PIXEL_RECT_EQ(0, 0, kWidth >> level, kHeight >> level, GLColor::magenta);
+        }
+    }
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test that writes via compute are visible to draw call.  Uses a 3D texture with non-layered
+// attachments.
+TEST_P(ComputeShaderTest, DispatchDrawBlend3DNonLayered)
+{
+    constexpr char kCS[] = R"(#version 310 es
+layout(local_size_x=4, local_size_y=4, local_size_z=1) in;
+layout(rgba8, binding = 0) writeonly uniform highp image2D img;
+uniform vec4 color;
+void main()
+{
+    imageStore(img, ivec2(gl_GlobalInvocationID.xy), color);
+})";
+    ANGLE_GL_COMPUTE_PROGRAM(imageWrite, kCS);
+    ANGLE_GL_PROGRAM(drawRed, essl1_shaders::vs::Simple(), essl1_shaders::fs::Red());
+
+    glUseProgram(imageWrite);
+    const GLint uniLoc = glGetUniformLocation(imageWrite, "color");
+
+    constexpr uint32_t kWidth = 32, kHeight = 16, kDepth = 8;
+    constexpr uint32_t kLevels = 2;
+
+    glViewport(0, 0, kWidth, kHeight);
+
+    // Leave the texture intentionally uninitialized, it's initialized by the compute shader.
+    GLTexture texture;
+    glBindTexture(GL_TEXTURE_3D, texture);
+    glTexStorage3D(GL_TEXTURE_3D, kLevels, GL_RGBA8, kWidth, kHeight, kDepth);
+
+    // Use with compute shader once; in the Vulkan backend, this may recreate the image's
+    // backing storage (which may copy the undefined values from the existing image into a new
+    // image, marking it as having defined values).  glInvalidateFramebuffer is used to mark the
+    // contents undefined again.
+    glUseProgram(imageWrite);
+    glUniform4f(uniLoc, 0, 1, 0, 1);
+    glBindImageTexture(0, texture, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
+    glDispatchCompute(1, 1, 1);
+    EXPECT_GL_NO_ERROR();
+
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+
+    glMemoryBarrier(GL_FRAMEBUFFER_BARRIER_BIT);
+    for (uint32_t level = 0; level < kLevels; ++level)
+    {
+        for (uint32_t slice = 0; slice < (kDepth >> level); ++slice)
+        {
+            glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, texture, level, slice);
+
+            constexpr GLenum kInvalidate = GL_COLOR_ATTACHMENT0;
+            glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &kInvalidate);
+        }
+    }
+    ASSERT_GL_NO_ERROR();
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+
+    // Initialize the image through storage image
+    glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+    for (uint32_t level = 0; level < kLevels; ++level)
+    {
+        for (uint32_t slice = 0; slice < (kDepth >> level); ++slice)
+        {
+            glBindImageTexture(0, texture, level, GL_FALSE, slice, GL_WRITE_ONLY, GL_RGBA8);
+
+            glUseProgram(imageWrite);
+            glUniform4f(uniLoc, 0, 0, 1, 1);
+            glDispatchCompute((kWidth >> level) / 4, (kHeight >> level) / 4, 1);
+            EXPECT_GL_NO_ERROR();
+        }
+    }
+
+    // Verify via blending and readback
+    glMemoryBarrier(GL_FRAMEBUFFER_BARRIER_BIT);
+    for (uint32_t level = 0; level < kLevels; ++level)
+    {
+        for (uint32_t slice = 0; slice < (kDepth >> level); ++slice)
+        {
+            SCOPED_TRACE(::testing::Message() << "Level " << level << " slice " << slice);
+            glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, texture, level, slice);
+            drawQuad(drawRed, essl1_shaders::PositionAttrib(), 0.0f);
+            EXPECT_PIXEL_RECT_EQ(0, 0, kWidth >> level, kHeight >> level, GLColor::magenta);
+        }
+    }
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test that writes via compute to multiple subresources of the same texture are visible to draw
+// call.  Uses a 2D array texture.
+TEST_P(ComputeShaderTest, DispatchDrawBlend2DArraySimultaneousWrite)
+{
+    constexpr char kCS[] = R"(#version 310 es
+layout(local_size_x=4, local_size_y=4, local_size_z=1) in;
+layout(rgba8, binding = 0) writeonly uniform highp image2D img0;
+layout(rgba8, binding = 1) writeonly uniform highp image2D img1;
+layout(rgba8, binding = 2) writeonly uniform highp image2D img2;
+layout(rgba8, binding = 3) writeonly uniform highp image2D img3;
+uniform vec4 color;
+void main()
+{
+    imageStore(img0, ivec2(gl_GlobalInvocationID.xy), color.xyzw);
+    imageStore(img1, ivec2(gl_GlobalInvocationID.xy), color.yxzw);
+    imageStore(img2, ivec2(gl_GlobalInvocationID.xy), color.xzyw);
+    imageStore(img3, ivec2(gl_GlobalInvocationID.xy), color.zyxw);
+})";
+    ANGLE_GL_COMPUTE_PROGRAM(imageWrite, kCS);
+    ANGLE_GL_PROGRAM(drawRed, essl1_shaders::vs::Simple(), essl1_shaders::fs::Red());
+
+    glUseProgram(imageWrite);
+    const GLint uniLoc = glGetUniformLocation(imageWrite, "color");
+
+    constexpr uint32_t kWidth = 32, kHeight = 16, kLayers = 4;
+
+    glViewport(0, 0, kWidth, kHeight);
+
+    // Leave the texture intentionally uninitialized, it's initialized by the compute shader.
+    GLTexture texture;
+    glBindTexture(GL_TEXTURE_2D_ARRAY, texture);
+    glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, GL_RGBA8, kWidth, kHeight, kLayers);
+
+    // Use with compute shader once; in the Vulkan backend, this may recreate the image's
+    // backing storage (which may copy the undefined values from the existing image into a new
+    // image, marking it as having defined values).  glInvalidateFramebuffer is used to mark the
+    // contents undefined again.
+    glUseProgram(imageWrite);
+    glUniform4f(uniLoc, 0, 1, 0, 1);
+    glBindImageTexture(0, texture, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
+    glDispatchCompute(1, 1, 1);
+    EXPECT_GL_NO_ERROR();
+
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+
+    glMemoryBarrier(GL_FRAMEBUFFER_BARRIER_BIT);
+    for (uint32_t layer = 0; layer < kLayers; ++layer)
+    {
+        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, texture, 0, layer);
+
+        constexpr GLenum kInvalidate = GL_COLOR_ATTACHMENT0;
+        glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &kInvalidate);
+    }
+    ASSERT_GL_NO_ERROR();
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+
+    // Initialize the image through storage image
+    glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+    for (uint32_t layer = 0; layer < kLayers; ++layer)
+    {
+        glBindImageTexture(layer, texture, 0, GL_FALSE, layer, GL_WRITE_ONLY, GL_RGBA8);
+    }
+
+    glUseProgram(imageWrite);
+    glUniform4f(uniLoc, 0, 0, 1, 1);
+    glDispatchCompute(kWidth / 4, kHeight / 4, 1);
+    EXPECT_GL_NO_ERROR();
+
+    // Verify via blending and readback
+    glMemoryBarrier(GL_FRAMEBUFFER_BARRIER_BIT);
+    const std::array<GLColor, 4> kDispatchOutput = {
+        GLColor::blue,
+        GLColor::blue,
+        GLColor::green,
+        GLColor::red,
+    };
+    for (uint32_t layer = 0; layer < kLayers; ++layer)
+    {
+        SCOPED_TRACE(::testing::Message() << "Layer " << layer);
+        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, texture, 0, layer);
+        drawQuad(drawRed, essl1_shaders::PositionAttrib(), 0.0f);
+        EXPECT_PIXEL_RECT_EQ(0, 0, kWidth, kHeight,
+                             GLColor(255, kDispatchOutput[layer].G, kDispatchOutput[layer].B,
+                                     kDispatchOutput[layer].A));
+    }
+    ASSERT_GL_NO_ERROR();
+}
+
 // Test that maxComputeWorkGroupCount is valid number.
 TEST_P(ComputeShaderTest, ValidateMaxComputeWorkGroupCount)
 {

@@ -3136,7 +3136,8 @@ angle::Result TextureVk::copyUnownedImageDataBeforeRespecification(
     const VkImageAspectFlags aspectFlags = mImage->getAspectFlags();
 
     vk::CommandResources resources;
-    resources.onImageTransferWrite(gl::OwnerLevel(0), levelCount, gl::OwnerLayer(0), layerCount,
+    resources.onImageTransferWrite(gl::OwnerLevel(0), levelCount, gl::OwnerLayer(0),
+                                   mImage->getLevelLayerCountOrDepth(vk::LevelIndex(0)),
                                    aspectFlags, &(*stagingImage)->get());
     resources.onImageTransferRead(aspectFlags, mImage);
 

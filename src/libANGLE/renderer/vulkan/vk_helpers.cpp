@@ -7491,6 +7491,11 @@ gl::Extents ImageHelper::getRotatedLevelExtents2D(LevelIndex levelVk) const
     return extents;
 }
 
+uint32_t ImageHelper::getLevelLayerCountOrDepth(LevelIndex levelVk) const
+{
+    return mImageType == VK_IMAGE_TYPE_3D ? getLevelExtents(levelVk).depth : mLayerCount;
+}
+
 bool ImageHelper::isDepthOrStencil() const
 {
     return getActualFormat().hasDepthOrStencilBits();
@@ -8620,14 +8625,12 @@ angle::Result ImageHelper::generateMipmapsWithBlit(ContextVk *contextVk,
 {
     Renderer *renderer = contextVk->getRenderer();
 
-    const uint32_t layerCountOrDepth =
-        mImageType == VK_IMAGE_TYPE_3D ? getLevelExtents(baseLevel + 1).depth : mLayerCount;
-
     CommandResources resources;
     gl::OwnerLevel baseLevelGL = toGLLevel(baseLevel);
-    resources.onImageTransferWrite(
-        baseLevelGL + 1, std::min(mLevelCount - 1, maxLevel.get()) - baseLevel.get(),
-        gl::OwnerLayer(0), layerCountOrDepth, VK_IMAGE_ASPECT_COLOR_BIT, this);
+    resources.onImageTransferWrite(baseLevelGL + 1,
+                                   std::min(mLevelCount - 1, maxLevel.get()) - baseLevel.get(),
+                                   gl::OwnerLayer(0), getLevelLayerCountOrDepth(baseLevel + 1),
+                                   VK_IMAGE_ASPECT_COLOR_BIT, this);
 
     OutsideRenderPassCommandBuffer *commandBuffer;
     ANGLE_TRY(contextVk->getOutsideRenderPassCommandBuffer(resources, &commandBuffer));
@@ -9785,8 +9788,7 @@ bool ImageHelper::hasSubresourceDefinedStencilContent(gl::OwnerLevel level,
 void ImageHelper::invalidateEntireLevelContent(vk::ErrorContext *context, gl::OwnerLevel level)
 {
     invalidateSubresourceContentImpl(
-        context, level, gl::OwnerLayer(0),
-        mImageType == VK_IMAGE_TYPE_3D ? getLevelExtents(toVkLevel(level)).depth : mLayerCount,
+        context, level, gl::OwnerLayer(0), getLevelLayerCountOrDepth(toVkLevel(level)),
         static_cast<VkImageAspectFlagBits>(getIntendedAspectFlags() & ~VK_IMAGE_ASPECT_STENCIL_BIT),
         nullptr, nullptr);
 }
@@ -12713,7 +12715,7 @@ void ImageHelper::getDestSubresource(const SubresourceUpdate &update,
 
         if (*layerCountOut == static_cast<uint32_t>(gl::ImageIndex::kEntireLevel))
         {
-            *layerCountOut = is3D ? getLevelExtents(toVkLevel(levelIndex)).depth : mLayerCount;
+            *layerCountOut = getLevelLayerCountOrDepth(toVkLevel(levelIndex));
         }
     }
     else if (update.updateSource == UpdateSource::ClearPartial)
@@ -12723,7 +12725,7 @@ void ImageHelper::getDestSubresource(const SubresourceUpdate &update,
 
         if (*layerCountOut == static_cast<uint32_t>(gl::ImageIndex::kEntireLevel))
         {
-            *layerCountOut = is3D ? getLevelExtents(toVkLevel(levelIndex)).depth : mLayerCount;
+            *layerCountOut = getLevelLayerCountOrDepth(toVkLevel(levelIndex));
         }
     }
     else if (update.updateSource == UpdateSource::Buffer)

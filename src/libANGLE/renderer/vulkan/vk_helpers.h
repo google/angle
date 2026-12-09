@@ -2622,6 +2622,9 @@ class ImageHelper final : public Resource, public angle::Subject
     // image.
     gl::Extents getLevelExtents2D(LevelIndex levelVk) const;
     gl::Extents getRotatedLevelExtents2D(LevelIndex levelVk) const;
+    // Helper function to get the layer count or depth of a level, used for barrier,
+    // defined-content tracking and staged updates.
+    uint32_t getLevelLayerCountOrDepth(LevelIndex levelVk) const;
 
     bool isDepthOrStencil() const;
 

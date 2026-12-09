@@ -1272,6 +1272,8 @@
 480069042 PIXEL10 GLES : ComputeShaderTest.BindImageTextureWithTexture3D/* = SKIP
 480069042 PIXEL10 GLES : ComputeShaderTest.BindImageTextureWithTextureCube/* = SKIP
 480069042 PIXEL10 GLES : ComputeShaderTest.DispatchComputeIndirect/* = SKIP
+480069042 PIXEL10 GLES : ComputeShaderTest.DispatchDrawBlend3D/* = SKIP
+480069042 PIXEL10 GLES : ComputeShaderTest.DispatchDrawBlend3DNonLayered/* = SKIP
 480069042 PIXEL10 GLES : ComputeShaderTest.GroupMemoryBarrierAndBarrierTest/* = SKIP
 480069042 PIXEL10 GLES : ComputeShaderTest.ImageArrayUnusedElement/* = SKIP
 480069042 PIXEL10 GLES : ComputeShaderTest.ImageArrayWithoutBindingQualifier/* = SKIP

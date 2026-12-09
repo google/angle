@@ -503,14 +503,23 @@ vk::ImageAccess GetImageWriteAccessAndSubresource(const gl::ImageUnit &imageUnit
                                                   gl::OwnerLayer *layerStartOut,
                                                   uint32_t *layerCountOut)
 {
-    *levelOut = imageUnit.texture->getState().toOwnerLevel(gl::LevelIndex(imageUnit.level));
+    const gl::TextureState &textureState = imageUnit.texture->getState();
+    *levelOut = textureState.toOwnerLevel(gl::LevelIndex(imageUnit.level));
 
-    *layerStartOut = gl::OwnerLayer(0);
-    *layerCountOut = image.getLayerCount();
-    if (!imageUnit.layered)
+    if (!IsLayeredTextureType(textureState.getType()))
     {
-        *layerStartOut = *layerStartOut + imageUnit.layer;
+        *layerStartOut = textureState.toOwnerLayer(gl::LayerIndex(0));
         *layerCountOut = 1;
+    }
+    else if (imageUnit.layered != GL_TRUE)
+    {
+        *layerStartOut = textureState.toOwnerLayer(gl::LayerIndex(imageUnit.layer));
+        *layerCountOut = 1;
+    }
+    else
+    {
+        *layerStartOut = textureState.toOwnerLayer(gl::LayerIndex(0));
+        *layerCountOut = image.getLevelLayerCountOrDepth(image.toVkLevel(*levelOut));
     }
 
     gl::ShaderType firstShader = shaderStages.first();
@@ -8096,31 +8105,41 @@ angle::Result ContextVk::updateActiveImages(CommandBufferHelperT *commandBufferH
 
         vk::ImageHelper *image = &textureVk->getImage();
 
-        if (alreadyProcessed.find(image) != alreadyProcessed.end())
-        {
-            continue;
-        }
-        alreadyProcessed.insert(image);
-
         gl::OwnerLevel level;
         gl::OwnerLayer layerStart;
         uint32_t layerCount               = 0;
         const vk::ImageAccess imageAccess = GetImageWriteAccessAndSubresource(
             imageUnit, *image, shaderStages, &level, &layerStart, &layerCount);
 
-        if (imageAccess == image->getCurrentImageAccess() && memoryBarrierBits == 0)
+        const bool barrierAlreadyIssued = alreadyProcessed.find(image) != alreadyProcessed.end();
+        const bool noBarrierNecessary =
+            imageAccess == image->getCurrentImageAccess() && memoryBarrierBits == 0;
+
+        alreadyProcessed.insert(image);
+
+        if (barrierAlreadyIssued || noBarrierNecessary)
         {
+            // The contents of this subresource of the image are now considered defined, regardless
+            // of whether barrier is needed.
+            image->onWrite(image->toVkLevel(level), 1, layerStart, layerCount,
+                           image->getAspectFlags());
+
+            if (barrierAlreadyIssued)
+            {
+                continue;
+            }
+
+            ASSERT(noBarrierNecessary);
             // GL spec does not require implementation to do WAW barriers for shader image access.
             // If there is no layout change, we skip the barrier here unless there is prior
             // memoryBarrier call.
             commandBufferHelper->retainImageWithEvent(this, image);
+            continue;
         }
-        else
-        {
-            commandBufferHelper->imageWrite(this, level, layerStart, layerCount,
-                                            image->getAspectFlags(), imageAccess, image,
-                                            memoryBarrierBits);
-        }
+
+        commandBufferHelper->imageWrite(this, level, layerStart, layerCount,
+                                        image->getAspectFlags(), imageAccess, image,
+                                        memoryBarrierBits);
     }
 
     return angle::Result::Continue;
