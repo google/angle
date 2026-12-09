@@ -204,6 +204,7 @@ constexpr PackedEnumMap<Feature, const char *> kFeatureNames = {{
     {Feature::ExternallySynchronizePipelineCacheAccess, "externallySynchronizePipelineCacheAccess"},
     {Feature::FinishBeforeBlitFramebufferMultiAttachment, "finishBeforeBlitFramebufferMultiAttachment"},
     {Feature::FinishBeforeDeletingEGLImageRenderbuffer, "finishBeforeDeletingEGLImageRenderbuffer"},
+    {Feature::FinishBeforeRenderingTo3DTextureAttachment, "finishBeforeRenderingTo3DTextureAttachment"},
     {Feature::FinishBeforeSameTextureCopy, "finishBeforeSameTextureCopy"},
     {Feature::FinishDoesNotCauseQueriesToBeAvailable, "finishDoesNotCauseQueriesToBeAvailable"},
     {Feature::FlushAfterEndingTransformFeedback, "flushAfterEndingTransformFeedback"},

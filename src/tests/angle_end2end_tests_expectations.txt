@@ -3597,6 +3597,10 @@
 
 // D3D11 does not support mixing 3D and non-3D attachments on the same framebuffer.
 574035865 D3D11 : FramebufferTest_ES3.AttachmentWith3DLayers/* = SKIP
+574035865 D3D11 : Framebuffer3DFinishTest.*/* = SKIP
+
+// Blitting into a 3D texture attachment fails on Adreno GLES.
+42265770 QUALCOMM GLES : Framebuffer3DFinishTest.ClearInvalidateBlitAndCopy3DAfterSampling/* = SKIP
 
 // OpenGL multiview emulation attaches the entire mip level via glFramebufferTexture and uses a
 // single baseViewIndex uniform (from the first attachment) to offset gl_Layer across all

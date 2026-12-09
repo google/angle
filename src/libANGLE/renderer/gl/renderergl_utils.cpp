@@ -297,11 +297,10 @@ SwapControlData::SwapControlData()
 
 VendorID GetVendorID(const FunctionsGL *functions)
 {
-    std::string nativeVendorString(GetString(functions, GL_VENDOR));
+    const std::string nativeVendor(GetString(functions, GL_VENDOR));
     // Concatenate GL_RENDERER to the string being checked because some vendors put their names in
     // GL_RENDERER
-    nativeVendorString += " ";
-    nativeVendorString += GetString(functions, GL_RENDERER);
+    std::string nativeVendorString = nativeVendor + " " + GetString(functions, GL_RENDERER);
 
     if (nativeVendorString.find("NVIDIA") != std::string::npos)
     {
@@ -329,7 +328,9 @@ VendorID GetVendorID(const FunctionsGL *functions)
     {
         return VENDOR_ID_VIVANTE;
     }
-    else if (nativeVendorString.find("Mali") != std::string::npos)
+    else if (nativeVendor == "ARM" || angle::BeginsWith(nativeVendor, "ARM ") ||
+             nativeVendorString.find("Mali") != std::string::npos ||
+             nativeVendorString.find("Immortalis") != std::string::npos)
     {
         return VENDOR_ID_ARM;
     }
@@ -2770,6 +2771,10 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     // http://crbug.com/558111285
     ANGLE_FEATURE_CONDITION(features, checkResetStatusAfterReadback,
                             isMali && functions->getGraphicsResetStatus != nullptr);
+
+    // https://crbug.com/592314746
+    ANGLE_FEATURE_CONDITION(features, finishBeforeRenderingTo3DTextureAttachment,
+                            !isMesa && isMali);
 
     // https://crbug.com/40264674
     ANGLE_FEATURE_CONDITION(features, disableClipControl, IsMaliG72OrG76OrG51(functions));

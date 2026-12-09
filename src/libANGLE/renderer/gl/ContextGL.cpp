@@ -12,7 +12,9 @@
 
 #include "libANGLE/Context.h"
 #include "libANGLE/Context.inl.h"
+#include "libANGLE/Framebuffer.h"
 #include "libANGLE/PixelLocalStorage.h"
+#include "libANGLE/angletypes.h"
 #include "libANGLE/renderer/gl/BufferGL.h"
 #include "libANGLE/renderer/gl/CompilerGL.h"
 #include "libANGLE/renderer/gl/FenceNVGL.h"
@@ -944,8 +946,21 @@ angle::Result ContextGL::syncState(const gl::Context *context,
                                    const gl::state::ExtendedDirtyBits extendedBitMask,
                                    gl::Command command)
 {
-    return mRenderer->getStateManager()->syncState(context, dirtyBits, bitMask, extendedDirtyBits,
-                                                   extendedBitMask);
+    ANGLE_TRY(mRenderer->getStateManager()->syncState(context, dirtyBits, bitMask,
+                                                      extendedDirtyBits, extendedBitMask));
+
+    if (getFeaturesGL().finishBeforeRenderingTo3DTextureAttachment.enabled &&
+        (command == gl::Command::Draw || command == gl::Command::Clear ||
+         (command >= gl::Command::Blit && command <= gl::Command::BlitAll)))
+    {
+        const gl::Framebuffer *drawFramebuffer = context->getState().getDrawFramebuffer();
+        if (drawFramebuffer && GetImplAs<FramebufferGL>(drawFramebuffer)->has3DTextureAttachment())
+        {
+            ANGLE_TRY(mRenderer->finish());
+        }
+    }
+
+    return angle::Result::Continue;
 }
 
 GLint ContextGL::getGPUDisjoint()

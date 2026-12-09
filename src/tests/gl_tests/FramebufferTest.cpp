@@ -7,6 +7,7 @@
 //   Various tests related for Frambuffers.
 //
 
+#include <algorithm>
 #include <array>
 
 #include "common/mathutil.h"
@@ -11922,3 +11923,356 @@ ANGLE_INSTANTIATE_TEST(FramebufferPreviousFramebufferNotDeletedTest,
                        ES2_OPENGLES().enable(Feature::EnsurePreviousFramebufferNotDeleted),
                        ES3_OPENGL().enable(Feature::EnsurePreviousFramebufferNotDeleted),
                        ES3_OPENGLES().enable(Feature::EnsurePreviousFramebufferNotDeleted));
+
+class Framebuffer3DFinishTest : public ANGLETest<>
+{
+  protected:
+    Framebuffer3DFinishTest()
+    {
+        setWindowWidth(16);
+        setWindowHeight(16);
+        setConfigRedBits(8);
+        setConfigGreenBits(8);
+        setConfigBlueBits(8);
+        setConfigAlphaBits(8);
+    }
+
+    static bool supportsColorAttachments(GLint required)
+    {
+        GLint maxColorAttachments = 0;
+        GLint maxDrawBuffers      = 0;
+        glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &maxColorAttachments);
+        glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxDrawBuffers);
+        return maxColorAttachments >= required && maxDrawBuffers >= required;
+    }
+
+    static constexpr char kFullscreenVS[] = R"(#version 300 es
+void main() {
+    vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0,
+                  (gl_VertexID == 2) ? 3.0 : -1.0);
+    gl_Position = vec4(p, 0.0, 1.0);
+})";
+
+    void runOverwriteMRTWith3DTextureSliceWhileSampling(GLsizei size, GLsizei depth, GLint slice)
+    {
+        ANGLE_SKIP_TEST_IF(!supportsColorAttachments(2));
+
+        constexpr char kHeavyReaderFS[] = R"(#version 300 es
+precision highp float;
+precision highp sampler3D;
+uniform sampler3D t;
+uniform int iterations;
+out vec4 o;
+void main() {
+    vec4 a = vec4(0.0);
+    for (int i = 0; i < iterations; i++)
+    {
+        a += texture(t, fract(gl_FragCoord.xyz * 0.001 + a.xyz + float(i) * 0.37));
+    }
+    o = a;
+})";
+
+        constexpr char kWriterFS[] = R"(#version 300 es
+precision highp float;
+layout(location = 0) out vec4 o0;
+layout(location = 1) out vec4 o1;
+void main() {
+    o0 = vec4(1.0, 0.0, 0.0, 1.0);
+    o1 = vec4(0.0, 1.0, 0.0, 1.0);
+})";
+
+        ANGLE_GL_PROGRAM(reader, kFullscreenVS, kHeavyReaderFS);
+        ANGLE_GL_PROGRAM(writer, kFullscreenVS, kWriterFS);
+        GLint iterLoc = glGetUniformLocation(reader, "iterations");
+        ASSERT_NE(-1, iterLoc);
+
+        // Keep software rendering fast and stay well below GPU TDR limits on desktop GPUs while
+        // keeping the reader GPU draw in flight on mobile GPUs.
+        const GLsizei readerSize = isSwiftshader() ? 64 : 256;
+        const GLint iterations   = isSwiftshader() ? 4 : 64;
+
+        GLTexture tex3d;
+        glBindTexture(GL_TEXTURE_3D, tex3d);
+        glTexStorage3D(GL_TEXTURE_3D, 1, GL_RGBA8, size, size, depth);
+        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+        GLTexture tex2d;
+        glBindTexture(GL_TEXTURE_2D, tex2d);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, size, size);
+
+        GLTexture texBig;
+        glBindTexture(GL_TEXTURE_2D, texBig);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, readerSize, readerSize);
+
+        GLFramebuffer fbA;
+        glBindFramebuffer(GL_FRAMEBUFFER, fbA);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texBig, 0);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+        GLFramebuffer fbB;
+        glBindFramebuffer(GL_FRAMEBUFFER, fbB);
+        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, tex3d, 0, slice);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, tex2d, 0);
+        constexpr std::array<GLenum, 2> kDrawBuffers = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+        glDrawBuffers(static_cast<GLsizei>(kDrawBuffers.size()), kDrawBuffers.data());
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+        // 1. Submit a long-running GPU draw that reads the 3D texture.
+        GLVertexArray vao;
+        glBindVertexArray(vao);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbA);
+        glViewport(0, 0, readerSize, readerSize);
+        glUseProgram(reader);
+        glUniform1i(iterLoc, iterations);
+        glBindTexture(GL_TEXTURE_3D, tex3d);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+
+        // 2. Overwrite both attachments of fbB completely while that job is still running.
+        glBindFramebuffer(GL_FRAMEBUFFER, fbB);
+        glViewport(0, 0, size, size);
+        glBindTexture(GL_TEXTURE_3D, 0);
+        glClearColor(0.0f, 0.0f, 1.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glUseProgram(writer);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+
+        // 3. Flush fbB and verify both attachments contain the rendered colors.
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
+        EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
+        glReadBuffer(GL_COLOR_ATTACHMENT1);
+        EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+        ASSERT_GL_NO_ERROR();
+    }
+};
+
+// Regression test for Mali GLES driver subpass attachment image-view rebuild bug when overwriting
+// a multi-attachment framebuffer with a non-zero 3D texture slice while a GPU job reads the 3D
+// texture.
+TEST_P(Framebuffer3DFinishTest, OverwriteMRTWith3DSliceWhileSampling)
+{
+    runOverwriteMRTWith3DTextureSliceWhileSampling(64, 64, 1);
+}
+
+// Same scenario using a large 3D slice index so an out-of-bounds surface-array read reliably faults
+// even without MTE enabled.
+TEST_P(Framebuffer3DFinishTest, OverwriteMRTWithLarge3DSliceWhileSampling)
+{
+    GLint max3DSize      = 0;
+    GLint maxArrayLayers = 0;
+    glGetIntegerv(GL_MAX_3D_TEXTURE_SIZE, &max3DSize);
+    glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &maxArrayLayers);
+    const GLsizei depth = std::min({max3DSize, maxArrayLayers, 2048});
+    ANGLE_SKIP_TEST_IF(depth < 2);
+    runOverwriteMRTWith3DTextureSliceWhileSampling(16, depth, depth - 1);
+}
+
+// Verify clearBufferfv, invalidateFramebuffer, blitFramebuffer, copyTexSubImage3D, generateMipmap,
+// PBO-backed texSubImage3D, and GL_EXT_clear_texture on a 3D texture immediately after sampling it.
+TEST_P(Framebuffer3DFinishTest, ClearInvalidateBlitAndCopy3DAfterSampling)
+{
+    ANGLE_SKIP_TEST_IF(!supportsColorAttachments(2));
+
+    constexpr GLsizei kSize  = 8;
+    constexpr GLsizei kDepth = 4;
+
+    constexpr char kSample3DSlice1FS[] = R"(#version 300 es
+precision highp float;
+precision highp sampler3D;
+uniform sampler3D tex3D;
+out vec4 outColor;
+void main() {
+    outColor = texelFetch(tex3D, ivec3(gl_FragCoord.xy, 1), 0);
+})";
+
+    ANGLE_GL_PROGRAM(sampleProgram, kFullscreenVS, kSample3DSlice1FS);
+    GLint tex3DLoc = glGetUniformLocation(sampleProgram, "tex3D");
+    ASSERT_NE(-1, tex3DLoc);
+
+    // Initialize slices: 0 = red, 1 = green, 2 = blue, 3 = blue.
+    std::vector<GLColor> tex3DData(kSize * kSize * kDepth);
+    std::fill_n(tex3DData.begin() + 0 * kSize * kSize, kSize * kSize, GLColor::red);
+    std::fill_n(tex3DData.begin() + 1 * kSize * kSize, kSize * kSize, GLColor::green);
+    std::fill_n(tex3DData.begin() + 2 * kSize * kSize, 2 * kSize * kSize, GLColor::blue);
+
+    GLTexture tex3D;
+    glBindTexture(GL_TEXTURE_3D, tex3D);
+    glTexStorage3D(GL_TEXTURE_3D, 4, GL_RGBA8, kSize, kSize, kDepth);
+    glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, 0, kSize, kSize, kDepth, GL_RGBA, GL_UNSIGNED_BYTE,
+                    tex3DData.data());
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    std::vector<GLColor> tex2DData(kSize * kSize, GLColor::blue);
+    GLTexture tex2D;
+    glBindTexture(GL_TEXTURE_2D, tex2D);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 tex2DData.data());
+
+    GLTexture sampleOutputTex;
+    glBindTexture(GL_TEXTURE_2D, sampleOutputTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    GLFramebuffer sampleFbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, sampleFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sampleOutputTex, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+    constexpr std::array<GLenum, 2> kDrawBuffers = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+    GLFramebuffer mrtFbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, mrtFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex2D, 0);
+    glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, tex3D, 0, 1);
+    glDrawBuffers(static_cast<GLsizei>(kDrawBuffers.size()), kDrawBuffers.data());
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+    GLVertexArray vao;
+    glBindVertexArray(vao);
+    glViewport(0, 0, kSize, kSize);
+
+    auto sampleSlice1 = [&]() {
+        glBindFramebuffer(GL_FRAMEBUFFER, sampleFbo);
+        glUseProgram(sampleProgram);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_3D, tex3D);
+        glUniform1i(tex3DLoc, 0);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glFlush();
+    };
+
+    // 1. glClearBufferfv on 3D-attached MRT FBO.
+    sampleSlice1();
+    glBindFramebuffer(GL_FRAMEBUFFER, mrtFbo);
+    constexpr std::array<GLfloat, 4> kCyan    = {0.0f, 1.0f, 1.0f, 1.0f};
+    constexpr std::array<GLfloat, 4> kMagenta = {1.0f, 0.0f, 1.0f, 1.0f};
+    glClearBufferfv(GL_COLOR, 0, kCyan.data());
+    glClearBufferfv(GL_COLOR, 1, kMagenta.data());
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::cyan);
+    glReadBuffer(GL_COLOR_ATTACHMENT1);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::magenta);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, sampleFbo);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::green);
+
+    // 2. glInvalidateFramebuffer + glClear on 3D-attached MRT FBO.
+    sampleSlice1();
+    glBindFramebuffer(GL_FRAMEBUFFER, mrtFbo);
+    glInvalidateFramebuffer(GL_FRAMEBUFFER, static_cast<GLsizei>(kDrawBuffers.size()),
+                            kDrawBuffers.data());
+    glClearColor(1.0f, 1.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::yellow);
+    glReadBuffer(GL_COLOR_ATTACHMENT1);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::yellow);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, sampleFbo);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::magenta);
+
+    // 3. glBlitFramebuffer into 3D-attached MRT FBO.
+    std::vector<GLColor> whiteData(kSize * kSize, GLColor::white);
+    GLTexture blitSrcTex;
+    glBindTexture(GL_TEXTURE_2D, blitSrcTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 whiteData.data());
+    GLFramebuffer blitSrcFbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, blitSrcFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, blitSrcTex, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+    sampleSlice1();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, blitSrcFbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, mrtFbo);
+    glBlitFramebuffer(0, 0, kSize, kSize, 0, 0, kSize, kSize, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, mrtFbo);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::white);
+    glReadBuffer(GL_COLOR_ATTACHMENT1);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::white);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, sampleFbo);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::yellow);
+
+    // 4. glCopyTexSubImage3D overwriting slice 1.
+    std::vector<GLColor> cyanData(kSize * kSize, GLColor::cyan);
+    GLTexture copySrcTex;
+    glBindTexture(GL_TEXTURE_2D, copySrcTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 cyanData.data());
+    GLFramebuffer copySrcFbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, copySrcFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, copySrcTex, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+    sampleSlice1();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, copySrcFbo);
+    glBindTexture(GL_TEXTURE_3D, tex3D);
+    glCopyTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, 1, 0, 0, kSize, kSize);
+    glBindFramebuffer(GL_FRAMEBUFFER, sampleFbo);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::white);
+
+    GLFramebuffer checkFbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, checkFbo);
+    glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, tex3D, 0, 1);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::cyan);
+    glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, tex3D, 0, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::red);
+
+    // 5. glGenerateMipmap(GL_TEXTURE_3D): slices 2 and 3 are blue, so mip 1 slice 1 is blue.
+    sampleSlice1();
+    glBindTexture(GL_TEXTURE_3D, tex3D);
+    glGenerateMipmap(GL_TEXTURE_3D);
+    glBindFramebuffer(GL_FRAMEBUFFER, sampleFbo);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::cyan);
+    glBindFramebuffer(GL_FRAMEBUFFER, checkFbo);
+    glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, tex3D, 1, 1);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize / 2, kSize / 2, GLColor::blue);
+
+    // 6. PBO-backed glTexSubImage3D overwriting slice 1.
+    std::vector<GLColor> greenData(kSize * kSize, GLColor::green);
+    GLBuffer pbo;
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, pbo);
+    glBufferData(GL_PIXEL_UNPACK_BUFFER, greenData.size() * sizeof(GLColor), greenData.data(),
+                 GL_STATIC_DRAW);
+    sampleSlice1();
+    glBindTexture(GL_TEXTURE_3D, tex3D);
+    glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, 1, kSize, kSize, 1, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, sampleFbo);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::cyan);
+    glBindFramebuffer(GL_FRAMEBUFFER, checkFbo);
+    glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, tex3D, 0, 1);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::green);
+
+    // 7. GL_EXT_clear_texture (when supported).
+    if (IsGLExtensionEnabled("GL_EXT_clear_texture"))
+    {
+        sampleSlice1();
+        glClearTexSubImageEXT(tex3D, 0, 0, 0, 1, kSize, kSize, 1, GL_RGBA, GL_UNSIGNED_BYTE,
+                              GLColor::yellow.data());
+        glBindFramebuffer(GL_FRAMEBUFFER, sampleFbo);
+        EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::green);
+        glBindFramebuffer(GL_FRAMEBUFFER, checkFbo);
+        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, tex3D, 0, 1);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+        EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::yellow);
+
+        sampleSlice1();
+        glClearTexImageEXT(tex3D, 0, GL_RGBA, GL_UNSIGNED_BYTE, GLColor::white.data());
+        glBindFramebuffer(GL_FRAMEBUFFER, sampleFbo);
+        EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::yellow);
+        glBindFramebuffer(GL_FRAMEBUFFER, checkFbo);
+        EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::white);
+    }
+    ASSERT_GL_NO_ERROR();
+}
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(Framebuffer3DFinishTest);
+ANGLE_INSTANTIATE_TEST_ES3_AND(
+    Framebuffer3DFinishTest,
+    ES3_OPENGL().enable(Feature::FinishBeforeRenderingTo3DTextureAttachment),
+    ES3_OPENGLES().enable(Feature::FinishBeforeRenderingTo3DTextureAttachment));

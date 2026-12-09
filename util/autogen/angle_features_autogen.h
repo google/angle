@@ -204,6 +204,7 @@ enum class Feature
     ExternallySynchronizePipelineCacheAccess,
     FinishBeforeBlitFramebufferMultiAttachment,
     FinishBeforeDeletingEGLImageRenderbuffer,
+    FinishBeforeRenderingTo3DTextureAttachment,
     FinishBeforeSameTextureCopy,
     FinishDoesNotCauseQueriesToBeAvailable,
     FlushAfterEndingTransformFeedback,

@@ -1281,6 +1281,16 @@
                 "cannot be read via texelFetch."
             ],
             "issue": "https://crbug.com/591720795"
+        },
+        {
+            "name": "finish_before_rendering_to_3D_texture_attachment",
+            "category": "Workarounds",
+            "description": [
+                "Finish pending GPU work before rendering to a framebuffer with a 3D texture ",
+                "attachment and skip native invalidation on it to avoid driver subpass ",
+                "image-view rebuild issues when renaming busy attachments."
+            ],
+            "issue": "https://crbug.com/592314746"
         }
     ]
 }

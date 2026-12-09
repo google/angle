@@ -610,6 +610,29 @@ bool IsEmulatedAlphaChannelTextureAttachment(const gl::FramebufferAttachment *at
     return textureGL->hasEmulatedAlphaChannel(attachment->getTextureImageIndex());
 }
 
+bool Has3DTextureAttachment(const gl::FramebufferState &state)
+{
+    if (state.isDefault())
+    {
+        return false;
+    }
+
+    auto is3DTexture = [](const gl::FramebufferAttachment *attachment) {
+        return attachment != nullptr && attachment->type() == GL_TEXTURE &&
+               attachment->getTextureImageIndex().getType() == gl::TextureType::_3D;
+    };
+
+    for (size_t colorIndex : state.getColorAttachmentsMask())
+    {
+        if (is3DTexture(state.getColorAttachment(colorIndex)))
+        {
+            return true;
+        }
+    }
+
+    return is3DTexture(state.getDepthAttachment()) || is3DTexture(state.getStencilAttachment());
+}
+
 FramebufferGL::FramebufferGL(const gl::FramebufferState &data,
                              GLuint id,
                              bool emulatedAlpha,
@@ -618,6 +641,7 @@ FramebufferGL::FramebufferGL(const gl::FramebufferState &data,
     : FramebufferImpl(data),
       mFramebufferID(id),
       mHasEmulatedAlphaAttachment(emulatedAlpha),
+      mHas3DTextureAttachment(false),
       mHasSyncedAttachments(false),
       mAppliedEnabledDrawBuffers(1),
       mFunctions(functions),
@@ -667,7 +691,8 @@ angle::Result FramebufferGL::invalidate(const gl::Context *context,
 
     const angle::FeaturesGL &features = GetFeaturesGL(context);
     const bool skipInvalidate =
-        features.dontInvalidateIncompleteFBOs.enabled && !checkStatus(context).isComplete();
+        (features.finishBeforeRenderingTo3DTextureAttachment.enabled && mHas3DTextureAttachment) ||
+        (features.dontInvalidateIncompleteFBOs.enabled && !checkStatus(context).isComplete());
 
     // Since this function is just a hint, only call a native function if it exists.
     if (!skipInvalidate && (functions->invalidateFramebuffer || functions->discardFramebufferEXT))
@@ -715,7 +740,8 @@ angle::Result FramebufferGL::invalidateSub(const gl::Context *context,
 
     const angle::FeaturesGL &features = GetFeaturesGL(context);
     const bool skipInvalidate =
-        features.dontInvalidateIncompleteFBOs.enabled && !checkStatus(context).isComplete();
+        (features.finishBeforeRenderingTo3DTextureAttachment.enabled && mHas3DTextureAttachment) ||
+        (features.dontInvalidateIncompleteFBOs.enabled && !checkStatus(context).isComplete());
 
     // Since this function is just a hint and not available until OpenGL 4.3, only call it if it is
     // available.
@@ -1335,7 +1361,8 @@ angle::Result FramebufferGL::blit(const gl::Context *context,
     // Enable FRAMEBUFFER_SRGB if needed
     stateManager->setFramebufferSRGBEnabledForFramebuffer(context, true, this);
 
-    GLenum blitMask = mask;
+    GLenum blitMask         = mask;
+    bool didManualColorBlit = false;
     if (needManualColorBlit && (mask & GL_COLOR_BUFFER_BIT) && readAttachmentSamples <= 1)
     {
         BlitGL *blitter = GetBlitGL(context);
@@ -1343,6 +1370,7 @@ angle::Result FramebufferGL::blit(const gl::Context *context,
                                                      sourceArea, destArea, filter,
                                                      !mHasEmulatedAlphaAttachment));
         blitMask &= ~GL_COLOR_BUFFER_BIT;
+        didManualColorBlit = true;
     }
 
     if (blitMask == 0)
@@ -1376,8 +1404,18 @@ angle::Result FramebufferGL::blit(const gl::Context *context,
         }
     }
 
-    if (features.finishBeforeBlitFramebufferMultiAttachment.enabled)
+    if (didManualColorBlit && features.finishBeforeRenderingTo3DTextureAttachment.enabled &&
+        mHas3DTextureAttachment)
     {
+        // Drain the shader color blit above before the remaining depth/stencil blit.
+        ANGLE_TRY(contextGL->finish(context));
+    }
+    else if (features.finishBeforeBlitFramebufferMultiAttachment.enabled &&
+             (!features.finishBeforeRenderingTo3DTextureAttachment.enabled ||
+              !mHas3DTextureAttachment))
+    {
+        // Skip when finishBeforeRenderingTo3DTextureAttachment already finished in
+        // ContextGL::syncState() for Command::Blit.
         bool needFinish = false;
         if (destFramebuffer->getState().getColorAttachmentsMask().count() > 1)
         {
@@ -2030,7 +2068,8 @@ angle::Result FramebufferGL::syncState(const gl::Context *context,
 
     if (attachmentsDirty)
     {
-        mHasSyncedAttachments = true;
+        mHasSyncedAttachments   = true;
+        mHas3DTextureAttachment = Has3DTextureAttachment(mState);
     }
 
     if (attachment && mState.id() == context->getState().getDrawFramebuffer()->id())

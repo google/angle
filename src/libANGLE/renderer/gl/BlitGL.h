@@ -82,7 +82,8 @@ class BlitGL : angle::NonCopyable
                                             const gl::Rectangle &sourceArea,
                                             const gl::Rectangle &destArea,
                                             GLenum filter,
-                                            bool writeAlpha);
+                                            bool writeAlpha,
+                                            bool finishBeforeDraw);
 
     angle::Result blitColorBufferWithShader(const gl::Context *context,
                                             const gl::Framebuffer *source,
