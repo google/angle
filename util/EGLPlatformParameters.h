@@ -30,7 +30,6 @@ enum class GLESDriverType
     AngleVulkanSecondariesEGL,
     SystemEGL,
     SystemWGL,
-    ZinkEGL,
 };
 
 // The ANGLE test suite with all the various front/backend combinations can be instantiated for

@@ -54,7 +54,6 @@ bool IsQualcomm();
 bool IsSwiftshaderDevice();
 bool IsIntelUHD630Mobile();
 
-bool HasMesa();
 
 bool IsPlatformAvailable(const PlatformParameters &param);
 

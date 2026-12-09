@@ -416,8 +416,6 @@ declare_args() {
 
   angle_build_vulkan_system_info = angle_has_build && !angle_is_winuwp
 
-  angle_build_mesa = false
-
   # Android platform's addTraceEvent ignores the timestamp and time() is a
   # relatively heavy call.
   angle_trace_events_ignore_timestamp = is_android && angle_standalone

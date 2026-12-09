@@ -408,10 +408,6 @@ if (is_win || is_linux || is_chromeos || is_android || is_fuchsia || is_apple) {
       data += [ "$android_test_runner_script" ]
     }
 
-    if (angle_build_mesa) {
-      data_deps += [ "$angle_root/third_party/mesa" ]
-    }
-
     if (is_fuchsia) {
       # TODO(crbug.com/1185811): Investigate removing the requirement for
       # job_policy_ambient_mark_vmo_exec.
@@ -791,9 +787,6 @@ if (build_angle_perftests) {
       "//testing:run_perf_test",
     ]
 
-    if (angle_build_mesa) {
-      data_deps += [ "$angle_root/third_party/mesa" ]
-    }
     if (angle_standalone && angle_enable_vulkan && is_android) {
       data_deps += [ ":wrap_android_blobcache_perf" ]
     }

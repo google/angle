@@ -110,11 +110,6 @@ bool IsSystemEGLConfigSupported(const PlatformParameters &param, OSWindow *osWin
 #endif
 }
 
-bool IsZinkEGLConfigSupported(const PlatformParameters &param, OSWindow *osWindow)
-{
-    return IsEGLConfigSupported(param, osWindow, ANGLE_MESA_EGL_LIBRARY_NAME);
-}
-
 bool IsAndroidDevice(const std::string &deviceName)
 {
     if (!IsAndroid())
@@ -396,15 +391,6 @@ bool IsQualcomm()
            IsPixel4XL();
 }
 
-bool HasMesa()
-{
-#if defined(ANGLE_HAS_MESA)
-    return true;
-#else
-    return false;
-#endif  // defined(ANGLE_HAS_MESA)
-}
-
 bool IsConfigAllowlisted(const SystemInfo &systemInfo, const PlatformParameters &param)
 {
     VendorID vendorID =
@@ -565,8 +551,6 @@ bool IsConfigAllowlisted(const SystemInfo &systemInfo, const PlatformParameters 
         {
             case GLESDriverType::SystemWGL:
                 return false;
-            case GLESDriverType::ZinkEGL:
-                return HasMesa();
             default:
                 break;
         }
@@ -649,9 +633,6 @@ bool IsConfigSupported(const PlatformParameters &param)
                 break;
             case GLESDriverType::SystemWGL:
                 result = IsSystemWGLConfigSupported(param, osWindow);
-                break;
-            case GLESDriverType::ZinkEGL:
-                result = IsZinkEGLConfigSupported(param, osWindow);
                 break;
         }
 
@@ -815,11 +796,6 @@ GLESDriverType GetDriverTypeFromString(const char *driverName, GLESDriverType de
     if (ANGLE_UNSAFE_TODO(strcmp(driverName, "angle-vulkan-secondaries")) == 0)
     {
         return GLESDriverType::AngleVulkanSecondariesEGL;
-    }
-
-    if (ANGLE_UNSAFE_TODO(strcmp(driverName, "zink")) == 0)
-    {
-        return GLESDriverType::ZinkEGL;
     }
 
     if (ANGLE_UNSAFE_TODO(strcmp(driverName, "native")) == 0 ||

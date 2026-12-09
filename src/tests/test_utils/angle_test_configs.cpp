@@ -177,9 +177,6 @@ std::ostream &operator<<(std::ostream &stream, const PlatformParameters &pp)
         case GLESDriverType::SystemEGL:
             stream << GetRendererName(pp.eglParameters.renderer);
             break;
-        case GLESDriverType::ZinkEGL:
-            stream << "Zink";
-            break;
         default:
             stream << "Error";
             break;
@@ -790,31 +787,6 @@ PlatformParameters ES2_WEBGPU()
 PlatformParameters ES3_WEBGPU()
 {
     return PlatformParameters(3, 0, egl_platform::WEBGPU());
-}
-
-PlatformParameters ES1_Zink()
-{
-    return PlatformParameters(1, 0, GLESDriverType::ZinkEGL);
-}
-
-PlatformParameters ES2_Zink()
-{
-    return PlatformParameters(2, 0, GLESDriverType::ZinkEGL);
-}
-
-PlatformParameters ES3_Zink()
-{
-    return PlatformParameters(3, 0, GLESDriverType::ZinkEGL);
-}
-
-PlatformParameters ES31_Zink()
-{
-    return PlatformParameters(3, 1, GLESDriverType::ZinkEGL);
-}
-
-PlatformParameters ES32_Zink()
-{
-    return PlatformParameters(3, 2, GLESDriverType::ZinkEGL);
 }
 
 }  // namespace angle

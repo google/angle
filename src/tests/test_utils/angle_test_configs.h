@@ -202,11 +202,6 @@ PlatformParameters ES32_ANGLE_Vulkan_Secondaries();
 PlatformParameters ES2_WEBGPU();
 PlatformParameters ES3_WEBGPU();
 
-PlatformParameters ES1_Zink();
-PlatformParameters ES2_Zink();
-PlatformParameters ES3_Zink();
-PlatformParameters ES31_Zink();
-PlatformParameters ES32_Zink();
 
 const char *GetNativeEGLLibraryNameWithExtension();
 

@@ -638,7 +638,6 @@ void ANGLETestBase::initOSWindow()
         case GLESDriverType::AngleEGL:
         case GLESDriverType::AngleVulkanSecondariesEGL:
         case GLESDriverType::SystemEGL:
-        case GLESDriverType::ZinkEGL:
         {
             mFixture->eglWindow =
                 EGLWindow::New(mCurrentParams->majorVersion, mCurrentParams->minorVersion);
@@ -1923,7 +1922,6 @@ Optional<angle::GLESDriverType> ANGLETestBase::mLastLoadedDriver;
 
 std::unique_ptr<Library> ANGLETestEnvironment::gAngleEGLLibrary;
 std::unique_ptr<Library> ANGLETestEnvironment::gAngleVulkanSecondariesEGLLibrary;
-std::unique_ptr<Library> ANGLETestEnvironment::gMesaEGLLibrary;
 std::unique_ptr<Library> ANGLETestEnvironment::gSystemEGLLibrary;
 std::unique_ptr<Library> ANGLETestEnvironment::gSystemWGLLibrary;
 
@@ -1947,8 +1945,6 @@ Library *ANGLETestEnvironment::GetDriverLibrary(angle::GLESDriverType driver)
             return GetSystemEGLLibrary();
         case angle::GLESDriverType::SystemWGL:
             return GetSystemWGLLibrary();
-        case angle::GLESDriverType::ZinkEGL:
-            return GetMesaEGLLibrary();
         default:
             return nullptr;
     }
@@ -1977,19 +1973,6 @@ Library *ANGLETestEnvironment::GetAngleVulkanSecondariesEGLLibrary()
     }
 #endif  // defined(ANGLE_USE_UTIL_LOADER)
     return gAngleVulkanSecondariesEGLLibrary.get();
-}
-
-// static
-Library *ANGLETestEnvironment::GetMesaEGLLibrary()
-{
-#if defined(ANGLE_USE_UTIL_LOADER)
-    if (!gMesaEGLLibrary)
-    {
-        gMesaEGLLibrary.reset(
-            OpenSharedLibrary(ANGLE_MESA_EGL_LIBRARY_NAME, SearchType::ModuleDir));
-    }
-#endif  // defined(ANGLE_USE_UTIL_LOADER)
-    return gMesaEGLLibrary.get();
 }
 
 // static

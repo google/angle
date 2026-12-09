@@ -130,9 +130,6 @@ if (angle_build_all) {
       # OpenCL through Vulkan in ANGLE requires clspv for online compiler
       deps += [ "$angle_clspv_dir:clspv" ]
     }
-    if (angle_build_mesa) {
-      deps += [ "$angle_root/third_party/mesa" ]
-    }
     data_deps = [ "$angle_root/infra/orchestrator:orchestrator_all" ]
   }
 }
@@ -312,10 +309,6 @@ config("internal_config") {
 
   if (angle_debug_layers_enabled) {
     defines += [ "ANGLE_DEBUG_LAYERS_ENABLED" ]
-  }
-
-  if (angle_build_mesa) {
-    defines += [ "ANGLE_HAS_MESA" ]
   }
 
   if (angle_standalone || build_with_chromium) {
@@ -1504,8 +1497,6 @@ config("library_name_config") {
   defines = [
     "ANGLE_EGL_LIBRARY_NAME=\"${_egllib}\"",
     "ANGLE_GLESV2_LIBRARY_NAME=\"${_angle_glesv2_library_name}\"",
-    "ANGLE_MESA_EGL_LIBRARY_NAME=\"mesa/src/egl/libEGL\"",
-    "ANGLE_MESA_GLESV2_LIBRARY_NAME=\"mesa/src/mapi/es2api/libGLESv2\"",
     "ANGLE_VULKAN_SECONDARIES_EGL_LIBRARY_NAME=\"${_vk2egllib}\"",
     "ANGLE_VULKAN_SECONDARIES_GLESV2_LIBRARY_NAME=\"${_angle_glesv2_vulkan_secondaries_library_name}\"",
   ]
