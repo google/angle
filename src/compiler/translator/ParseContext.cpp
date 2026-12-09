@@ -7990,7 +7990,8 @@ TIntermTyped *TParseContext::addIndexExpression(TIntermTyped *baseExpression,
         }
         else if (effectivelyIndexedExpression->isArray())
         {
-            TBasicType elementType = effectivelyIndexedExpression->getType().getBasicType();
+            const TType &baseType  = effectivelyIndexedExpression->getType();
+            TBasicType elementType = baseType.getBasicType();
 
             // Note: In Section 12.30 of the ESSL 3.00 spec on p143-144:
             //
@@ -8002,7 +8003,8 @@ TIntermTyped *TParseContext::addIndexExpression(TIntermTyped *baseExpression,
             //
             //   RESOLUTION: No. Arrays of samplers may only be indexed by constant-
             //   integral-expressions.
-            if (IsSampler(elementType) && !allowUniformIndices && mShaderVersion > 100)
+            if ((IsSampler(elementType) || baseType.isStructureContainingSamplers()) &&
+                !allowUniformIndices && mShaderVersion > 100)
             {
                 error(location, "array index for samplers must be constant integral expressions",
                       "[");

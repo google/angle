@@ -12677,6 +12677,66 @@ void main() { gl_SecondaryFragDataEXT[u] = vec4(1.0); })",
     }
 }
 
+// Test that non-constant indexing of arrays of structs containing samplers is rejected in
+// ESSL 3.00, while constant indexing is allowed.
+TEST_P(GLSLValidationTest_ES3, StructContainingSamplerNonConstIndex)
+{
+    constexpr char kSamplerError[] =
+        "array index for samplers must be constant integral expressions";
+
+    // Uniform index.
+    validateError(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+struct SamplerBox { sampler2D tex; };
+uniform SamplerBox target[2];
+uniform int u;
+out vec4 o;
+void main() { o = texture(target[u].tex, vec2(0.5)); })",
+                  kSamplerError);
+
+    // Loop index.
+    validateError(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+struct SamplerBox { sampler2D tex; };
+uniform SamplerBox target[2];
+out vec4 o;
+void main() {
+    o = vec4(0.0);
+    for (int i = 0; i < 2; ++i) { o += texture(target[i].tex, vec2(0.5)); }
+})",
+                  kSamplerError);
+
+    // Passed to a helper function.
+    validateError(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+struct SamplerBox { sampler2D tex; };
+uniform SamplerBox target[2];
+uniform int u;
+out vec4 o;
+vec4 sampleBox(SamplerBox b) { return texture(b.tex, vec2(0.5)); }
+void main() { o = sampleBox(target[u]); })",
+                  kSamplerError);
+
+    // Nested struct containing a sampler.
+    validateError(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+struct Inner { sampler2D tex; };
+struct Outer { Inner inner; };
+uniform Outer target[2];
+uniform int u;
+out vec4 o;
+void main() { o = texture(target[u].inner.tex, vec2(0.5)); })",
+                  kSamplerError);
+
+    // Constant index is still allowed.
+    validateSuccess(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+struct SamplerBox { sampler2D tex; };
+uniform SamplerBox target[2];
+out vec4 o;
+void main() { o = texture(target[1].tex, vec2(0.5)); })");
+}
+
 class GLSLValidationTest_ES3_LimitVaryings : public GLSLValidationTest_ES3
 {};
 

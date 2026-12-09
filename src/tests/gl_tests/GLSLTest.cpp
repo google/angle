@@ -8585,9 +8585,12 @@ void main()
 
 // Test that samplers in structs can be used on the right-hand side of a comma, where the expression
 // has side effect.
-TEST_P(GLSLTest_ES3, SamplerInStructRHSOfCommaWithSideEffect)
+TEST_P(GLSLTest_ES31, SamplerInStructRHSOfCommaWithSideEffect)
 {
-    constexpr char kFS[] = R"(#version 300 es
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_gpu_shader5"));
+
+    constexpr char kFS[] = R"(#version 310 es
+#extension GL_EXT_gpu_shader5 : require
 precision mediump float;
 uniform struct {
     sampler2D n;
@@ -8613,19 +8616,22 @@ void main()
                  c11 == 11 && c22 == 22 && c43 == 43) * allOnes;
 })";
 
-    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
-    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    ANGLE_GL_PROGRAM(program, essl31_shaders::vs::Simple(), kFS);
+    drawQuad(program, essl31_shaders::PositionAttrib(), 0.5f);
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::white);
 }
 
 // Test that samplers in structs can be used on the right-hand side of a comma, where the expression
 // has side effect, and that the struct field can be selected on the comma expression.
-TEST_P(GLSLTest_ES3, SamplerInStructRHSOfCommaWithSideEffectWithSelectField)
+TEST_P(GLSLTest_ES31, SamplerInStructRHSOfCommaWithSideEffectWithSelectField)
 {
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_gpu_shader5"));
+
     // Only correctly handled by the IR.
     ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::UseIr));
 
-    constexpr char kFS[] = R"(#version 300 es
+    constexpr char kFS[] = R"(#version 310 es
+#extension GL_EXT_gpu_shader5 : require
 precision mediump float;
 uniform struct {
     sampler2D n;
@@ -8641,8 +8647,8 @@ void main()
     color = vec4(i == 7, 0, 0, 1) - zero - zero2;
 })";
 
-    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
-    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    ANGLE_GL_PROGRAM(program, essl31_shaders::vs::Simple(), kFS);
+    drawQuad(program, essl31_shaders::PositionAttrib(), 0.5f);
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
 }
 
@@ -8713,9 +8719,12 @@ void main()
 
 // Test that structs with samplers can be used on the right-hand side of a comma, where the
 // expression has side effect, and the whole thing is indexed
-TEST_P(GLSLTest_ES3, StructWithSamplerRHSOfCommaWithSideEffectAndIndexed)
+TEST_P(GLSLTest_ES31, StructWithSamplerRHSOfCommaWithSideEffectAndIndexed)
 {
-    constexpr char kFS[] = R"(#version 300 es
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_gpu_shader5"));
+
+    constexpr char kFS[] = R"(#version 310 es
+#extension GL_EXT_gpu_shader5 : require
 precision mediump float;
 uniform struct {
     sampler2D n;
@@ -8730,7 +8739,7 @@ void main()
     color.w = float(i == 3);
 })";
 
-    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    ANGLE_GL_PROGRAM(program, essl31_shaders::vs::Simple(), kFS);
     glUseProgram(program);
 
     glUniform2f(glGetUniformLocation(program, "s[0].c"), 0.1, 0.2);
@@ -8738,7 +8747,7 @@ void main()
     glUniform2f(glGetUniformLocation(program, "s[2].c"), 0.5, 0.6);
     glUniform2f(glGetUniformLocation(program, "s[3].c"), 0.7, 0.8);
 
-    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    drawQuad(program, essl31_shaders::PositionAttrib(), 0.5f);
 
     // Only correctly handled by the IR.  The test is run this far to make sure compilation itself
     // doesn't crash with AST.
@@ -8749,9 +8758,12 @@ void main()
 
 // Test standalone expression selecting a struct field that is itself a struct with only samplers,
 // and where the index of this expression has a side effect.
-TEST_P(GLSLTest_ES3, StructWithSamplerOnlyFieldVsSideEffectInArrayIndex)
+TEST_P(GLSLTest_ES31, StructWithSamplerOnlyFieldVsSideEffectInArrayIndex)
 {
-    constexpr char kFS[] = R"(#version 300 es
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_gpu_shader5"));
+
+    constexpr char kFS[] = R"(#version 310 es
+#extension GL_EXT_gpu_shader5 : require
 precision mediump float;
 struct S { sampler2D s; };
 struct SF {
@@ -8782,8 +8794,8 @@ void main()
     color = result;
 })";
 
-    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
-    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    ANGLE_GL_PROGRAM(program, essl31_shaders::vs::Simple(), kFS);
+    drawQuad(program, essl31_shaders::PositionAttrib(), 0.5f);
 
     // Only correctly handled by the IR.  The test is run this far to make sure compilation itself
     // doesn't crash with AST.
@@ -31226,80 +31238,6 @@ void main()
         EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green) << "Failed for " << builtin;
         ASSERT_GL_NO_ERROR();
     }
-}
-
-// Test that out-of-bounds dynamic indexing of non-sampler members in a struct containing samplers
-// is properly clamped even under a dominating UB branch.
-TEST_P(WebGL2GLSLTest, StructContainingSamplerOutOfBoundsClampWithTextureSizeBranch)
-{
-    constexpr char kStructSamplerFS[] = R"(#version 300 es
-precision highp float;
-precision highp int;
-struct S
-{
-    uvec4 v;
-    sampler2D t;
-};
-uniform S u_s[4];
-uniform sampler2D u_tex;
-uniform uvec4 u_params;
-out vec4 outColor;
-void main()
-{
-    uint scratch[8];
-    for (int k = 0; k < 8; k++)
-    {
-        scratch[k] = u_params.z;
-    }
-    uint index = u_params.y + uint(gl_FragCoord.x) * 0u;
-    if (index > 3u)
-    {
-        ivec2 sz = textureSize(u_tex, 32);
-        scratch[(sz.x > 0) ? 7u : 0u] = 0u;
-    }
-    uvec4 val = u_s[index].v + uvec4(scratch[u_params.z & 7u] & u_params.z);
-    vec4 texVal = texture(u_s[3].t, vec2(0.5));
-    bool ok = (val == uvec4(40u, 41u, 42u, 43u)) && (texVal.g > 0.5) && (texVal.r < 0.5);
-    outColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
-})";
-
-    std::array<GLTexture, 4> tex;
-    const std::array<GLColor, 4> texColors = {GLColor::red, GLColor::blue, GLColor::yellow,
-                                              GLColor::green};
-    for (int i = 0; i < 4; ++i)
-    {
-        glActiveTexture(GL_TEXTURE0 + i);
-        glBindTexture(GL_TEXTURE_2D, tex[i]);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &texColors[i]);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    }
-
-    GLTexture ubTex;
-    glActiveTexture(GL_TEXTURE4);
-    glBindTexture(GL_TEXTURE_2D, ubTex);
-    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 4, 4);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    ASSERT_GL_NO_ERROR();
-
-    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kStructSamplerFS);
-    glUseProgram(program);
-    for (int i = 0; i < 4; ++i)
-    {
-        std::string vName = "u_s[" + std::to_string(i) + "].v";
-        std::string tName = "u_s[" + std::to_string(i) + "].t";
-        GLuint base       = static_cast<GLuint>((i + 1) * 10);
-        glUniform4ui(glGetUniformLocation(program, vName.c_str()), base, base + 1, base + 2,
-                     base + 3);
-        glUniform1i(glGetUniformLocation(program, tName.c_str()), i);
-    }
-    glUniform1i(glGetUniformLocation(program, "u_tex"), 4);
-    glUniform4ui(glGetUniformLocation(program, "u_params"), 5, 6, 0, 0);
-
-    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f, 1.0f, true);
-    ASSERT_GL_NO_ERROR();
-    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
 }
 
 // Test that out-of-bounds loop indexing into WebGL1 sampler arrays, structs containing samplers,
