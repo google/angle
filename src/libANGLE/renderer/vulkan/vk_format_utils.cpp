@@ -161,9 +161,11 @@ void Format::initImageFallback(Renderer *renderer, angle::Span<const ImageFormat
 
     SupportTest testFunction    = HasNonRenderableTextureFormatSupport;
     const angle::Format &format = angle::Format::Get(info[0].format);
-    if (!IsFilterableFormat(format))
+    if (!IsFilterableFormat(format) || format.hasDepthOrStencilBits())
     {
-        // Integer formats don't support filtering in GL, so don't test for it.
+        // Integer and depth/stencil formats don't support linear filtering in GL, so don't test
+        // for it.  Depth/stencil formats also require attachment support and never use a separate
+        // renderable fallback format.
         // Filtering of 32-bit float textures is not supported on Android, and
         // it's enabled by the extension OES_texture_float_linear, which is
         // enabled automatically by examining format capabilities.
@@ -189,6 +191,12 @@ void Format::initImageFallback(Renderer *renderer, angle::Span<const ImageFormat
         i                              = FindSupportedFormat(renderer, info, skip, testFunction);
         mActualRenderableImageFormatID = info[i].format;
     }
+
+    // Depth, stencil, and depth/stencil formats always use the same format for sampling and
+    // rendering.
+    ASSERT(!format.hasDepthOrStencilBits() ||
+           mActualRenderableImageFormatID == angle::FormatID::NONE ||
+           mActualRenderableImageFormatID == mActualSampleOnlyImageFormatID);
 }
 
 void Format::initBufferFallback(Renderer *renderer, angle::Span<const BufferFormatInitInfo> info)
@@ -296,6 +304,9 @@ void FormatTable::initialize(Renderer *renderer, gl::TextureCapsMap *outTextureC
             // getActualFormatID() will be simpler.
             format.mActualRenderableImageFormatID = format.mActualSampleOnlyImageFormatID;
         }
+
+        ASSERT(!intendedAngleFormat.hasDepthOrStencilBits() ||
+               !format.hasRenderableImageFallbackFormat());
 
         gl::TextureCaps textureCaps;
         FillTextureFormatCaps(renderer, format.mActualSampleOnlyImageFormatID, &textureCaps);

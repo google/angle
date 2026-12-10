@@ -3051,10 +3051,13 @@ class ImageHelper final : public Resource, public angle::Subject
     void restoreSubresourceStencilContent(gl::OwnerLevel level,
                                           gl::OwnerLayer layerIndex,
                                           uint32_t layerCount);
+    // Converts the staged buffer and image updates of |levels| that are in |srcFormatID| to
+    // |dstFormatID|.  For cube maps, |levels| is indexed by face; otherwise only index 0 is used.
     angle::Result reformatStagedUpdates(ContextVk *contextVk,
                                         angle::FormatID srcFormatID,
                                         angle::FormatID dstFormatID,
-                                        gl::TextureType dstTextureType);
+                                        gl::TextureType dstTextureType,
+                                        const gl::CubeFaceArray<gl::TexLevelMask> &levels);
 
     void setAcquireNextImageSemaphore(VkSemaphore semaphore)
     {
@@ -3230,11 +3233,13 @@ class ImageHelper final : public Resource, public angle::Subject
     angle::Result reformatStagedBufferUpdates(ContextVk *contextVk,
                                               const angle::Format &srcFormat,
                                               const angle::Format &dstFormat,
-                                              gl::TextureType dstTextureType);
+                                              gl::TextureType dstTextureType,
+                                              const gl::CubeFaceArray<gl::TexLevelMask> &levels);
     angle::Result reformatStagedImageUpdates(ContextVk *contextVk,
                                              const angle::Format &srcFormat,
                                              const angle::Format &dstFormat,
-                                             gl::TextureType dstTextureType);
+                                             gl::TextureType dstTextureType,
+                                             const gl::CubeFaceArray<gl::TexLevelMask> &levels);
     angle::Result reformatStagedImageUpdateBatch(ContextVk *contextVk,
                                                  const angle::Format &srcFormat,
                                                  const angle::Format &dstFormat,

@@ -109,6 +109,82 @@ class CopyTextureTest : public ANGLETest<>
         EXPECT_EQ(expectedUniqueValues[3], uniqueValues[3].size());
     }
 
+    enum class CopyType
+    {
+        CopyTexture,
+        CopySubTexture,
+    };
+
+    void testNonBaseLevelDifferentFormatPreservesBaseLevel(CopyType copyType,
+                                                           GLenum format,
+                                                           GLenum type,
+                                                           GLboolean flipY)
+    {
+        ANGLE_SKIP_TEST_IF(!checkExtensions());
+
+        constexpr GLsizei kSize     = 32;
+        constexpr GLsizei kHalfSize = kSize / 2;
+
+        ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Texture2D(), essl1_shaders::fs::Texture2D());
+        const GLint textureLoc = glGetUniformLocation(program, essl1_shaders::Texture2DUniform());
+        ASSERT_NE(-1, textureLoc);
+
+        // Create and upload the RGBA8 source texture before uploading to the destination texture so
+        // the destination texture's base-level upload remains staged.
+        const std::vector<GLColor> srcData(kHalfSize * kHalfSize, GLColor::blue);
+        GLTexture srcTex;
+        glBindTexture(GL_TEXTURE_2D, srcTex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kHalfSize, kHalfSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     srcData.data());
+        ASSERT_GL_NO_ERROR();
+
+        // 0xF00F in GL_UNSIGNED_SHORT_4_4_4_4 is solid red (255, 0, 0, 255).
+        const std::vector<GLushort> level0Red(kSize * kSize, 0xF00F);
+
+        GLTexture dstTex;
+        glBindTexture(GL_TEXTURE_2D, dstTex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4,
+                     level0Red.data());
+
+        if (copyType == CopyType::CopySubTexture)
+        {
+            glTexImage2D(GL_TEXTURE_2D, 1, format, kHalfSize, kHalfSize, 0, format, type, nullptr);
+            ASSERT_GL_NO_ERROR();
+            glCopySubTextureCHROMIUM(srcTex, 0, GL_TEXTURE_2D, dstTex, 1, 0, 0, 0, 0, kHalfSize,
+                                     kHalfSize, flipY, GL_FALSE, GL_FALSE);
+        }
+        else
+        {
+            ASSERT_GL_NO_ERROR();
+            glCopyTextureCHROMIUM(srcTex, 0, GL_TEXTURE_2D, dstTex, 1, format, type, flipY,
+                                  GL_FALSE, GL_FALSE);
+        }
+        ASSERT_GL_NO_ERROR();
+
+        // Verify level 0 via sampling.
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, kSize, kSize);
+        glUseProgram(program);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, dstTex);
+        glUniform1i(textureLoc, 0);
+        drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::red);
+
+        // Verify level 0 via FBO attachment readback.
+        GLFramebuffer readFbo;
+        glBindFramebuffer(GL_FRAMEBUFFER, readFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dstTex, 0);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::red);
+    }
+
     void testSrgbToRgb(GLenum internalformat, GLenum format)
     {
         struct TestCase
@@ -4183,9 +4259,50 @@ TEST_P(CopyTextureTestES3, CopySubTextureExternalToSRGBWithBoundPbo)
     ASSERT_EGL_SUCCESS();
 }
 
+// Test that glCopyTextureCHROMIUM into a non-base GL_LUMINANCE level preserves staged base-level
+// data when the base level's format switches to its renderable fallback format.
+TEST_P(CopyTextureTest, NonBaseLevelDifferentFormatPreservesBaseLevelLuminance)
+{
+    testNonBaseLevelDifferentFormatPreservesBaseLevel(CopyType::CopyTexture, GL_LUMINANCE,
+                                                      GL_UNSIGNED_BYTE, GL_FALSE);
+}
+
+// Test that glCopyTextureCHROMIUM with flipY into a non-base GL_RGBA level preserves staged
+// base-level data when the base level switches to its renderable fallback format.
+TEST_P(CopyTextureTest, NonBaseLevelDifferentFormatPreservesBaseLevelRGBAFlipY)
+{
+    testNonBaseLevelDifferentFormatPreservesBaseLevel(CopyType::CopyTexture, GL_RGBA,
+                                                      GL_UNSIGNED_BYTE, GL_TRUE);
+}
+
+// Test that glCopyTextureCHROMIUM into a non-base GL_RGB5_A1 level preserves staged base-level
+// data when the base level switches to its renderable fallback format.
+TEST_P(CopyTextureTest, NonBaseLevelDifferentFormatPreservesBaseLevelRGB5A1)
+{
+    testNonBaseLevelDifferentFormatPreservesBaseLevel(CopyType::CopyTexture, GL_RGBA,
+                                                      GL_UNSIGNED_SHORT_5_5_5_1, GL_FALSE);
+}
+
+// Test that glCopySubTextureCHROMIUM with flipY into a non-base GL_LUMINANCE level preserves
+// staged base-level data when the base level switches to its renderable fallback format.
+TEST_P(CopyTextureTest, NonBaseLevelDifferentFormatPreservesBaseLevelSubLuminanceFlipY)
+{
+    testNonBaseLevelDifferentFormatPreservesBaseLevel(CopyType::CopySubTexture, GL_LUMINANCE,
+                                                      GL_UNSIGNED_BYTE, GL_TRUE);
+}
+
+// Test that glCopySubTextureCHROMIUM into a non-base GL_RGB5_A1 level preserves staged base-level
+// data when the base level switches to its renderable fallback format.
+TEST_P(CopyTextureTest, NonBaseLevelDifferentFormatPreservesBaseLevelSubRGB5A1)
+{
+    testNonBaseLevelDifferentFormatPreservesBaseLevel(CopyType::CopySubTexture, GL_RGBA,
+                                                      GL_UNSIGNED_SHORT_5_5_5_1, GL_FALSE);
+}
+
 ANGLE_INSTANTIATE_TEST_ES2_AND(
     CopyTextureTest,
     ES2_VULKAN_SWIFTSHADER().enable(Feature::ForceRenderableFallbackFormat));
+
 ANGLE_INSTANTIATE_TEST_COMBINE_6(
     CopyTextureVariationsTest,
     CopyTextureVariationsTestPrint,

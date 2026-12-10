@@ -3085,6 +3085,13 @@
 438268609 WGPU : CopyTextureVariationsTest.Copy*Texture/ES2_WebGPU__AToRGB* = SKIP
 438268609 WGPU : CopyTextureVariationsTest.Copy*Texture/ES2_WebGPU__LToRGB* = SKIP
 438268609 WGPU : CopyTextureVariationsTest.Copy*Texture/ES2_WebGPU__LAToRGB* = SKIP
+// If the texture's image is not yet created, WGPU copies create it based on the format and size of
+// the copy destination instead of the base level, so the staged data of the base level is lost.
+438268609 WGPU : CopyTexImageTest.NonBaseLevelDifferentFormatPreservesBaseLevel*/* = SKIP
+438268609 WGPU : CopyTexImageTest.CopySubImageNonBaseLevelDifferentFormatPreservesBaseLevel*/* = SKIP
+438268609 WGPU : CopyTexImageTest.NonBaseLevelDifferentFormatPreservesCubemapBaseLevel/* = SKIP
+438268609 WGPU : CopyTexImageTestRobustResourceInit.NonBaseLevelDifferentFormatPreservesBaseLevel/* = SKIP
+438268609 WGPU : CopyTextureTest.NonBaseLevelDifferentFormatPreservesBaseLevel*/* = SKIP
 
 // WebGPU/Dawn default buffer allocation limit (256MB) is smaller than the 512MB required for this test.
 522063116 WGPU : VertexAttributeTest.VertexBufferConversionOverflow/* = SKIP

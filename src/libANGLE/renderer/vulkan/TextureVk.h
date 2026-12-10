@@ -388,9 +388,6 @@ class TextureVk : public TextureImpl, public angle::ObserverInterface
     angle::Result syncAsAttachmentRenderTarget(const gl::Context *context,
                                                GLsizei samples);
 
-    angle::Result ensureRenderableWithFormat(ContextVk *contextVk,
-                                             const vk::Format &format,
-                                             TextureUpdateResult *updateResultOut);
     angle::Result ensureRenderableIfCopyTextureCannotTransfer(ContextVk *contextVk,
                                                               const gl::InternalFormat &dstFormat,
                                                               bool unpackFlipY,

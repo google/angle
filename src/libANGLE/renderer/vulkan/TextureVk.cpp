@@ -38,9 +38,11 @@ namespace
 constexpr VkImageUsageFlags kColorAttachmentImageFlags =
     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
 
-// The image usage flags that depend on the format (see updateFormatDependentImageUsageFlags()).
+// The image usage flags that depend on the format (see updateFormatDependentImageUsageFlags() and
+// initImage()).
 constexpr VkImageUsageFlags kFormatDependentImageUsageFlags =
-    kColorAttachmentImageFlags | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    kColorAttachmentImageFlags | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+    VK_IMAGE_USAGE_HOST_TRANSFER_BIT_EXT;
 
 constexpr VkImageUsageFlags kDrawStagingImageFlags =
     vk::kImageUsageTransferBits | kColorAttachmentImageFlags;
@@ -541,6 +543,73 @@ vk::ImageFormatReinterpretability DecideFormatReinterpretability(VkImageCreateFl
         return vk::ImageFormatReinterpretability::ColorspaceOverrides;
     }
     return vk::ImageFormatReinterpretability::Full;
+}
+
+// The levels (and faces, for cube maps) of a texture that have staged updates and whose format has
+// a renderable fallback format, grouped by that format.  For non-cube-map textures, only index 0 of
+// |levels| is used.
+struct LevelsWithRenderableFallbackFormat
+{
+    const vk::Format *format;
+    gl::CubeFaceArray<gl::TexLevelMask> levels;
+};
+using RenderableFallbackLevels = std::vector<LevelsWithRenderableFallbackFormat>;
+
+// The levels are taken from the staged updates of the image, but their format is taken from the
+// level definitions.  Staged updates only record the actual format their data is encoded in, from
+// which the intended format, and thus the renderable fallback format, cannot be derived in general.
+// Every staged update of a level (or face, for cube maps) is encoded in that subresource's format,
+// as its updates are dropped when it is redefined.  Must be called before redefineLevel() so that
+// front-end |state| still matches the image, its staged updates, and mRedefinedLevels.skip (the
+// front-end only updates ImageDescs after backend calls return).
+RenderableFallbackLevels GetStagedLevelsWithRenderableFallbackFormat(vk::Renderer *renderer,
+                                                                     const gl::TextureState &state,
+                                                                     const vk::ImageHelper &image)
+{
+    RenderableFallbackLevels result;
+
+    // For cube maps, the image descs of the six faces of each level are consecutive.
+    const std::vector<gl::ImageDesc> &imageDescs = state.getImageDescs();
+    const size_t descsPerLevel =
+        state.getType() == gl::TextureType::CubeMap ? gl::kCubeFaceCount : 1;
+
+    for (size_t descIndex = 0; descIndex < imageDescs.size(); ++descIndex)
+    {
+        const gl::ImageDesc &desc = imageDescs[descIndex];
+        if (desc.size.empty())
+        {
+            continue;
+        }
+
+        const gl::OwnerLevel level =
+            state.toOwnerLevel(gl::LevelIndex(static_cast<GLint>(descIndex / descsPerLevel)));
+        if (image.getLevelUpdateCount(level) == 0)
+        {
+            continue;
+        }
+
+        const vk::Format &format = renderer->getFormat(desc.format.info->sizedInternalFormat);
+        if (!format.hasRenderableImageFallbackFormat())
+        {
+            continue;
+        }
+
+        ASSERT(level.get() < gl::IMPLEMENTATION_MAX_TEXTURE_LEVELS);
+
+        const size_t faceIndex = descIndex % descsPerLevel;
+        auto iter = std::find_if(result.begin(), result.end(),
+                                 [&format](const LevelsWithRenderableFallbackFormat &entry) {
+                                     return entry.format == &format;
+                                 });
+        if (iter == result.end())
+        {
+            result.push_back({&format, {}});
+            iter = std::prev(result.end());
+        }
+        iter->levels[faceIndex].set(level.get());
+    }
+
+    return result;
 }
 }  // anonymous namespace
 
@@ -2260,27 +2329,22 @@ angle::Result TextureVk::setStorageImpl(ContextVk *contextVk,
             contextVk->getShareGroup()->onTextureRelease(this);
         }
         mImage->releaseStagedUpdates(contextVk->getRenderer());
+        if (mImage->valid())
+        {
+            releaseImage(contextVk);
+        }
     }
 
-    // Assume all multisample texture types must be renderable.
-    if (type == gl::TextureType::_2DMultisample || type == gl::TextureType::_2DMultisampleArray)
+    // Assume all multisample and fixed-rate compressed texture types must be renderable.
+    if (type == gl::TextureType::_2DMultisample || type == gl::TextureType::_2DMultisampleArray ||
+        mState.getSurfaceCompressionFixedRate() != GL_SURFACE_COMPRESSION_FIXED_RATE_NONE_EXT)
     {
-        ANGLE_TRY(ensureRenderableWithFormat(contextVk, format, nullptr));
-    }
-
-    // Fixed rate compression
-    if (mState.getSurfaceCompressionFixedRate() != GL_SURFACE_COMPRESSION_FIXED_RATE_NONE_EXT)
-    {
-        ANGLE_TRY(ensureRenderableWithFormat(contextVk, format, nullptr));
+        ANGLE_TRY(ensureRenderable(contextVk, nullptr));
     }
 
     ANGLE_TRY(ensureImageAllocated(contextVk, format));
 
-    if (mImage->valid())
-    {
-        releaseImage(contextVk);
-    }
-
+    ASSERT(!mImage->valid());
     ASSERT(mState.getImmutableFormat());
     ASSERT(!TextureHasAnyRedefinedLevels(mRedefinedLevels.skip));
     ANGLE_TRY(initImage(contextVk, format.getIntendedFormatID(),
@@ -3230,7 +3294,10 @@ angle::Result TextureVk::reinitImageAsRenderable(ContextVk *contextVk,
 
     const bool isCubeMap = mState.getType() == gl::TextureType::CubeMap;
 
-    // The CPU conversion path requires both format conversion callbacks.
+    // The CPU conversion path only supports color images and requires both format conversion
+    // callbacks.
+    ASSERT(!srcFormat.hasDepthOrStencilBits());
+    ASSERT(!dstFormat.hasDepthOrStencilBits());
     ASSERT(srcFormat.pixelReadFunction() != nullptr);
     ASSERT(dstFormat.pixelWriteFunction() != nullptr);
 
@@ -5063,14 +5130,13 @@ angle::Result TextureVk::refreshReadImageViews(ContextVk *contextVk)
 angle::Result TextureVk::ensureRenderable(ContextVk *contextVk,
                                           TextureUpdateResult *updateResultOut)
 {
-    return ensureRenderableWithFormat(contextVk, getBaseLevelFormat(contextVk->getRenderer()),
-                                      updateResultOut);
-}
+    if (updateResultOut != nullptr)
+    {
+        *updateResultOut = TextureUpdateResult::ImageUnaffected;
+    }
 
-angle::Result TextureVk::ensureRenderableWithFormat(ContextVk *contextVk,
-                                                    const vk::Format &format,
-                                                    TextureUpdateResult *updateResultOut)
-{
+    vk::Renderer *renderer = contextVk->getRenderer();
+
     if (mRequiredFormatSupport == vk::ImageFormatSupport::Renderable)
     {
         return angle::Result::Continue;
@@ -5091,49 +5157,63 @@ angle::Result TextureVk::ensureRenderableWithFormat(ContextVk *contextVk,
         return angle::Result::Continue;
     }
 
-    if (!format.hasRenderableImageFallbackFormat())
+    // The image needs to be recreated only if its own format switches to a renderable fallback
+    // format.  Otherwise, its actual format is unchanged, and so are its contents and the updates
+    // staged to its levels.  This is regardless of the format of the level that requires the
+    // texture to be renderable (for example, the destination level of a copy), whose staged updates
+    // are converted below like those of every other level.
+    const bool respecifyImage =
+        mImage->valid() &&
+        renderer->getFormat(mImage->getIntendedFormatID()).hasRenderableImageFallbackFormat();
+
+    if (respecifyImage)
     {
-        // If there is no fallback format for renderable, then nothing to do.
-        return angle::Result::Continue;
+        // EGL image siblings and external memory should not get here.
+        ASSERT(mOwnsImage && !mImage->isBackedByExternalMemory());
+
+        // If luminance/alpha formats ever fall back for rendering, it would only be because the
+        // color attachment usage isn't specified by default.  The following wouldn't actually
+        // change the format of the LUMA image because it's always emulated with a renderable
+        // format.  If Vulkan ever introduces a LUMA format that ANGLE uses, the following code may
+        // not handle it properly.
+        ASSERT(!mImage->getIntendedFormat().isLUMA() ||
+               (mImageUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) == 0);
+
+        // respecifyImageStorage() releases the image, and stages its contents as updates in its
+        // current format.  Format-dependent usage flags are updated by initImage() when the image
+        // is recreated, preserving usage flags such as VK_IMAGE_USAGE_STORAGE_BIT.
+        ANGLE_TRY(respecifyImageStorage(contextVk));
     }
 
-    // EGL image siblings and external memory should not get here.
-    ASSERT(mOwnsImage && !mImage->isBackedByExternalMemory());
-
-    // If luminance/alpha formats ever fall back for rendering, it would only be because the
-    // color attachment usage isn't specified by default.  The following wouldn't actually change
-    // the format of the LUMA image because it's always emulated with a renderable format.  If
-    // Vulkan ever introduces a LUMA format that ANGLE uses, the following code may not handle it
-    // properly.
-    ASSERT(!format.getIntendedFormat().isLUMA() ||
-           (mImageUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) == 0);
-
-    angle::FormatID previousActualFormatID =
-        format.getActualImageFormatID(vk::ImageFormatSupport::SampleOnly);
-    angle::FormatID actualFormatID =
-        format.getActualImageFormatID(vk::ImageFormatSupport::Renderable);
-
-    // Make sure we update mImageUsage bits
-    const bool imageWasInitialized = mImage->valid();
-    ANGLE_TRY(ensureImageAllocated(contextVk, format));
-    ANGLE_TRY(respecifyImageStorage(contextVk));
-
-    if (!mImage->valid())
+    // The switch to renderable applies to the whole texture.  The staged updates of each level,
+    // including those staged from the previous image above and those of levels outside the enabled
+    // range, are encoded in the sample-only format of that level's format.  They must be converted
+    // to its renderable fallback format.  Otherwise, once the image is created in the renderable
+    // fallback format, the updates are incompatible with it and are never applied, leaving the
+    // levels uninitialized.
+    for (const LevelsWithRenderableFallbackFormat &entry :
+         GetStagedLevelsWithRenderableFallbackFormat(renderer, mState, *mImage))
     {
-        // Reformat staged buffer and image updates, including levels outside the enabled range.
-        ANGLE_TRY(mImage->reformatStagedUpdates(contextVk, previousActualFormatID, actualFormatID,
-                                                mState.getType()));
+        ANGLE_TRY(mImage->reformatStagedUpdates(
+            contextVk, entry.format->getActualImageFormatID(vk::ImageFormatSupport::SampleOnly),
+            entry.format->getActualImageFormatID(vk::ImageFormatSupport::Renderable),
+            mState.getType(), entry.levels));
     }
 
-    if (imageWasInitialized)
+    if (respecifyImage)
     {
-        ANGLE_TRY(ensureImageInitialized(contextVk, ImageMipLevels::EnabledLevels));
-        ANGLE_TRY(refreshReadImageViews(contextVk));
-    }
+        // Only recreate the image if the base level is currently defined; otherwise leave the
+        // reformatted updates staged until the base level becomes defined.
+        if (!mState.getBaseLevelDesc().size.empty())
+        {
+            ANGLE_TRY(ensureImageInitialized(contextVk, ImageMipLevels::EnabledLevels));
+            ANGLE_TRY(refreshReadImageViews(contextVk));
+        }
 
-    if (updateResultOut != nullptr)
-    {
-        *updateResultOut = TextureUpdateResult::ImageRespecified;
+        if (updateResultOut != nullptr)
+        {
+            *updateResultOut = TextureUpdateResult::ImageRespecified;
+        }
     }
 
     return angle::Result::Continue;
@@ -5157,7 +5237,7 @@ angle::Result TextureVk::ensureRenderableIfCopyTextureCannotTransfer(
             renderer, source->getImage(), dstVkFormat.getIntendedFormatID(), dstFormatID,
             dstTilingMode, unpackFlipY, unpackPremultiplyAlpha, unpackUnmultiplyAlpha))
     {
-        ANGLE_TRY(ensureRenderableWithFormat(contextVk, dstVkFormat, nullptr));
+        ANGLE_TRY(ensureRenderable(contextVk, nullptr));
     }
 
     return angle::Result::Continue;
@@ -5185,7 +5265,7 @@ angle::Result TextureVk::ensureRenderableIfCopyTexImageCannotTransfer(
                                         dstIntendedFormatID, dstActualFormatID, destTilingMode,
                                         isViewportFlipY))
     {
-        ANGLE_TRY(ensureRenderableWithFormat(contextVk, dstVkFormat, nullptr));
+        ANGLE_TRY(ensureRenderable(contextVk, nullptr));
     }
 
     return angle::Result::Continue;
