@@ -85,6 +85,7 @@ if (angle_enable_msl) {
 if (angle_enable_vulkan) {
   angle_translator_ir_sources += [
     "src/output/spirv.rs",
+    "src/transform/spirv/rewrite_depth_range.rs",
     "src/transform/spirv/rewrite_r32f_images.rs",
     "src/transform/spirv/vertex_instance_id.rs",
     "src/transform/spirv/vertex_pass1.rs",

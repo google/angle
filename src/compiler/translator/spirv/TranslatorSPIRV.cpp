@@ -823,6 +823,15 @@ bool TranslatorSPIRV::translateImpl(TIntermBlock *root,
                 return false;
             }
         }
+
+        if (packedShaderType != gl::ShaderType::Compute)
+        {
+            if (!ReplaceGLDepthRangeWithDriverUniform(this, root, driverUniforms,
+                                                      &getSymbolTable()))
+            {
+                return false;
+            }
+        }
     }
 
     if (atomicCounterCount > 0)
@@ -851,11 +860,6 @@ bool TranslatorSPIRV::translateImpl(TIntermBlock *root,
 
     if (packedShaderType != gl::ShaderType::Compute)
     {
-        if (!ReplaceGLDepthRangeWithDriverUniform(this, root, driverUniforms, &getSymbolTable()))
-        {
-            return false;
-        }
-
         // Search for the gl_ClipDistance/gl_CullDistance usage, if its used, we need to do some
         // replacements.
         bool useClipDistance = false;

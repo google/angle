@@ -501,6 +501,9 @@
 362545033 LINUX NVIDIA OPENGL : TextureCubeTestES3.SpecifyAndSampleFromBaseLevel1/* = SKIP
 // Intel/mesa does not ignore gl_Layer for non-layered framebuffers
 374790899 LINUX INTEL OPENGL : GeometryShaderTest.GLLayerIneffectiveWithoutLayeredFramebuffer/* = SKIP
+// Mesa 23.2.1 does not refresh gl_DepthRange in geometry shaders after a depth range change
+// in core profile contexts.
+595484306 LINUX INTEL OPENGL : GLSLTest_DepthRange.GeometryShader/* = SKIP
 // Base level greater than max level fails on Linux/OpenGL
 42267266 LINUX INTEL OPENGL : Texture2DTestES3.TextureBaseLevelGreaterThanMaxLevel3Levels/* = SKIP
 379758210 LINUX INTEL OPENGL : GLSLTest_ES3.SwizzledToBoolCoercion/* = SKIP
@@ -2840,6 +2843,7 @@
 42267100 AST WGPU : GLSLValidationTest.VectorScalarArithmeticWithSideEffectInLoop/* = SKIP
 42267100 AST WGPU : GLSLTestNoValidation.DepthRangeUniforms/* = SKIP
 42267100 AST WGPU : GLSLTest.DepthRangeInShader/* = SKIP
+42267100 AST WGPU : GLSLTest.DepthRangeNameCollision/* = SKIP
 42267100 AST WGPU : GLSLTest.InvertedDepthRange/* = SKIP
 42266907 WGPU : IncompleteTextureTest.IncompleteTexture2D/* = SKIP
 42266907 WGPU : IncompleteTextureTest.UpdateTexture/* = SKIP

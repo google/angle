@@ -917,6 +917,9 @@ class GLSLTest_R32fImages : public GLSLTest_ES31
     void testLoadStoreAtomicExchange(const ImageCase &imageCase);
 };
 
+class GLSLTest_DepthRange : public GLSLTest_ES31
+{};
+
 // Tests the "init output variables" ANGLE shader translator option.
 class GLSLTest_InitFragmentOutputVariables : public GLSLTest
 {
@@ -3994,9 +3997,10 @@ void main()
 
     ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), kFS);
 
-    // We need to bypass validation for this call.
-    GLint nearIndex = glGetUniformLocation(program, "gl_DepthRange.near");
-    EXPECT_EQ(-1, nearIndex);
+    // We need to bypass validation for these calls.
+    EXPECT_EQ(-1, glGetUniformLocation(program, "gl_DepthRange.near"));
+    EXPECT_EQ(-1, glGetUniformLocation(program, "gl_DepthRange.far"));
+    EXPECT_EQ(-1, glGetUniformLocation(program, "gl_DepthRange.diff"));
 
     // Test drawing does not throw an exception.
     drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
@@ -4042,23 +4046,258 @@ void main()
     const int midY   = getWindowHeight() / 2;
 
     glDepthRangef(0.0f, 1.0f);
-    drawQuad(program, "a_position", 0.5f);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
     EXPECT_PIXEL_COLOR_EQ(leftX, midY, GLColor(0, 255, 255, 255));
     EXPECT_PIXEL_COLOR_EQ(rightX, midY, GLColor(0, 255, 255, 255));
     ASSERT_GL_NO_ERROR();
 
     glDepthRangef(0.25f, 0.75f);
-    drawQuad(program, "a_position", 0.5f);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
     EXPECT_PIXEL_COLOR_NEAR(leftX, midY, GLColor(64, 191, 191, 255), 2);
     EXPECT_PIXEL_COLOR_NEAR(rightX, midY, GLColor(64, 191, 191, 255), 2);
     ASSERT_GL_NO_ERROR();
 
+    // Use endpoints whose sum is not 1 to check that near and far are read independently.
+    glDepthRangef(0.125f, 0.625f);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_NEAR(leftX, midY, GLColor(32, 159, 191, 255), 2);
+    EXPECT_PIXEL_COLOR_NEAR(rightX, midY, GLColor(32, 159, 191, 255), 2);
+    ASSERT_GL_NO_ERROR();
+
     // Inverted depth range: diff = -0.5 encodes to 0.25 (~64).
     glDepthRangef(0.75f, 0.25f);
-    drawQuad(program, "a_position", 0.5f);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
     EXPECT_PIXEL_COLOR_NEAR(leftX, midY, GLColor(191, 64, 64, 255), 2);
     EXPECT_PIXEL_COLOR_NEAR(rightX, midY, GLColor(191, 64, 64, 255), 2);
     ASSERT_GL_NO_ERROR();
+
+    // Equal endpoints produce a zero diff, encoded as 0.5.
+    glDepthRangef(0.5f, 0.5f);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_NEAR(leftX, midY, GLColor(128, 128, 128, 255), 2);
+    EXPECT_PIXEL_COLOR_NEAR(rightX, midY, GLColor(128, 128, 128, 255), 2);
+    ASSERT_GL_NO_ERROR();
+
+    // Shader values must reflect the clamped depth range.
+    glDepthRangef(-1.0f, 2.0f);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(leftX, midY, GLColor(0, 255, 255, 255));
+    EXPECT_PIXEL_COLOR_EQ(rightX, midY, GLColor(0, 255, 255, 255));
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test that user-defined DepthRange and DepthRangeParameters names do not collide with the
+// gl_DepthRange replacement in vertex and fragment shaders.
+TEST_P(GLSLTest, DepthRangeNameCollision)
+{
+    constexpr char kVS[] = R"(attribute vec4 a_position;
+uniform mediump vec3 u_value;
+varying vec4 v_color;
+varying float v_posX;
+struct DepthRangeParameters
+{
+    vec3 value;
+};
+DepthRangeParameters DepthRange;
+
+void main()
+{
+    DepthRange.value = u_value;
+    vec3 range = vec3(gl_DepthRange.near, gl_DepthRange.far, gl_DepthRange.diff);
+    v_color = vec4((range + DepthRange.value) * 0.5, 1.0);
+    v_posX = a_position.x;
+    gl_Position = a_position;
+})";
+    constexpr char kFS[] = R"(precision mediump float;
+uniform mediump vec3 u_value;
+varying vec4 v_color;
+varying float v_posX;
+struct DepthRangeParameters
+{
+    vec3 value;
+};
+DepthRangeParameters DepthRange;
+
+void main()
+{
+    DepthRange.value = u_value;
+    vec3 range = vec3(gl_DepthRange.near, gl_DepthRange.far, gl_DepthRange.diff);
+    gl_FragColor = v_posX < 0.0 ? v_color : vec4((range + DepthRange.value) * 0.5, 1.0);
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+    glUseProgram(program);
+    GLint valueLocation = glGetUniformLocation(program, "u_value");
+    ASSERT_NE(-1, valueLocation);
+    glUniform3f(valueLocation, 0.5f, 0.25f, 0.75f);
+
+    glDepthRangef(0.25f, 0.75f);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    const GLColor expected(96, 128, 159, 255);
+    EXPECT_PIXEL_COLOR_NEAR(getWindowWidth() / 4, getWindowHeight() / 2, expected, 2);
+    EXPECT_PIXEL_COLOR_NEAR(3 * getWindowWidth() / 4, getWindowHeight() / 2, expected, 2);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test gl_DepthRange reads through function calls in global initializers.
+TEST_P(GLSLTest, DepthRangeInGlobalInitializers)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_shader_non_constant_global_initializers"));
+
+    constexpr char kVS[] = R"(#extension GL_EXT_shader_non_constant_global_initializers : require
+attribute vec4 a_position;
+varying vec4 v_depthRange;
+varying float v_posX;
+vec4 getRange()
+{
+    return vec4(gl_DepthRange.near, gl_DepthRange.far, gl_DepthRange.diff * 0.5 + 0.5, 1.0);
+}
+
+vec4 initialRange = getRange();
+
+void main()
+{
+    v_depthRange = initialRange;
+    v_posX = a_position.x;
+    gl_Position = a_position;
+})";
+    constexpr char kFS[] = R"(#extension GL_EXT_shader_non_constant_global_initializers : require
+precision mediump float;
+varying vec4 v_depthRange;
+varying float v_posX;
+
+vec4 getRange()
+{
+    return vec4(gl_DepthRange.near, gl_DepthRange.far, gl_DepthRange.diff * 0.5 + 0.5, 1.0);
+}
+
+vec4 copyRange(vec4 value)
+{
+    return value;
+}
+
+vec4 initialRange = copyRange(getRange());
+
+void main()
+{
+    gl_FragColor = v_posX < 0.0 ? v_depthRange : initialRange;
+    if (initialRange != getRange())
+    {
+        gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);
+    }
+})";
+
+    ANGLE_GL_PROGRAM(program, kVS, kFS);
+    for (bool inverted : {false, true})
+    {
+        glDepthRangef(inverted ? 0.75f : 0.25f, inverted ? 0.25f : 0.75f);
+        drawQuad(program, "a_position", 0.5f);
+        EXPECT_GL_NO_ERROR();
+        const GLColor expected = inverted ? GLColor(191, 64, 64, 255) : GLColor(64, 191, 191, 255);
+        EXPECT_PIXEL_COLOR_NEAR(getWindowWidth() / 4, getWindowHeight() / 2, expected, 2);
+        EXPECT_PIXEL_COLOR_NEAR(3 * getWindowWidth() / 4, getWindowHeight() / 2, expected, 2);
+    }
+}
+
+// Test that the depth range is also available in geometry shaders.
+TEST_P(GLSLTest_DepthRange, GeometryShader)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_geometry_shader"));
+
+    constexpr char kGS[] = R"(#version 310 es
+#extension GL_EXT_geometry_shader : require
+layout(triangles) in;
+layout(triangle_strip, max_vertices = 3) out;
+out highp vec4 v_depthRange;
+void main()
+{
+    for (int i = 0; i < 3; ++i)
+    {
+        v_depthRange = vec4(gl_DepthRange.near, gl_DepthRange.far,
+                           gl_DepthRange.diff * 0.5 + 0.5, 1.0);
+        gl_Position = gl_in[i].gl_Position;
+        EmitVertex();
+    }
+    EndPrimitive();
+})";
+    constexpr char kFS[] = R"(#version 310 es
+precision highp float;
+in vec4 v_depthRange;
+out vec4 color;
+void main()
+{
+    color = v_depthRange;
+})";
+
+    ANGLE_GL_PROGRAM_WITH_GS(program, essl31_shaders::vs::Simple(), kGS, kFS);
+    for (bool inverted : {false, true})
+    {
+        glDepthRangef(inverted ? 0.75f : 0.25f, inverted ? 0.25f : 0.75f);
+        drawQuad(program, essl31_shaders::PositionAttrib(), 0.5f);
+        EXPECT_GL_NO_ERROR();
+        const GLColor expected = inverted ? GLColor(191, 64, 64, 255) : GLColor(64, 191, 191, 255);
+        EXPECT_PIXEL_COLOR_NEAR(getWindowWidth() / 2, getWindowHeight() / 2, expected, 2);
+    }
+}
+
+// Test the depth range in both tessellation stages, displaying each stage on half of the viewport.
+TEST_P(GLSLTest_DepthRange, TessellationShaders)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_tessellation_shader"));
+
+    constexpr char kTC[] = R"(#version 310 es
+#extension GL_EXT_tessellation_shader : require
+layout(vertices = 3) out;
+out highp vec4 controlRange[];
+void main()
+{
+    controlRange[gl_InvocationID] = vec4(gl_DepthRange.near, gl_DepthRange.far,
+                                       gl_DepthRange.diff * 0.5 + 0.5, 1.0);
+    gl_out[gl_InvocationID].gl_Position = gl_in[gl_InvocationID].gl_Position;
+    gl_TessLevelInner[0] = 1.0;
+    gl_TessLevelOuter[0] = 1.0;
+    gl_TessLevelOuter[1] = 1.0;
+    gl_TessLevelOuter[2] = 1.0;
+})";
+    constexpr char kTE[] = R"(#version 310 es
+#extension GL_EXT_tessellation_shader : require
+layout(triangles, equal_spacing, ccw) in;
+in highp vec4 controlRange[];
+out highp vec4 v_controlRange;
+out highp vec4 v_evaluationRange;
+out highp float v_posX;
+void main()
+{
+    v_controlRange = controlRange[0];
+    v_evaluationRange = vec4(gl_DepthRange.near, gl_DepthRange.far,
+                            gl_DepthRange.diff * 0.5 + 0.5, 1.0);
+    gl_Position = gl_TessCoord.x * gl_in[0].gl_Position +
+                  gl_TessCoord.y * gl_in[1].gl_Position +
+                  gl_TessCoord.z * gl_in[2].gl_Position;
+    v_posX = gl_Position.x;
+})";
+    constexpr char kFS[] = R"(#version 310 es
+precision highp float;
+in vec4 v_controlRange;
+in vec4 v_evaluationRange;
+in float v_posX;
+out vec4 color;
+void main()
+{
+    color = v_posX < 0.0 ? v_controlRange : v_evaluationRange;
+})";
+
+    ANGLE_GL_PROGRAM_WITH_TESS(program, essl31_shaders::vs::Simple(), kTC, kTE, kFS);
+    glPatchParameteriEXT(GL_PATCH_VERTICES, 3);
+    for (bool inverted : {false, true})
+    {
+        glDepthRangef(inverted ? 0.75f : 0.25f, inverted ? 0.25f : 0.75f);
+        drawPatches(program, essl31_shaders::PositionAttrib(), 0.5f, 1.0f, true);
+        EXPECT_GL_NO_ERROR();
+        const GLColor expected = inverted ? GLColor(191, 64, 64, 255) : GLColor(64, 191, 191, 255);
+        EXPECT_PIXEL_COLOR_NEAR(getWindowWidth() / 4, getWindowHeight() / 2, expected, 2);
+        EXPECT_PIXEL_COLOR_NEAR(3 * getWindowWidth() / 4, getWindowHeight() / 2, expected, 2);
+    }
 }
 
 std::string GenerateSmallPowShader(double base, double exponent)
@@ -33448,6 +33687,9 @@ ANGLE_INSTANTIATE_TEST_ES31_AND(
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTest_R32fImages);
 ANGLE_INSTANTIATE_TEST_ES31_AND(GLSLTest_R32fImages,
                                 ES31_VULKAN().enable(Feature::EmulateR32fImageAtomicExchange));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLTest_DepthRange);
+ANGLE_INSTANTIATE_TEST_ES31(GLSLTest_DepthRange);
 
 ANGLE_INSTANTIATE_TEST_ES2_AND_ES3_AND(GLSLTest_InitFragmentOutputVariables,
                                        ES2_OPENGL().enable(Feature::InitFragmentOutputVariables),

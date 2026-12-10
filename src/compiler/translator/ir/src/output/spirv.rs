@@ -72,10 +72,20 @@ pub fn generate(ir: &mut IR, options: &compile::Options) {
         );
     }
 
-    if ir.meta.get_shader_type() == ShaderType::Vertex {
-        let transform_options =
-            transform::spirv::vertex_pass1::Options { driver_uniforms: &driver_uniforms };
-        transform::run!(spirv::vertex_pass1, ir, &transform_options);
+    match ir.meta.get_shader_type() {
+        ShaderType::Vertex => {
+            let transform_options =
+                transform::spirv::vertex_pass1::Options { driver_uniforms: &driver_uniforms };
+            transform::run!(spirv::vertex_pass1, ir, &transform_options);
+            transform::run!(spirv::rewrite_depth_range, ir, &driver_uniforms);
+        }
+        ShaderType::TessellationControl
+        | ShaderType::TessellationEvaluation
+        | ShaderType::Geometry
+        | ShaderType::Fragment => {
+            transform::run!(spirv::rewrite_depth_range, ir, &driver_uniforms);
+        }
+        ShaderType::Compute => {}
     }
 
     if stats.has_r32f_image_uniform && options.emulate_r32f_image_atomic_exchange {
