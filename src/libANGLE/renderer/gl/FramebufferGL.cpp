@@ -11,6 +11,7 @@
 
 #include "common/bitset_utils.h"
 #include "common/debug.h"
+#include "libANGLE/Display.h"
 #include "libANGLE/ErrorStrings.h"
 #include "libANGLE/FramebufferAttachment.h"
 #include "libANGLE/State.h"
@@ -1226,11 +1227,12 @@ angle::Result FramebufferGL::readPixelsImpl(const gl::Context *context,
     bool usePackSkipWorkaround = features.emulatePackSkipRowsAndPackSkipPixels.enabled &&
                                  (packState.skipRows != 0 || packState.skipPixels != 0);
 
+    angle::Result readResult = angle::Result::Continue;
     if (cannotSetDesiredRowLength || useOverlappingRowsWorkaround || useLargeRowLengthWorkaround ||
         usePackSkipWorkaround)
     {
-        ANGLE_TRY(readPixelsRowByRow(context, clippedArea, originalReadFormat, format, type,
-                                     packState, outPtr));
+        readResult = readPixelsRowByRow(context, clippedArea, originalReadFormat, format, type,
+                                        packState, outPtr);
     }
     else
     {
@@ -1248,8 +1250,8 @@ angle::Result FramebufferGL::readPixelsImpl(const gl::Context *context,
                 packBuffer, format, type, outPtr, &readLastRowSeparately));
         }
 
-        ANGLE_TRY(readPixelsAllAtOnce(context, clippedArea, originalReadFormat, format, type,
-                                      packState, outPtr, readLastRowSeparately));
+        readResult = readPixelsAllAtOnce(context, clippedArea, originalReadFormat, format, type,
+                                         packState, outPtr, readLastRowSeparately);
     }
 
     const FunctionsGL *functions = GetFunctionsGL(context);
@@ -1272,13 +1274,17 @@ angle::Result FramebufferGL::readPixelsImpl(const gl::Context *context,
                 ANGLE_UNSAFE_BUFFERS(memset(pixels, 0, totalBytes));
             }
         }
+        // A device reset occurred. Explicitly mark the display lost so all contexts on the display,
+        // including non-hardened contexts and shared contexts, fail subsequent calls instead of
+        // continuing on a lost driver or reading a tainted PBO.
+        context->getDisplay()->notifyDeviceLost();
         // The native read may have blocked across a driver-internal reset; the Mali
         // UMD swallows the error and satisfies the copy from a published-but-never-
         // produced instance (uninitialized/recycled memory). Do not hand it out.
         ANGLE_CHECK(contextGL, false, "readPixels completed across a device reset; dropping data.",
                     GL_CONTEXT_LOST);
     }
-    return angle::Result::Continue;
+    return readResult;
 }
 
 angle::Result FramebufferGL::blit(const gl::Context *context,
