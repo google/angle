@@ -469,6 +469,7 @@ ANGLE_INLINE ScopedContextMutexLock GetContextLock_GetMscRateANGLE(Thread *threa
 // EGL_ANGLE_vulkan_image
 ANGLE_INLINE ScopedContextMutexLock GetContextLock_ExportVkImageANGLE(Thread *thread)
 {
+    // Explicit lock in egl::Image::exportVkImage()
     return {};
 }
 

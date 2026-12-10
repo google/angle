@@ -834,8 +834,8 @@ EGLBoolean QuerySurface64KHR(Thread *thread,
 }
 
 EGLBoolean ExportVkImageANGLE(Thread *thread,
-                              egl::Display *display,
-                              egl::Image *image,
+                              ThreadSafeDisplay *display,
+                              Image *image,
                               void *vk_image,
                               void *vk_image_create_info)
 {

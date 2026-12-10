@@ -1876,6 +1876,7 @@ def is_egl_threadsafe_display_entry_point(cmd_name):
             "eglDestroyImage",
             "eglCreateImageKHR",
             "eglDestroyImageKHR",
+            "eglExportVkImageANGLE",
             # EGLStream entry points
             "eglCreateStreamKHR",
             "eglCreateStreamProducerD3DTextureANGLE",

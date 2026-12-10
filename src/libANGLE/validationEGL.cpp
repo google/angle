@@ -7307,7 +7307,7 @@ bool ValidateUnlockSurfaceKHR(const ValidationContext *val,
 }
 
 bool ValidateExportVkImageANGLE(const ValidationContext *val,
-                                const Display *dpy,
+                                const ThreadSafeDisplay *dpy,
                                 const Image *image,
                                 const void *vkImage,
                                 const void *vkImageCreateInfo)

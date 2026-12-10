@@ -11,6 +11,7 @@
 #include "common/debug.h"
 #include "common/utilities.h"
 #include "libANGLE/Context.h"
+#include "libANGLE/ContextMutex.h"
 #include "libANGLE/Display.h"
 #include "libANGLE/Renderbuffer.h"
 #include "libANGLE/Texture.h"
@@ -678,6 +679,9 @@ void Image::setInitState(gl::InitState initState)
 
 Error Image::exportVkImage(void *vkImage, void *vkImageCreateInfo)
 {
+    // Serialize with GL operations on the source/target contexts (e.g. texture respecification or
+    // tile-memory fallback) that may recreate the backing VkImage in-place.
+    ScopedContextMutexLock lock(mContextMutex);
     return mImplementation->exportVkImage(vkImage, vkImageCreateInfo);
 }
 

@@ -299,7 +299,7 @@ EGLBoolean QueryDisplayAttribANGLE(Thread *thread,
                                    EGLint attribute,
                                    EGLAttrib *value);
 EGLBoolean ExportVkImageANGLE(Thread *thread,
-                              egl::Display *dpyPacked,
+                              egl::ThreadSafeDisplay *dpyPacked,
                               egl::Image *imagePacked,
                               void *vk_image,
                               void *vk_image_create_info);

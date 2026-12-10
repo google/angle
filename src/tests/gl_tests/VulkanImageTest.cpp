@@ -6,6 +6,9 @@
 
 // VulkanImageTest.cpp : Tests of EGL_ANGLE_vulkan_image & GL_ANGLE_vulkan_image extensions.
 
+#include <atomic>
+#include <thread>
+
 #include "test_utils/ANGLETest.h"
 
 #include "common/debug.h"
@@ -21,6 +24,35 @@ constexpr GLuint kWidth  = 64u;
 constexpr GLuint kHeight = 64u;
 constexpr GLuint kWhite  = 0xffffffff;
 constexpr GLuint kRed    = 0xff0000ff;
+
+namespace
+{
+
+// Verifies the VkImage and VkImageCreateInfo returned by eglExportVkImageANGLE() for a square RGBA8
+// 2D texture whose storage is allocated from mip level |baseLevel|.
+void VerifyExportedVkImage(VkImage vkImage,
+                           const VkImageCreateInfo &info,
+                           uint32_t level0Size,
+                           GLint baseLevel)
+{
+    // The test texture only has mip levels 0 and 1.
+    ASSERT_TRUE(baseLevel == 0 || baseLevel == 1);
+    const uint32_t expectedSize = level0Size >> baseLevel;
+
+    EXPECT_NE(vkImage, static_cast<VkImage>(VK_NULL_HANDLE));
+    EXPECT_EQ(info.sType, VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO);
+    EXPECT_EQ(info.pNext, nullptr);
+    EXPECT_EQ(info.imageType, VK_IMAGE_TYPE_2D);
+    EXPECT_EQ(info.format, VK_FORMAT_R8G8B8A8_UNORM);
+    EXPECT_EQ(info.extent.width, expectedSize);
+    EXPECT_EQ(info.extent.height, expectedSize);
+    EXPECT_EQ(info.extent.depth, 1u);
+    EXPECT_EQ(info.queueFamilyIndexCount, 0u);
+    EXPECT_EQ(info.pQueueFamilyIndices, nullptr);
+    EXPECT_EQ(info.initialLayout, VK_IMAGE_LAYOUT_UNDEFINED);
+}
+
+}  // anonymous namespace
 
 class VulkanImageTest : public ANGLETest<>
 {
@@ -232,6 +264,202 @@ TEST_P(VulkanImageTest, ExportVKImage)
     EXPECT_EQ(info.initialLayout, VK_IMAGE_LAYOUT_UNDEFINED);
 
     EXPECT_EGL_TRUE(eglDestroyImageKHR(display, eglImage));
+}
+
+// Test concurrent eglExportVkImageANGLE() calls across multiple threads while the source texture
+// is rendered to, respecified in-place, orphaned, and finally destroyed.
+TEST_P(VulkanImageTest, ConcurrentExportVkImage)
+{
+    EGLWindow *window  = getEGLWindow();
+    EGLDisplay display = window->getDisplay();
+    ANGLE_SKIP_TEST_IF(!IsEGLDisplayExtensionEnabled(display, "EGL_ANGLE_vulkan_image"));
+
+    const bool isES3          = getClientMajorVersion() >= 3;
+    constexpr GLuint kTexSize = 4u;
+    constexpr int kNumThreads = 2;
+    constexpr int kLoops      = 4;
+    // On ES3, the loop below alternates the base level between 1 and 0 and ends at 0, so the image
+    // is orphaned with the storage of level 0.
+    static_assert(kLoops % 2 == 0, "The loop must end with the base level at 0");
+    constexpr GLint kOrphanedBaseLevel = 0;
+
+    GLTexture texture;
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kTexSize, kTexSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 nullptr);
+    if (isES3)
+    {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 1);
+        glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA, kTexSize / 2, kTexSize / 2, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, nullptr);
+    }
+    EXPECT_GL_NO_ERROR();
+
+    EGLContext context   = window->getContext();
+    EGLImageKHR eglImage = eglCreateImageKHR(
+        display, context, EGL_GL_TEXTURE_2D_KHR,
+        reinterpret_cast<EGLClientBuffer>(static_cast<uintptr_t>(texture)), nullptr);
+    ASSERT_NE(eglImage, EGL_NO_IMAGE_KHR);
+
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    EXPECT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+    enum class Phase : int
+    {
+        SteadyState = 0,
+        Orphaned    = 1,
+        Destroying  = 2,
+        Done        = 3,
+    };
+
+    std::atomic<int> phase(static_cast<int>(Phase::SteadyState));
+    std::atomic<int> workersStarted(0);
+    std::atomic<int> workersOrphaned(0);
+    std::atomic<int> workersInDestroyPhase(0);
+
+    std::vector<std::thread> threads;
+    threads.reserve(kNumThreads);
+    for (int t = 0; t < kNumThreads; ++t)
+    {
+        threads.emplace_back([&, t]() {
+            if (t == 0)
+            {
+                VkImage vkImage        = VK_NULL_HANDLE;
+                VkImageCreateInfo info = {};
+                EXPECT_EGL_FALSE(eglExportVkImageANGLE(EGL_NO_DISPLAY, eglImage, &vkImage, &info));
+                EXPECT_EGL_ERROR(EGL_BAD_DISPLAY);
+                EXPECT_EGL_FALSE(eglExportVkImageANGLE(display, EGL_NO_IMAGE_KHR, &vkImage, &info));
+                EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
+                EXPECT_EGL_FALSE(eglExportVkImageANGLE(display, eglImage, nullptr, &info));
+                EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
+                EXPECT_EGL_FALSE(eglExportVkImageANGLE(display, eglImage, &vkImage, nullptr));
+                EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
+            }
+
+            workersStarted.fetch_add(1, std::memory_order_release);
+
+            // Phase 1: steady-state concurrent exports alongside texture respecification and
+            // orphaning. Every call must succeed with a valid, consistent VkImage and
+            // VkImageCreateInfo.
+            while (phase.load(std::memory_order_acquire) == static_cast<int>(Phase::SteadyState))
+            {
+                VkImage vkImage        = VK_NULL_HANDLE;
+                VkImageCreateInfo info = {};
+                EXPECT_EGL_TRUE(eglExportVkImageANGLE(display, eglImage, &vkImage, &info));
+                EXPECT_EGL_SUCCESS();
+                // On ES3 the main thread toggles the base level concurrently, so infer from the
+                // exported size which level's storage this export came from.
+                const GLint baseLevel = (isES3 && info.extent.width != kTexSize) ? 1 : 0;
+                VerifyExportedVkImage(vkImage, info, kTexSize, baseLevel);
+                std::this_thread::yield();
+            }
+
+            // Phase 2: export after the source texture has been orphaned (before destroy).
+            {
+                VkImage vkImage        = VK_NULL_HANDLE;
+                VkImageCreateInfo info = {};
+                EXPECT_EGL_TRUE(eglExportVkImageANGLE(display, eglImage, &vkImage, &info));
+                EXPECT_EGL_SUCCESS();
+                VerifyExportedVkImage(vkImage, info, kTexSize, kOrphanedBaseLevel);
+            }
+            workersOrphaned.fetch_add(1, std::memory_order_release);
+
+            // Wait until all workers have left the strict-success phases before racing destroy.
+            while (phase.load(std::memory_order_acquire) < static_cast<int>(Phase::Destroying))
+            {
+                std::this_thread::yield();
+            }
+
+            // Phase 3: race eglExportVkImageANGLE() against eglDestroyImageKHR().
+            bool signaledDestroyPhase = false;
+            while (phase.load(std::memory_order_acquire) < static_cast<int>(Phase::Done))
+            {
+                if (!signaledDestroyPhase)
+                {
+                    signaledDestroyPhase = true;
+                    workersInDestroyPhase.fetch_add(1, std::memory_order_release);
+                }
+
+                VkImage vkImage         = VK_NULL_HANDLE;
+                VkImageCreateInfo info  = {};
+                const EGLBoolean result = eglExportVkImageANGLE(display, eglImage, &vkImage, &info);
+                const EGLint err        = eglGetError();
+                if (result == EGL_TRUE)
+                {
+                    EXPECT_EQ(err, EGL_SUCCESS);
+                    VerifyExportedVkImage(vkImage, info, kTexSize, kOrphanedBaseLevel);
+                }
+                else
+                {
+                    EXPECT_EQ(err, EGL_BAD_PARAMETER);
+                }
+                std::this_thread::yield();
+            }
+
+            EXPECT_EGL_TRUE(eglReleaseThread());
+        });
+    }
+
+    while (workersStarted.load(std::memory_order_acquire) < kNumThreads)
+    {
+        std::this_thread::yield();
+    }
+
+    // Mutate the source texture while workers export. On ES3, toggling GL_TEXTURE_BASE_LEVEL
+    // forces TextureVk::respecifyImageStorage() to recreate the backing VkImage and rewrite
+    // mVkImageCreateInfo in-place on every iteration.
+    for (int i = 0; i < kLoops; ++i)
+    {
+        if (isES3)
+        {
+            const GLint level = (i + 1) & 1;
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, level);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture,
+                                   level);
+        }
+        glClearColor(static_cast<GLfloat>(i & 1), 0.5f, 0.25f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        EXPECT_GL_NO_ERROR();
+    }
+
+    // Detach and delete the source texture to orphan the image while workers are still exporting.
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    fbo.reset();
+    texture.reset();
+    EXPECT_GL_NO_ERROR();
+    phase.store(static_cast<int>(Phase::Orphaned), std::memory_order_release);
+
+    while (workersOrphaned.load(std::memory_order_acquire) < kNumThreads)
+    {
+        std::this_thread::yield();
+    }
+
+    phase.store(static_cast<int>(Phase::Destroying), std::memory_order_release);
+    while (workersInDestroyPhase.load(std::memory_order_acquire) < kNumThreads)
+    {
+        std::this_thread::yield();
+    }
+
+    EXPECT_EGL_TRUE(eglDestroyImageKHR(display, eglImage));
+
+    // Allow workers to observe the destroyed handle before stopping.
+    std::this_thread::yield();
+    phase.store(static_cast<int>(Phase::Done), std::memory_order_release);
+
+    for (std::thread &thread : threads)
+    {
+        thread.join();
+    }
+
+    // Exporting a destroyed image must fail with EGL_BAD_PARAMETER.
+    VkImage vkImage        = VK_NULL_HANDLE;
+    VkImageCreateInfo info = {};
+    EXPECT_EGL_FALSE(eglExportVkImageANGLE(display, eglImage, &vkImage, &info));
+    EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
 }
 
 // Check pixels after glTexImage2D

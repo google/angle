@@ -337,7 +337,7 @@ bool ValidateGetMscRateANGLE(const ValidationContext *val,
 
 // EGL_ANGLE_vulkan_image
 bool ValidateExportVkImageANGLE(const ValidationContext *val,
-                                const egl::Display *dpyPacked,
+                                const egl::ThreadSafeDisplay *dpyPacked,
                                 const egl::Image *imagePacked,
                                 const void *vk_image,
                                 const void *vk_image_create_info);
