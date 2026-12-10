@@ -297,11 +297,27 @@ void BlobCache::remove(const BlobCache::Key &key)
     mBlobCache.eraseByKey(key);
 }
 
-void BlobCache::setBlobCacheFuncs(EGLSetBlobFuncANDROID set, EGLGetBlobFuncANDROID get)
+bool BlobCache::setBlobCacheFuncs(EGLSetBlobFuncANDROID set, EGLGetBlobFuncANDROID get)
 {
+    ASSERT(set != nullptr);
+    ASSERT(get != nullptr);
+
     std::scoped_lock<angle::SimpleMutex> lock(mBlobCacheMutex);
+    if (areBlobCacheFuncsSetLocked())
+    {
+        return false;
+    }
+
     mSetBlobFunc = set;
     mGetBlobFunc = get;
+    return true;
+}
+
+void BlobCache::resetBlobCacheFuncs()
+{
+    std::scoped_lock<angle::SimpleMutex> lock(mBlobCacheMutex);
+    mSetBlobFunc = nullptr;
+    mGetBlobFunc = nullptr;
 }
 
 bool BlobCache::areBlobCacheFuncsSetLocked() const

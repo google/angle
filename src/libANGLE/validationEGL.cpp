@@ -5615,7 +5615,7 @@ bool ValidatePresentationTimeANDROID(const ValidationContext *val,
 }
 
 bool ValidateSetBlobCacheFuncsANDROID(const ValidationContext *val,
-                                      const Display *display,
+                                      const ThreadSafeDisplay *display,
                                       EGLSetBlobFuncANDROID set,
                                       EGLGetBlobFuncANDROID get)
 {

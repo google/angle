@@ -183,7 +183,7 @@ bool ValidateWaitSync(const ValidationContext *val,
 
 // EGL_ANDROID_blob_cache
 bool ValidateSetBlobCacheFuncsANDROID(const ValidationContext *val,
-                                      const egl::Display *dpyPacked,
+                                      const egl::ThreadSafeDisplay *dpyPacked,
                                       EGLSetBlobFuncANDROID set,
                                       EGLGetBlobFuncANDROID get);
 

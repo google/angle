@@ -175,7 +175,10 @@ class BlobCache final : angle::NonCopyable
         return mBlobCache.maxSize();
     }
 
-    void setBlobCacheFuncs(EGLSetBlobFuncANDROID set, EGLGetBlobFuncANDROID get);
+    // Sets the application blob cache callbacks if they have not already been set.  Returns true
+    // if the callbacks were set, or false if they were already set (leaving them unchanged).
+    [[nodiscard]] bool setBlobCacheFuncs(EGLSetBlobFuncANDROID set, EGLGetBlobFuncANDROID get);
+    void resetBlobCacheFuncs();
 
     bool areBlobCacheFuncsSet() const;
 

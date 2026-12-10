@@ -51,8 +51,10 @@ class DrmFormatCache final : angle::NonCopyable
     bool mInitialized = false;
 };
 
-// The native EGL function table is loaded during DisplayEGL::initialize() and is immutable
-// afterwards, so creating sync objects out of it does not require the display lock.
+// The native EGL function table is loaded during DisplayEGL::initialize() and is immutable until
+// DisplayEGL::terminate(), which only runs once no other thread references the display.  Creating
+// sync objects out of it and forwarding the blob cache callbacks through it therefore do not
+// require the display lock.
 class ThreadSafeDisplayEGL : public ThreadSafeDisplayGL
 {
   public:
@@ -79,6 +81,8 @@ class ThreadSafeDisplayEGL : public ThreadSafeDisplayGL
                                     EGLuint64KHR *modifiers,
                                     EGLBoolean *externalOnly,
                                     EGLint *numModifiers) override;
+
+    void setBlobCacheFuncs(EGLSetBlobFuncANDROID set, EGLGetBlobFuncANDROID get) override;
 
   protected:
     struct CurrentNativeContext
@@ -116,8 +120,6 @@ class DisplayEGL : public DisplayGL, public ThreadSafeDisplayEGL
                            const gl::Context *context,
                            EGLenum target,
                            const egl::AttributeMap &attribs) override;
-
-    void setBlobCacheFuncs(EGLSetBlobFuncANDROID set, EGLGetBlobFuncANDROID get) override;
 
     virtual void destroyNativeContext(EGLContext context);
 

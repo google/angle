@@ -294,7 +294,7 @@ TEST(BlobCacheTest, GetSize)
         return 0;
     };
 
-    blobCache.setBlobCacheFuncs(setFunc, getFunc);
+    EXPECT_TRUE(blobCache.setBlobCacheFuncs(setFunc, getFunc));
 
     blobSize = 0;
     EXPECT_TRUE(blobCache.getSize(nullptr, key0, &blobSize));
@@ -426,6 +426,156 @@ TEST(BlobCacheTest, ConcurrentAccess)
     for (std::thread &thread : threads)
     {
         thread.join();
+    }
+}
+
+// Tests that BlobCache::setBlobCacheFuncs() succeeds only once until resetBlobCacheFuncs() is
+// called, and leaves existing callbacks intact on subsequent calls.
+TEST(BlobCacheTest, SetBlobCacheFuncsOnceAndReset)
+{
+    static int sSet1Calls = 0;
+    static int sGet1Calls = 0;
+    static int sSet2Calls = 0;
+    static int sGet2Calls = 0;
+    sSet1Calls            = 0;
+    sGet1Calls            = 0;
+    sSet2Calls            = 0;
+    sGet2Calls            = 0;
+
+    auto set1 = [](const void *, EGLsizeiANDROID, const void *, EGLsizeiANDROID) { ++sSet1Calls; };
+    auto get1 = [](const void *, EGLsizeiANDROID, void *, EGLsizeiANDROID) -> EGLsizeiANDROID {
+        ++sGet1Calls;
+        return 0;
+    };
+    auto set2 = [](const void *, EGLsizeiANDROID, const void *, EGLsizeiANDROID) { ++sSet2Calls; };
+    auto get2 = [](const void *, EGLsizeiANDROID, void *, EGLsizeiANDROID) -> EGLsizeiANDROID {
+        ++sGet2Calls;
+        return 0;
+    };
+
+    BlobCache blobCache(64);
+    EXPECT_FALSE(blobCache.areBlobCacheFuncsSet());
+
+    EXPECT_TRUE(blobCache.setBlobCacheFuncs(set1, get1));
+    EXPECT_TRUE(blobCache.areBlobCacheFuncsSet());
+
+    // Second call must fail and keep (set1, get1) active.
+    EXPECT_FALSE(blobCache.setBlobCacheFuncs(set2, get2));
+    EXPECT_TRUE(blobCache.areBlobCacheFuncsSet());
+
+    const Key key = MakeKey(1);
+    blobCache.put(nullptr, key, MakeBlob(8, 1));
+    size_t blobSize = 0;
+    EXPECT_FALSE(blobCache.getSize(nullptr, key, &blobSize));
+    EXPECT_EQ(1, sSet1Calls);
+    EXPECT_EQ(1, sGet1Calls);
+    EXPECT_EQ(0, sSet2Calls);
+    EXPECT_EQ(0, sGet2Calls);
+
+    // After reset, new callbacks can be installed once.
+    blobCache.resetBlobCacheFuncs();
+    EXPECT_FALSE(blobCache.areBlobCacheFuncsSet());
+    EXPECT_TRUE(blobCache.setBlobCacheFuncs(set2, get2));
+    EXPECT_FALSE(blobCache.setBlobCacheFuncs(set1, get1));
+
+    blobCache.put(nullptr, key, MakeBlob(8, 2));
+    EXPECT_FALSE(blobCache.getSize(nullptr, key, &blobSize));
+    EXPECT_EQ(1, sSet1Calls);
+    EXPECT_EQ(1, sGet1Calls);
+    EXPECT_EQ(1, sSet2Calls);
+    EXPECT_EQ(1, sGet2Calls);
+}
+
+// Tests racing setBlobCacheFuncs() from multiple threads alongside concurrent cache reads and
+// writes: exactly one thread must succeed per round and only the winning callback pair may run.
+TEST(BlobCacheTest, ConcurrentSetBlobCacheFuncs)
+{
+    static std::atomic<int> sPairACalls{0};
+    static std::atomic<int> sPairBCalls{0};
+
+    auto setA = [](const void *, EGLsizeiANDROID, const void *, EGLsizeiANDROID) {
+        sPairACalls.fetch_add(1, std::memory_order_relaxed);
+    };
+    auto getA = [](const void *, EGLsizeiANDROID, void *, EGLsizeiANDROID) -> EGLsizeiANDROID {
+        sPairACalls.fetch_add(1, std::memory_order_relaxed);
+        return 0;
+    };
+    auto setB = [](const void *, EGLsizeiANDROID, const void *, EGLsizeiANDROID) {
+        sPairBCalls.fetch_add(1, std::memory_order_relaxed);
+    };
+    auto getB = [](const void *, EGLsizeiANDROID, void *, EGLsizeiANDROID) -> EGLsizeiANDROID {
+        sPairBCalls.fetch_add(1, std::memory_order_relaxed);
+        return 0;
+    };
+
+    constexpr int kRounds     = 8;
+    constexpr int kNumThreads = 4;
+
+    BlobCache blobCache(4096);
+
+    for (int round = 0; round < kRounds; ++round)
+    {
+        blobCache.resetBlobCacheFuncs();
+        sPairACalls.store(0, std::memory_order_relaxed);
+        sPairBCalls.store(0, std::memory_order_relaxed);
+
+        std::atomic<bool> start{false};
+        std::atomic<int> successCount{0};
+        std::atomic<int> winnerPair{-1};
+        std::vector<std::thread> threads;
+        threads.reserve(kNumThreads);
+
+        for (int t = 0; t < kNumThreads; ++t)
+        {
+            threads.emplace_back([&, t]() {
+                angle::ScratchBuffer scratchBuffer;
+                const Key key = MakeKey(static_cast<uint8_t>(t));
+
+                while (!start.load(std::memory_order_acquire))
+                {
+                    std::this_thread::yield();
+                }
+
+                const bool usePairA = t % 2 == 0;
+                const bool won      = usePairA ? blobCache.setBlobCacheFuncs(setA, getA)
+                                               : blobCache.setBlobCacheFuncs(setB, getB);
+                if (won)
+                {
+                    successCount.fetch_add(1, std::memory_order_relaxed);
+                    winnerPair.store(usePairA ? 0 : 1, std::memory_order_relaxed);
+                }
+
+                for (int i = 0; i < 16; ++i)
+                {
+                    (void)blobCache.areBlobCacheFuncsSet();
+                    (void)blobCache.isCachingEnabled(nullptr);
+                    blobCache.put(nullptr, key, MakeBlob(16, static_cast<uint8_t>(i)));
+                    size_t blobSize = 0;
+                    (void)blobCache.getSize(nullptr, key, &blobSize);
+                    Blob value;
+                    (void)blobCache.get(nullptr, &scratchBuffer, key, &value);
+                }
+            });
+        }
+
+        start.store(true, std::memory_order_release);
+        for (std::thread &thread : threads)
+        {
+            thread.join();
+        }
+
+        EXPECT_EQ(1, successCount.load(std::memory_order_relaxed));
+        EXPECT_TRUE(blobCache.areBlobCacheFuncsSet());
+        if (winnerPair.load(std::memory_order_relaxed) == 0)
+        {
+            EXPECT_GT(sPairACalls.load(std::memory_order_relaxed), 0);
+            EXPECT_EQ(0, sPairBCalls.load(std::memory_order_relaxed));
+        }
+        else
+        {
+            EXPECT_EQ(0, sPairACalls.load(std::memory_order_relaxed));
+            EXPECT_GT(sPairBCalls.load(std::memory_order_relaxed), 0);
+        }
     }
 }
 

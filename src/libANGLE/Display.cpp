@@ -1899,7 +1899,7 @@ Error Display::terminate(Thread *thread, TerminateReason terminateReason)
 
     mMemoryProgramCache.clear();
     mMemoryShaderCache.clear();
-    mBlobCache.setBlobCacheFuncs(nullptr, nullptr);
+    mBlobCache.resetBlobCacheFuncs();
 
     mState.singleThreadPool.reset();
     mState.multiThreadPool.reset();
@@ -2456,12 +2456,6 @@ void Display::notifyDeviceLost()
     mState.notifyDeviceLost();
 }
 
-void Display::setBlobCacheFuncs(EGLSetBlobFuncANDROID set, EGLGetBlobFuncANDROID get)
-{
-    mBlobCache.setBlobCacheFuncs(set, get);
-    mImplementation->setBlobCacheFuncs(set, get);
-}
-
 // static
 EGLClientBuffer Display::GetNativeClientBuffer(const AHardwareBuffer *buffer)
 {
@@ -2917,6 +2911,21 @@ EGLint ThreadSafeDisplay::programCacheResize(EGLint limit, EGLenum mode)
             UNREACHABLE();
             return 0;
     }
+}
+
+Error ThreadSafeDisplay::setBlobCacheFuncs(EGLSetBlobFuncANDROID set, EGLGetBlobFuncANDROID get)
+{
+    // Check and set atomically under BlobCache's mutex since another thread may race past
+    // ValidateSetBlobCacheFuncsANDROID() and set the callbacks first.  Only the single winning
+    // thread forwards the callbacks to the backend.
+    if (!mBlobCache.setBlobCacheFuncs(set, get))
+    {
+        return Error(EGL_BAD_PARAMETER,
+                     "Blob cache functions can only be set once in the lifetime of a Display");
+    }
+
+    mThreadSafeImpl->setBlobCacheFuncs(set, get);
+    return NoError();
 }
 
 const char *ThreadSafeDisplay::queryStringi(const EGLint name, const EGLint index) const

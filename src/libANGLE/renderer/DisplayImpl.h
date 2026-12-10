@@ -105,6 +105,10 @@ class ThreadSafeDisplayImpl : angle::NonCopyable
                                       EGLint gpuIDLow);
 
     virtual egl::Error waitUntilWorkScheduled(egl::ThreadSafeDisplay *display);
+
+    // Forwards the EGL_ANDROID_blob_cache callbacks to the native driver, if any.  Called without
+    // the display lock, at most once between initialize() and terminate().
+    virtual void setBlobCacheFuncs(EGLSetBlobFuncANDROID set, EGLGetBlobFuncANDROID get) {}
 };
 
 inline EGLSyncImpl *ThreadSafeDisplayImpl::createSync()
@@ -153,8 +157,6 @@ class DisplayImpl : public EGLImplFactory, public angle::Subject
     virtual gl::Version getMaxSupportedESVersion() const                     = 0;
     virtual gl::Version getMaxConformantESVersion() const                    = 0;
     const egl::Caps &getCaps() const;
-
-    virtual void setBlobCacheFuncs(EGLSetBlobFuncANDROID set, EGLGetBlobFuncANDROID get) {}
 
     const egl::DisplayExtensions &getExtensions() const;
 

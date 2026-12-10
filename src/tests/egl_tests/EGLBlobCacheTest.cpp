@@ -9,7 +9,10 @@
 // Must be included first to prevent errors with "None".
 #include "test_utils/ANGLETest.h"
 
+#include <atomic>
 #include <map>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 #include "common/PackedEnums.h"
@@ -68,6 +71,96 @@ Span<uint8_t> WritableBlobBytes(void *data, EGLsizeiANDROID size)
 {
     // SAFETY: the blob cache get callback passes a writable buffer of `size` bytes.
     return ANGLE_UNSAFE_BUFFERS(Span(static_cast<uint8_t *>(data), static_cast<size_t>(size)));
+}
+
+// Thread-safe application cache and callbacks for concurrent eglSetBlobCacheFuncsANDROID() tests.
+// A mutex is required because backends such as DisplayEGL may also invoke the callbacks directly
+// from the native driver without holding ANGLE's BlobCache mutex.
+std::mutex gThreadSafeCacheMutex;
+std::map<std::vector<uint8_t>, std::vector<uint8_t>> gThreadSafeCache;
+std::atomic<int> gThreadSafePairACalls{0};
+std::atomic<int> gThreadSafePairBCalls{0};
+
+void ThreadSafeSetBlobImpl(const void *key,
+                           EGLsizeiANDROID keySize,
+                           const void *value,
+                           EGLsizeiANDROID valueSize,
+                           std::atomic<int> *callCounterOut)
+{
+    callCounterOut->fetch_add(1, std::memory_order_relaxed);
+    if (key == nullptr || keySize <= 0 || value == nullptr || valueSize < 0)
+    {
+        return;
+    }
+    std::vector<uint8_t> keyVec   = BlobToVector(key, keySize);
+    std::vector<uint8_t> valueVec = BlobToVector(value, valueSize);
+    std::lock_guard<std::mutex> lock(gThreadSafeCacheMutex);
+    gThreadSafeCache[std::move(keyVec)] = std::move(valueVec);
+}
+
+EGLsizeiANDROID ThreadSafeGetBlobImpl(const void *key,
+                                      EGLsizeiANDROID keySize,
+                                      void *value,
+                                      EGLsizeiANDROID valueSize,
+                                      std::atomic<int> *callCounterOut)
+{
+    callCounterOut->fetch_add(1, std::memory_order_relaxed);
+    if (key == nullptr || keySize <= 0)
+    {
+        return 0;
+    }
+    std::vector<uint8_t> keyVec = BlobToVector(key, keySize);
+    std::lock_guard<std::mutex> lock(gThreadSafeCacheMutex);
+    auto entry = gThreadSafeCache.find(keyVec);
+    if (entry == gThreadSafeCache.end())
+    {
+        return 0;
+    }
+    if (value != nullptr && entry->second.size() <= static_cast<size_t>(valueSize))
+    {
+        WritableBlobBytes(value, valueSize).copy_prefix_from(Span(entry->second));
+    }
+    return static_cast<EGLsizeiANDROID>(entry->second.size());
+}
+
+void ThreadSafeSetBlobA(const void *key,
+                        EGLsizeiANDROID keySize,
+                        const void *value,
+                        EGLsizeiANDROID valueSize)
+{
+    ThreadSafeSetBlobImpl(key, keySize, value, valueSize, &gThreadSafePairACalls);
+}
+
+EGLsizeiANDROID ThreadSafeGetBlobA(const void *key,
+                                   EGLsizeiANDROID keySize,
+                                   void *value,
+                                   EGLsizeiANDROID valueSize)
+{
+    return ThreadSafeGetBlobImpl(key, keySize, value, valueSize, &gThreadSafePairACalls);
+}
+
+void ThreadSafeSetBlobB(const void *key,
+                        EGLsizeiANDROID keySize,
+                        const void *value,
+                        EGLsizeiANDROID valueSize)
+{
+    ThreadSafeSetBlobImpl(key, keySize, value, valueSize, &gThreadSafePairBCalls);
+}
+
+EGLsizeiANDROID ThreadSafeGetBlobB(const void *key,
+                                   EGLsizeiANDROID keySize,
+                                   void *value,
+                                   EGLsizeiANDROID valueSize)
+{
+    return ThreadSafeGetBlobImpl(key, keySize, value, valueSize, &gThreadSafePairBCalls);
+}
+
+void ResetThreadSafeCache()
+{
+    std::lock_guard<std::mutex> lock(gThreadSafeCacheMutex);
+    gThreadSafeCache.clear();
+    gThreadSafePairACalls.store(0, std::memory_order_relaxed);
+    gThreadSafePairBCalls.store(0, std::memory_order_relaxed);
 }
 
 void SetBlob(const void *key, EGLsizeiANDROID keySize, const void *value, EGLsizeiANDROID valueSize)
@@ -169,7 +262,11 @@ class EGLBlobCacheTest : public ANGLETest<>
         mHasBlobCache      = IsEGLDisplayExtensionEnabled(display, kEGLExtName);
     }
 
-    void testTearDown() override { gApplicationCache.clear(); }
+    void testTearDown() override
+    {
+        gApplicationCache.clear();
+        ResetThreadSafeCache();
+    }
 
     bool programBinaryAvailable() { return IsGLExtensionEnabled("GL_OES_get_program_binary"); }
 
@@ -597,6 +694,277 @@ TEST_P(EGLBlobCacheTest, CacheCorruption)
     EXPECT_EQ(CacheOpResult::SetSuccess, gLastCacheOpResult);
 }
 
+// Tests concurrent eglSetBlobCacheFuncsANDROID() calls from multiple threads alongside concurrent
+// shader/program compilation.  Exactly one call must succeed, all others must fail with
+// EGL_BAD_PARAMETER, and only the winning callback pair may be invoked.
+TEST_P(EGLBlobCacheTest, ConcurrentSetBlobCacheFuncs)
+{
+    ANGLE_SKIP_TEST_IF(!mHasBlobCache);
+
+    ResetThreadSafeCache();
+
+    EGLDisplay display = getEGLWindow()->getDisplay();
+
+    constexpr int kNumThreads = 4;
+    constexpr int kLoops      = 4;
+
+    std::atomic<bool> start{false};
+    std::atomic<int> workersStarted{0};
+    std::atomic<int> successCount{0};
+    std::atomic<int> winnerPair{-1};
+    std::vector<std::thread> threads;
+    threads.reserve(kNumThreads);
+
+    for (int t = 0; t < kNumThreads; ++t)
+    {
+        threads.emplace_back([&, t]() {
+            workersStarted.fetch_add(1, std::memory_order_release);
+            while (!start.load(std::memory_order_acquire))
+            {
+                std::this_thread::yield();
+            }
+
+            const bool usePairA = t % 2 == 0;
+            for (int i = 0; i < kLoops; ++i)
+            {
+                if (usePairA)
+                {
+                    eglSetBlobCacheFuncsANDROID(display, ThreadSafeSetBlobA, ThreadSafeGetBlobA);
+                }
+                else
+                {
+                    eglSetBlobCacheFuncsANDROID(display, ThreadSafeSetBlobB, ThreadSafeGetBlobB);
+                }
+
+                EGLint err = eglGetError();
+                if (err == EGL_SUCCESS)
+                {
+                    successCount.fetch_add(1, std::memory_order_relaxed);
+                    winnerPair.store(usePairA ? 0 : 1, std::memory_order_relaxed);
+                }
+                else
+                {
+                    EXPECT_EQ(EGL_BAD_PARAMETER, err);
+                }
+
+                // Exercise error paths concurrently as well.
+                if (i == 0 && t == 0)
+                {
+                    eglSetBlobCacheFuncsANDROID(EGL_NO_DISPLAY, ThreadSafeSetBlobA,
+                                                ThreadSafeGetBlobA);
+                    EXPECT_EGL_ERROR(EGL_BAD_DISPLAY);
+
+                    eglSetBlobCacheFuncsANDROID(display, nullptr, ThreadSafeGetBlobA);
+                    EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
+
+                    eglSetBlobCacheFuncsANDROID(display, ThreadSafeSetBlobA, nullptr);
+                    EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
+                }
+            }
+
+            EXPECT_EGL_TRUE(eglReleaseThread());
+        });
+    }
+
+    while (workersStarted.load(std::memory_order_acquire) < kNumThreads)
+    {
+        std::this_thread::yield();
+    }
+
+    start.store(true, std::memory_order_release);
+
+    // Compile and link a program concurrently while workers race to install blob cache callbacks.
+    {
+        ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), essl1_shaders::fs::Red());
+        EXPECT_GL_NO_ERROR();
+    }
+
+    for (std::thread &thread : threads)
+    {
+        thread.join();
+    }
+
+    // Exactly one call across all threads must have succeeded.
+    EXPECT_EQ(1, successCount.load(std::memory_order_relaxed));
+
+    // A subsequent call must fail with EGL_BAD_PARAMETER.
+    eglSetBlobCacheFuncsANDROID(display, ThreadSafeSetBlobA, ThreadSafeGetBlobA);
+    EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
+
+    // Compile a fresh program after callbacks are guaranteed installed and verify only the winning
+    // callback pair is invoked.
+    const bool canCacheProgramBinary =
+        programBinaryAvailable() &&
+        getEGLWindow()->isFeatureEnabled(Feature::CacheCompiledShader) &&
+        !getEGLWindow()->isFeatureEnabled(Feature::DisableProgramCaching);
+    if (canCacheProgramBinary)
+    {
+        ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), essl1_shaders::fs::Green());
+        WaitProgramBinaryReady(program);
+        EXPECT_GL_NO_ERROR();
+
+        if (winnerPair.load(std::memory_order_relaxed) == 0)
+        {
+            EXPECT_GT(gThreadSafePairACalls.load(std::memory_order_relaxed), 0);
+            EXPECT_EQ(0, gThreadSafePairBCalls.load(std::memory_order_relaxed));
+        }
+        else
+        {
+            EXPECT_EQ(0, gThreadSafePairACalls.load(std::memory_order_relaxed));
+            EXPECT_GT(gThreadSafePairBCalls.load(std::memory_order_relaxed), 0);
+        }
+    }
+    else
+    {
+        if (winnerPair.load(std::memory_order_relaxed) == 0)
+        {
+            EXPECT_EQ(0, gThreadSafePairBCalls.load(std::memory_order_relaxed));
+        }
+        else
+        {
+            EXPECT_EQ(0, gThreadSafePairACalls.load(std::memory_order_relaxed));
+        }
+    }
+}
+
+class EGLBlobCacheNoFixtureTest : public ANGLETest<>
+{
+  protected:
+    void testTearDown() override
+    {
+        if (mDisplay != EGL_NO_DISPLAY)
+        {
+            EXPECT_EGL_TRUE(eglTerminate(mDisplay));
+            mDisplay = EGL_NO_DISPLAY;
+        }
+        EXPECT_EGL_TRUE(eglReleaseThread());
+        ResetThreadSafeCache();
+    }
+
+    EGLDisplay mDisplay = EGL_NO_DISPLAY;
+};
+
+// Tests racing eglSetBlobCacheFuncsANDROID() from multiple threads against a redundant
+// eglInitialize() followed by eglTerminate() across multiple display lifecycles, and verifies that
+// eglTerminate() resets the callbacks so that they can be set again after re-initialization.
+TEST_P(EGLBlobCacheNoFixtureTest, SetBlobCacheFuncsAndTerminateRace)
+{
+    std::vector<EGLAttrib> displayAttribs = {
+        EGL_PLATFORM_ANGLE_TYPE_ANGLE,
+        GetParam().getRenderer(),
+        EGL_PLATFORM_ANGLE_NATIVE_PLATFORM_TYPE_ANGLE,
+        static_cast<EGLAttrib>(GetPbufferOnlyDefaultPlatformType()),
+    };
+    if (GetParam().getDeviceType() != EGL_DONT_CARE)
+    {
+        displayAttribs.push_back(EGL_PLATFORM_ANGLE_DEVICE_TYPE_ANGLE);
+        displayAttribs.push_back(GetParam().getDeviceType());
+    }
+    displayAttribs.push_back(EGL_NONE);
+
+    mDisplay = eglGetPlatformDisplay(
+        GetEglPlatform(), reinterpret_cast<void *>(EGL_DEFAULT_DISPLAY), displayAttribs.data());
+    ASSERT_NE(mDisplay, EGL_NO_DISPLAY);
+
+    constexpr int kIterations = 2;
+    constexpr int kNumThreads = 4;
+    constexpr int kMaxLoops   = 16;
+
+    for (int iter = 0; iter < kIterations; ++iter)
+    {
+        ResetThreadSafeCache();
+        ASSERT_EGL_TRUE(eglInitialize(mDisplay, nullptr, nullptr));
+
+        ANGLE_SKIP_TEST_IF(iter == 0 && !IsEGLDisplayExtensionEnabled(mDisplay, kEGLExtName));
+
+        std::atomic<bool> start{false};
+        std::atomic<bool> stop{false};
+        std::atomic<int> workersStarted{0};
+        std::atomic<int> successCount{0};
+        std::vector<std::thread> threads;
+        threads.reserve(kNumThreads);
+
+        for (int t = 0; t < kNumThreads; ++t)
+        {
+            threads.emplace_back([&, t]() {
+                workersStarted.fetch_add(1, std::memory_order_release);
+                while (!start.load(std::memory_order_acquire))
+                {
+                    std::this_thread::yield();
+                }
+
+                for (int i = 0; i < kMaxLoops && !stop.load(std::memory_order_acquire); ++i)
+                {
+                    if (t % 2 == 0)
+                    {
+                        eglSetBlobCacheFuncsANDROID(mDisplay, ThreadSafeSetBlobA,
+                                                    ThreadSafeGetBlobA);
+                    }
+                    else
+                    {
+                        eglSetBlobCacheFuncsANDROID(mDisplay, ThreadSafeSetBlobB,
+                                                    ThreadSafeGetBlobB);
+                    }
+
+                    EGLint err = eglGetError();
+                    if (err == EGL_SUCCESS)
+                    {
+                        successCount.fetch_add(1, std::memory_order_relaxed);
+                    }
+                    else
+                    {
+                        EXPECT_TRUE(err == EGL_BAD_PARAMETER || err == EGL_NOT_INITIALIZED)
+                            << "Unexpected EGL error: 0x" << std::hex << err;
+                        if (err == EGL_NOT_INITIALIZED)
+                        {
+                            break;
+                        }
+                    }
+                    std::this_thread::yield();
+                }
+
+                EXPECT_EGL_TRUE(eglReleaseThread());
+            });
+        }
+
+        while (workersStarted.load(std::memory_order_acquire) < kNumThreads)
+        {
+            std::this_thread::yield();
+        }
+
+        start.store(true, std::memory_order_release);
+
+        // Run the redundant eglInitialize() and the eglTerminate() on the same thread that
+        // initialized the display so backends like DisplayEGL release their host current context
+        // cleanly.
+        EXPECT_EGL_TRUE(eglInitialize(mDisplay, nullptr, nullptr));
+        EXPECT_EGL_TRUE(eglTerminate(mDisplay));
+
+        stop.store(true, std::memory_order_release);
+        for (std::thread &thread : threads)
+        {
+            thread.join();
+        }
+
+        // At most one call may succeed before terminate() tears down the display.
+        EXPECT_LE(successCount.load(std::memory_order_relaxed), 1);
+
+        // Calling on a terminated display must fail with EGL_NOT_INITIALIZED.
+        eglSetBlobCacheFuncsANDROID(mDisplay, ThreadSafeSetBlobA, ThreadSafeGetBlobA);
+        EXPECT_EGL_ERROR(EGL_NOT_INITIALIZED);
+
+        // eglTerminate() must have reset the callbacks, so the re-initialized display must accept
+        // exactly one new set.  Unlike the racing calls above, this set always installs callbacks,
+        // so the next iteration's check also covers the eglTerminate() below.
+        ASSERT_EGL_TRUE(eglInitialize(mDisplay, nullptr, nullptr));
+        eglSetBlobCacheFuncsANDROID(mDisplay, ThreadSafeSetBlobA, ThreadSafeGetBlobA);
+        EXPECT_EGL_SUCCESS();
+        eglSetBlobCacheFuncsANDROID(mDisplay, ThreadSafeSetBlobB, ThreadSafeGetBlobB);
+        EXPECT_EGL_ERROR(EGL_BAD_PARAMETER);
+        EXPECT_EGL_TRUE(eglTerminate(mDisplay));
+    }
+}
+
 class EGLBlobCacheInternalRejectionTest : public EGLBlobCacheTest
 {};
 
@@ -719,3 +1087,8 @@ GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(EGLBlobCacheInternalRejectionTest)
 ANGLE_INSTANTIATE_TEST(EGLBlobCacheInternalRejectionTest,
                        ES2_OPENGL().enable(Feature::CorruptProgramBinaryForTesting),
                        ES2_OPENGLES().enable(Feature::CorruptProgramBinaryForTesting));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(EGLBlobCacheNoFixtureTest);
+ANGLE_INSTANTIATE_TEST(EGLBlobCacheNoFixtureTest,
+                       WithNoFixture(ES2_OPENGLES()),
+                       WithNoFixture(ES2_VULKAN_SWIFTSHADER()));

@@ -1913,6 +1913,8 @@ def is_egl_threadsafe_display_entry_point(cmd_name):
             "eglReacquireHighPowerGPUANGLE",
             "eglHandleGPUSwitchANGLE",
             "eglForceGPUSwitchANGLE",
+            # EGL_ANDROID_blob_cache entry points
+            "eglSetBlobCacheFuncsANDROID",
     ]:
         return True
     return False

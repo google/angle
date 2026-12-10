@@ -188,7 +188,7 @@ EGLBoolean QuerySurfacePointerANGLE(Thread *thread,
                                     EGLint attribute,
                                     void **value);
 void SetBlobCacheFuncsANDROID(Thread *thread,
-                              egl::Display *dpyPacked,
+                              egl::ThreadSafeDisplay *dpyPacked,
                               EGLSetBlobFuncANDROID set,
                               EGLGetBlobFuncANDROID get);
 EGLBoolean SetDamageRegionKHR(Thread *thread,
