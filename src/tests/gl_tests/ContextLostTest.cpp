@@ -298,45 +298,148 @@ class ExpectContextLossTest : public ANGLETest<>
         mIgnorePlatformMessages = std::make_unique<ScopedIgnorePlatformMessages>();
     }
 
-    void testTearDown() override { forceNewDisplay(); }
+    void testTearDown() override
+    {
+        // Destroy the GL window before ANGLETestTearDown() calls swapBuffers(), which would
+        // otherwise fail with EGL_CONTEXT_LOST when a test triggers notifyDeviceLost().
+        getGLWindow()->destroyGL();
+        forceNewDisplay();
+    }
+
+    void runReadPixelsNoMemoryLeakOnContextLossTest()
+    {
+        constexpr GLsizei kWidth      = 64;
+        constexpr GLsizei kHeight     = 64;
+        constexpr size_t kTextureSize = kWidth * kHeight * sizeof(GLColor);
+        constexpr uint8_t kSentinel   = 0xEE;
+
+        // Set up an RGBA8 texture-backed FBO with non-zero contents.
+        const std::vector<GLColor> srcData(kWidth * kHeight, GLColor(0x11, 0x22, 0x33, 0xFF));
+
+        GLTexture srcTex;
+        glBindTexture(GL_TEXTURE_2D, srcTex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kWidth, kHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     srcData.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+        GLFramebuffer srcFbo;
+        glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, srcTex, 0);
+        EXPECT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+        ASSERT_GL_NO_ERROR();
+
+        // Initialize the readback buffer with garbage to verify the backend explicitly writes
+        // zeros.
+        std::vector<uint8_t> readback(kTextureSize, kSentinel);
+        glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, readback.data());
+        EXPECT_GL_ERROR(GL_CONTEXT_LOST);
+
+        for (size_t i = 0; i < kTextureSize; ++i)
+        {
+            ASSERT_EQ(0u, readback[i]) << "Non-zero byte at index " << i;
+        }
+
+        // Subsequent GL calls must also fail with GL_CONTEXT_LOST, including on non-hardened
+        // contexts.
+        glBindTexture(GL_TEXTURE_2D, 0);
+        EXPECT_GL_ERROR(GL_CONTEXT_LOST);
+    }
+
+    void runReadPixelsPBOMarksDeviceLostTest()
+    {
+        constexpr GLsizei kWidth      = 64;
+        constexpr GLsizei kHeight     = 64;
+        constexpr size_t kTextureSize = kWidth * kHeight * sizeof(GLColor);
+
+        EGLWindow *const window       = getEGLWindow();
+        const EGLDisplay display      = window->getDisplay();
+        const EGLSurface drawSurface  = eglGetCurrentSurface(EGL_DRAW);
+        const EGLSurface readSurface  = eglGetCurrentSurface(EGL_READ);
+        const EGLContext mainContext  = window->getContext();
+        const EGLContext shareContext = window->createContext(mainContext, nullptr);
+        ASSERT_NE(EGL_NO_CONTEXT, shareContext);
+
+        const std::vector<GLColor> srcData(kWidth * kHeight, GLColor(0x11, 0x22, 0x33, 0xFF));
+
+        GLTexture srcTex;
+        glBindTexture(GL_TEXTURE_2D, srcTex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kWidth, kHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     srcData.data());
+
+        GLFramebuffer srcFbo;
+        glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, srcTex, 0);
+        EXPECT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+        GLBuffer pbo;
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo);
+        glBufferData(GL_PIXEL_PACK_BUFFER, kTextureSize, nullptr, GL_STREAM_READ);
+        ASSERT_GL_NO_ERROR();
+
+        glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        EXPECT_GL_ERROR(GL_CONTEXT_LOST);
+
+        void *const mapped =
+            glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, kTextureSize, GL_MAP_READ_BIT);
+        EXPECT_EQ(nullptr, mapped);
+        EXPECT_GL_ERROR(GL_CONTEXT_LOST);
+
+        // Since the device is lost, making the shared context current must also fail with
+        // EGL_CONTEXT_LOST so it cannot map or read the tainted PBO.
+        EXPECT_EGL_FALSE(eglMakeCurrent(display, drawSurface, readSurface, shareContext));
+        EXPECT_EGL_ERROR(EGL_CONTEXT_LOST);
+
+        // Destroying the shared context also fails with EGL_CONTEXT_LOST while the device is lost;
+        // testTearDown() terminates the display cleanly via destroyGL().
+        EXPECT_EGL_FALSE(eglDestroyContext(display, shareContext));
+        EXPECT_EGL_ERROR(EGL_CONTEXT_LOST);
+    }
 
   private:
     std::unique_ptr<ScopedIgnorePlatformMessages> mIgnorePlatformMessages;
+};
+
+// Disables WebGL compatibility and context hardening so ErrorSet::handleError() does not
+// automatically mark the context lost on backend errors, ensuring tests verify that the backend
+// explicitly marks the device lost.
+class ExpectContextLossNonHardenedTest : public ExpectContextLossTest
+{
+  protected:
+    ExpectContextLossNonHardenedTest()
+    {
+        setWebGLCompatibilityEnabled(false);
+        setHardenedContextEnabled(false);
+    }
 };
 
 // Tests that readPixels zeroes the readback buffer and reports GL_CONTEXT_LOST when a device
 // reset occurs during readback.
 TEST_P(ExpectContextLossTest, ReadPixelsNoMemoryLeakOnContextLoss)
 {
-    constexpr GLsizei kWidth      = 64;
-    constexpr GLsizei kHeight     = 64;
-    constexpr size_t kTextureSize = kWidth * kHeight * 4;
-    constexpr uint8_t kSentinel   = 0xEE;
+    runReadPixelsNoMemoryLeakOnContextLossTest();
+}
 
-    // Set up an RGBA8 texture-backed FBO with non-zero contents.
-    std::vector<GLColor> srcData(kWidth * kHeight, GLColor(0x11, 0x22, 0x33, 0xFF));
+// Tests that readPixels into a pixel pack buffer marks the device lost when a reset occurs during
+// readback so subsequent buffer maps fail across contexts.
+TEST_P(ExpectContextLossTest, ReadPixelsPBOMarksDeviceLost)
+{
+    runReadPixelsPBOMarksDeviceLostTest();
+}
 
-    GLTexture srcTex;
-    glBindTexture(GL_TEXTURE_2D, srcTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kWidth, kHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                 srcData.data());
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+// Verifies that readPixels zeroes the readback buffer and explicitly marks the device lost on a
+// reset on non-hardened, non-WebGL contexts.
+TEST_P(ExpectContextLossNonHardenedTest, ReadPixelsNoMemoryLeakOnContextLoss)
+{
+    runReadPixelsNoMemoryLeakOnContextLossTest();
+}
 
-    GLFramebuffer srcFbo;
-    glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, srcTex, 0);
-    EXPECT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
-
-    // Initialize the readback buffer with garbage to verify the backend explicitly writes zeros.
-    std::vector<uint8_t> readback(kTextureSize, kSentinel);
-    glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, readback.data());
-    EXPECT_GL_ERROR(GL_CONTEXT_LOST);
-
-    for (size_t i = 0; i < kTextureSize; ++i)
-    {
-        ASSERT_EQ(0u, readback[i]) << "Non-zero byte at index " << i;
-    }
+// Verifies that readPixels into a PBO explicitly marks the device lost on a reset on
+// non-hardened, non-WebGL contexts, preventing subsequent PBO maps on both main and shared
+// contexts.
+TEST_P(ExpectContextLossNonHardenedTest, ReadPixelsPBOMarksDeviceLost)
+{
+    runReadPixelsPBOMarksDeviceLostTest();
 }
 
 // Use this to select which configurations (e.g. which renderer, which GLES major version) these
@@ -364,6 +467,15 @@ ANGLE_INSTANTIATE_TEST(ContextLostTestES32, WithRobustness(ES32_VULKAN()));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(ExpectContextLossTest);
 ANGLE_INSTANTIATE_TEST(ExpectContextLossTest,
+                       ES3_OPENGL()
+                           .enable(Feature::CheckResetStatusAfterReadback)
+                           .enable(Feature::LoseContextOnReadPixelsForTesting),
+                       ES3_OPENGLES()
+                           .enable(Feature::CheckResetStatusAfterReadback)
+                           .enable(Feature::LoseContextOnReadPixelsForTesting));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(ExpectContextLossNonHardenedTest);
+ANGLE_INSTANTIATE_TEST(ExpectContextLossNonHardenedTest,
                        ES3_OPENGL()
                            .enable(Feature::CheckResetStatusAfterReadback)
                            .enable(Feature::LoseContextOnReadPixelsForTesting),
