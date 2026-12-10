@@ -8329,6 +8329,62 @@ TEST_P(VulkanPerformanceCounterTest, SyncWihtoutCommandsDoesntCauseSubmission)
     EXPECT_EQ(getPerfCounters().vkQueueSubmitCallsTotal, expectedVkQueueSubmitCalls);
 }
 
+// Test that submitting many offscreen command batches wraps the 8-batch in-flight queue cleanly
+// while retiring per-batch fences.
+TEST_P(VulkanPerformanceCounterTest, FenceSyncInFlightCommandLimitWrapAround)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled(kPerfMonitorExtensionName));
+
+    constexpr GLsizei kSize = 16;
+
+    GLTexture colorTexture;
+    glBindTexture(GL_TEXTURE_2D, colorTexture);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, kSize, kSize);
+
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTexture, 0);
+    EXPECT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    glViewport(0, 0, kSize, kSize);
+
+    ANGLE_GL_PROGRAM(redProgram, essl1_shaders::vs::Simple(), essl1_shaders::fs::Red());
+    ANGLE_GL_PROGRAM(greenProgram, essl1_shaders::vs::Simple(), essl1_shaders::fs::Green());
+
+    // Four times the 8-batch limit exercises both ring-buffer CommandQueue::mInFlightCommands
+    // wrap-around and submission throttling when earlier batches are still in flight.
+    constexpr size_t kBatchCount = 32;
+    std::array<GLsync, kBatchCount> syncs{};
+
+    const uint64_t submitCallsBefore = getPerfCounters().commandQueueSubmitCallsTotal;
+
+    for (size_t i = 0; i < kBatchCount; ++i)
+    {
+        const GLuint program = (i % 2 == 0) ? redProgram : greenProgram;
+        drawQuad(program, essl1_shaders::PositionAttrib(), 0.0f);
+
+        syncs[i] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        ASSERT_NE(syncs[i], nullptr);
+
+        // Force an immediate command-queue submission without blocking on GPU completion.
+        glClientWaitSync(syncs[i], GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+        ASSERT_GL_NO_ERROR();
+    }
+
+    const uint64_t submitCallsAfter = getPerfCounters().commandQueueSubmitCallsTotal;
+
+    EXPECT_GE(submitCallsAfter - submitCallsBefore, kBatchCount);
+
+    for (GLsync sync : syncs)
+    {
+        const GLenum waitResult = glClientWaitSync(sync, 0, GL_TIMEOUT_IGNORED);
+        EXPECT_TRUE(waitResult == GL_ALREADY_SIGNALED || waitResult == GL_CONDITION_SATISFIED);
+        glDeleteSync(sync);
+    }
+    ASSERT_GL_NO_ERROR();
+
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::green);
+}
+
 // In single-buffer mode, ensure that unnecessary eglSwapBuffers is completely ignored (i.e. doesn't
 // lead to a command queue submission, consuming a submission serial).  Used to verify an
 // optimization that ensures CPU throttling doesn't incur GPU bubbles with unnecessary
