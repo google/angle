@@ -2370,11 +2370,6 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     ANGLE_FEATURE_CONDITION(features, packLargeRowLengthSeparatelyPackBuffer,
                             isMali || IsPowerVR(vendor));
 
-    // Mali GLES drivers do not retain the previous contents of pixel pack buffer bytes that a
-    // readPixels pack leaves unwritten when the pack fills the buffer, and count the last row's
-    // alignment padding against the buffer's size. crbug.com/551017142
-    ANGLE_FEATURE_CONDITION(features, packLastRowSeparatelyWhenFillingPackBuffer, isMali);
-
     ANGLE_FEATURE_CONDITION(features, initializeCurrentVertexAttributes, isNvidia);
 
     ANGLE_FEATURE_CONDITION(features, unpackLastRowSeparatelyForPaddingInclusion,
