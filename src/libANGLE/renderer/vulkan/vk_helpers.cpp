@@ -9547,7 +9547,7 @@ angle::Result ImageHelper::reformatStagedImageUpdateBatch(
     // Updates retain their source images until the batch completes.
     ANGLE_VK_PERF_WARNING(contextVk, GL_DEBUG_SEVERITY_HIGH,
                           "GPU stall due to staged texture format conversion");
-    ANGLE_TRY(contextVk->finishImpl(QueueSubmitReason::TextureReformatToRenderable));
+    ANGLE_TRY(contextVk->finishInternal(QueueSubmitReason::TextureReformatToRenderable));
 
     for (ImageUpdateReadback &readback : *readbacks)
     {
@@ -12407,7 +12407,7 @@ angle::Result ImageHelper::readPixelsImpl(ContextVk *contextVk,
     ANGLE_VK_PERF_WARNING(contextVk, GL_DEBUG_SEVERITY_HIGH, "GPU stall due to ReadPixels");
 
     // Triggers a full finish.
-    ANGLE_TRY(contextVk->finishImpl(QueueSubmitReason::GLReadPixels));
+    ANGLE_TRY(contextVk->finishInternal(QueueSubmitReason::GLReadPixels));
     // invalidate must be called after wait for finish.
     ANGLE_TRY(stagingBuffer->invalidate(renderer));
 

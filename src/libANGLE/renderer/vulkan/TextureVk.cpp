@@ -2758,7 +2758,7 @@ angle::Result TextureVk::copyImageDataToBufferAndGetData(ContextVk *contextVk,
                                             modifiedSourceArea, copyBuffer, outDataPtr));
 
     // Explicitly finish. If new use cases arise where we don't want to block we can change this.
-    ANGLE_TRY(contextVk->finishImpl(reason));
+    ANGLE_TRY(contextVk->finishInternal(reason));
     // invalidate must be called after wait for finish.
     ANGLE_TRY(copyBuffer->invalidate(contextVk->getRenderer()));
 
@@ -3269,7 +3269,7 @@ angle::Result TextureVk::reinitImageAsRenderable(ContextVk *contextVk,
 
             // Explicitly finish. If new use cases arise where we don't want to block we can change
             // this.
-            ANGLE_TRY(contextVk->finishImpl(QueueSubmitReason::TextureReformatToRenderable));
+            ANGLE_TRY(contextVk->finishInternal(QueueSubmitReason::TextureReformatToRenderable));
             // invalidate must be called after wait for finish.
             ANGLE_TRY(srcBuffer->invalidate(renderer));
 

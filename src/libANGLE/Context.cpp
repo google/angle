@@ -3237,7 +3237,17 @@ void Context::flush()
 
 void Context::finish()
 {
-    ANGLE_CONTEXT_TRY(mImplementation->finish(this));
+    // When frame capture is enabled, ANGLE_CAPTURE_GL(Finish, ...) runs before the unlocked tail
+    // call and may synchronize coherent buffer shadow memory, so GPU completion must happen before
+    // finish() returns.
+    if (getShareGroup()->getFrameCaptureShared()->enabled())
+    {
+        ANGLE_CONTEXT_TRY(mImplementation->finishImmutable(this));
+    }
+    else
+    {
+        ANGLE_CONTEXT_TRY(mImplementation->finish(this));
+    }
 }
 
 void Context::insertEventMarker(GLsizei length, const char *marker)
@@ -9894,7 +9904,7 @@ void Context::dirtyAllState()
 
 void Context::finishImmutable() const
 {
-    ANGLE_CONTEXT_TRY(mImplementation->finish(this));
+    ANGLE_CONTEXT_TRY(mImplementation->finishImmutable(this));
 }
 
 void Context::beginPerfMonitor(GLuint monitor)

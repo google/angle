@@ -386,6 +386,7 @@ if (is_win || is_linux || is_chromeos || is_android || is_fuchsia || is_apple) {
       sources += [
         "gl_tests/VulkanExternalImageTest.cpp",
         "gl_tests/VulkanImageTest.cpp",
+        "gl_tests/VulkanMultithreadingEnd2EndTest.cpp",
         "test_utils/VulkanHelper.cpp",
         "test_utils/VulkanHelper.h",
       ]

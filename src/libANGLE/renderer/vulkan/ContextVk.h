@@ -78,6 +78,12 @@ enum class SurfaceAncillaryColorBehavior
     InvalidateOnPresent,
 };
 
+enum class FinishWaitInUnlockedTailCall
+{
+    Yes,
+    No,
+};
+
 static constexpr GLbitfield kNoMemoryBarrierBits = 0;
 static constexpr GLbitfield kBufferMemoryBarrierBits =
     GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL_ELEMENT_ARRAY_BARRIER_BIT | GL_UNIFORM_BARRIER_BIT |
@@ -101,6 +107,7 @@ class ContextVk : public ContextImpl, public vk::Context, public MultisampleText
     // Flush and finish.
     angle::Result flush(const gl::Context *context) override;
     angle::Result finish(const gl::Context *context) override;
+    angle::Result finishImmutable(const gl::Context *context) override;
 
     // Drawing methods.
     angle::Result drawArrays(const gl::Context *context,
@@ -500,7 +507,9 @@ class ContextVk : public ContextImpl, public vk::Context, public MultisampleText
                                          const vk::SharedExternalFence *externalFence,
                                          QueueSubmitReason queueSubmitReason);
 
-    angle::Result finishImpl(QueueSubmitReason queueSubmitReason);
+    angle::Result finishImpl(const gl::Context *context, FinishWaitInUnlockedTailCall waitOption);
+
+    angle::Result finishInternal(QueueSubmitReason queueSubmitReason);
 
     void addWaitSemaphore(VkSemaphore semaphore, VkPipelineStageFlags stageMask)
     {

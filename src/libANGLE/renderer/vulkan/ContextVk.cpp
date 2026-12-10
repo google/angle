@@ -1453,7 +1453,7 @@ void ContextVk::onDestroy(const gl::Context *context)
     mIncompleteTextures.onDestroy(context);
 
     // Flush and complete current outstanding work before destruction.
-    const angle::Result finishResult = finishImpl(QueueSubmitReason::ContextDestruction);
+    const angle::Result finishResult = finishInternal(QueueSubmitReason::ContextDestruction);
 
     // The finish call could also generate device loss.
     if (mRenderer->isDeviceLost() || finishResult != angle::Result::Continue)
@@ -1802,24 +1802,79 @@ angle::Result ContextVk::flush(const gl::Context *context)
 
 angle::Result ContextVk::finish(const gl::Context *context)
 {
+    ANGLE_TRACE_EVENT0("gpu.angle", "ContextVk::finish");
+    return finishImpl(context, FinishWaitInUnlockedTailCall::Yes);
+}
+
+angle::Result ContextVk::finishImmutable(const gl::Context *context)
+{
+    return finishImpl(context, FinishWaitInUnlockedTailCall::No);
+}
+
+angle::Result ContextVk::finishImpl(const gl::Context *context,
+                                    FinishWaitInUnlockedTailCall waitOption)
+{
     const bool singleBufferedFlush = isSingleBufferedWindowCurrent() && hasSomethingToFlush();
 
     if (mRenderer->getFeatures().swapbuffersOnFlushOrFinishWithSingleBuffer.enabled &&
         singleBufferedFlush)
     {
         ANGLE_TRY(mCurrentWindowSurface->onSharedPresentContextFlush(this));
-        // While call above performs implicit flush, don't skip |finishImpl| below, since we still
-        // need to wait for submitted commands.
+        // While call above performs implicit flush, don't skip flushing/waiting below, since we
+        // still need to wait for submitted commands.
     }
 
-    ANGLE_TRY(finishImpl(QueueSubmitReason::GLFinish));
+    ANGLE_TRY(flushAndSubmitCommands(nullptr, nullptr, QueueSubmitReason::GLFinish));
+    // We only know the items in mCurrentGarbage list is finished use by GPU after the
+    // renderer->finishResourceUse(mSubmittedResourceUse). That call is executed later in
+    // unlocked tail call, at this point it is not safe to loop through mCurrentGarbage and
+    // call destroy() on each item. Move them to the Renderer's garbage list, a thread safe
+    // garbage list that will be destroyed in unlocked tail call after
+    // renderer->finishResourceUse(mSubmittedResourceUse).
+    if (!mCurrentGarbage.empty())
+    {
+        size_t capacity = mCurrentGarbage.capacity();
+        mRenderer->collectGarbage(mSubmittedResourceUse, std::move(mCurrentGarbage));
+        mCurrentGarbage.reserve(capacity);
+    }
+
+    syncObjectPerfCounters(mRenderer->getCommandQueuePerfCounters());
 
     if (!mCurrentWindowSurface || singleBufferedFlush)
     {
         ANGLE_TRY(onFrameBoundary(context));
     }
 
-    return angle::Result::Continue;
+    // Job that waits for all the submitted commands to finish execution on GPU and clean
+    // up any resources that are marked to be destroyed.
+    // This job is done with share context lock released if waitOption passed to this function is
+    // FinishWaitInUnlockedTailCall::Yes
+    auto waitAndCleanup = [this, renderer = mRenderer,
+                           use = mSubmittedResourceUse](void *resultOut) {
+        ANGLE_TRACE_EVENT0("gpu.angle", "ContextVk::finish wait and cleanup");
+        angle::Result result = renderer->finishResourceUse(this, use);
+        if (result == angle::Result::Continue)
+        {
+            renderer->cleanupGarbage(nullptr);
+        }
+        if (resultOut != nullptr)
+        {
+            *static_cast<angle::Result *>(resultOut) = result;
+        }
+    };
+
+    if (waitOption == FinishWaitInUnlockedTailCall::Yes)
+    {
+        egl::Display::GetCurrentThreadUnlockedTailCall()->add(waitAndCleanup);
+        return angle::Result::Continue;
+    }
+    else
+    {
+        ASSERT(waitOption == FinishWaitInUnlockedTailCall::No);
+        angle::Result result = angle::Result::Continue;
+        waitAndCleanup(&result);
+        return result;
+    }
 }
 
 angle::Result ContextVk::onFrameBoundary(const gl::Context *contextGL)
@@ -7621,7 +7676,7 @@ angle::Result ContextVk::initBufferAllocation(vk::BufferHelper *bufferHelper,
     // the garbage.
     if (result != VK_SUCCESS)
     {
-        ANGLE_TRY(finishImpl(QueueSubmitReason::OutOfMemory));
+        ANGLE_TRY(finishInternal(QueueSubmitReason::OutOfMemory));
         INFO() << "Context flushed due to out-of-memory error.";
         result = bufferHelper->initSuballocation(this, memoryTypeIndex, allocationSize, alignment,
                                                  bufferUsageType, pool);
@@ -7707,7 +7762,7 @@ angle::Result ContextVk::initImageAllocation(vk::ImageHelper *imageHelper,
     // the garbage.
     if (result != VK_SUCCESS)
     {
-        ANGLE_TRY(finishImpl(QueueSubmitReason::OutOfMemory));
+        ANGLE_TRY(finishInternal(QueueSubmitReason::OutOfMemory));
         INFO() << "Context flushed due to out-of-memory error.";
         result = imageHelper->initMemory(this, flags, oomExcludedFlags, &memoryRequirements,
                                          allocationType, &outputFlags, &outputSize);
@@ -8216,9 +8271,9 @@ angle::Result ContextVk::flushAndSubmitCommandsImpl(const vk::Semaphore *signalS
     return angle::Result::Continue;
 }
 
-angle::Result ContextVk::finishImpl(QueueSubmitReason queueSubmitReason)
+angle::Result ContextVk::finishInternal(QueueSubmitReason queueSubmitReason)
 {
-    ANGLE_TRACE_EVENT0("gpu.angle", "ContextVk::finishImpl");
+    ANGLE_TRACE_EVENT0("gpu.angle", "ContextVk::finishInternal");
 
     ANGLE_TRY(flushAndSubmitCommands(nullptr, nullptr, queueSubmitReason));
 
