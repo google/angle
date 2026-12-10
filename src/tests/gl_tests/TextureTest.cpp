@@ -8798,6 +8798,235 @@ TEST_P(Texture2DBaseMaxTestES3WithFormatFallback, BaseLevelRoundTripWithRenderab
     EXPECT_GL_NO_ERROR();
 }
 
+// Test that making a texture renderable converts the staged data of every level to its own
+// renderable fallback format, not only the data of the base level.  Level 0 (RGBA4) and level 1
+// (RGB5_A1) have different formats, and both switch to their renderable fallback format (forced by
+// ForceRenderableFallbackFormat).  Level 1's data must be preserved once it becomes the base level.
+TEST_P(Texture2DBaseMaxTestES3WithFormatFallback, NonBaseLevelWithOtherFallbackFormatPreserved)
+{
+    constexpr GLsizei kSize     = 16;
+    constexpr GLsizei kHalfSize = kSize / 2;
+
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Texture2D(), essl1_shaders::fs::Texture2D());
+
+    GLTexture texture;
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    // Level 0 is red RGBA4, level 1 is green RGB5_A1.  Both uploads are staged, as no image is
+    // allocated yet.
+    const std::vector<GLushort> level0Data(kSize * kSize, 0xF00F);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA4, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4,
+                 level0Data.data());
+    const std::vector<GLushort> level1Data(kHalfSize * kHalfSize, 0x07C1);
+    glTexImage2D(GL_TEXTURE_2D, 1, GL_RGB5_A1, kHalfSize, kHalfSize, 0, GL_RGBA,
+                 GL_UNSIGNED_SHORT_5_5_5_1, level1Data.data());
+    ASSERT_GL_NO_ERROR();
+
+    // Make the texture renderable by attaching level 0 to a framebuffer.
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    EXPECT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::red);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+    // Switch to level 1, which recreates the image in RGB5_A1's renderable fallback format.
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 1);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_RECT_EQ(0, 0, getWindowWidth(), getWindowHeight(), GLColor::green);
+
+    // Read level 1 directly through an FBO attachment.
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 1);
+    EXPECT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kHalfSize, kHalfSize, GLColor::green);
+    EXPECT_GL_NO_ERROR();
+}
+
+// Similar to NonBaseLevelWithOtherFallbackFormatPreserved, but the base level's format (RGBA8) has
+// no renderable fallback format, and its image is already allocated.  Making the texture renderable
+// doesn't need to recreate that image, but level 1's staged data (RGBA4) must still be converted to
+// its renderable fallback format.
+TEST_P(Texture2DBaseMaxTestES3WithFormatFallback,
+       NonBaseLevelWithFallbackFormatPreservedWithAllocatedImage)
+{
+    constexpr GLsizei kSize     = 16;
+    constexpr GLsizei kHalfSize = kSize / 2;
+
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Texture2D(), essl1_shaders::fs::Texture2D());
+
+    GLTexture texture;
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    // Level 0 is green RGBA8, level 1 is red RGBA4.
+    const std::vector<GLColor> level0Data(kSize * kSize, GLColor::green);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 level0Data.data());
+    const std::vector<GLushort> level1Data(kHalfSize * kHalfSize, 0xF00F);
+    glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA4, kHalfSize, kHalfSize, 0, GL_RGBA,
+                 GL_UNSIGNED_SHORT_4_4_4_4, level1Data.data());
+    ASSERT_GL_NO_ERROR();
+
+    // Sample level 0, which allocates the image for level 0 only.  Level 1's data remains staged.
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_RECT_EQ(0, 0, getWindowWidth(), getWindowHeight(), GLColor::green);
+
+    // Make the texture renderable by attaching level 0 to a framebuffer.
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    EXPECT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::green);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+    // Switch to level 1, which recreates the image in RGBA4's renderable fallback format.
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 1);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_RECT_EQ(0, 0, getWindowWidth(), getWindowHeight(), GLColor::red);
+
+    // Read level 1 directly through an FBO attachment.
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 1);
+    EXPECT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kHalfSize, kHalfSize, GLColor::red);
+    EXPECT_GL_NO_ERROR();
+}
+
+// Similar to BaseLevelRoundTripWithRenderableFallback, but with the formats swapped.  The texture
+// is made renderable through level 1 (RGBA4, which switches to its renderable fallback format)
+// while the image is still allocated for level 0 (RGBA8, which has no renderable fallback format).
+// The image doesn't need to be converted, but level 1's staged data does.
+TEST_P(Texture2DBaseMaxTestES3WithFormatFallback, BaseLevelRoundTripToRenderableFallbackLevel)
+{
+    constexpr GLsizei kSize     = 16;
+    constexpr GLsizei kHalfSize = kSize / 2;
+
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Texture2D(), essl1_shaders::fs::Texture2D());
+
+    GLTexture texture;
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    // Level 0 is green RGBA8, level 1 is red RGBA4.
+    const std::vector<GLColor> level0Data(kSize * kSize, GLColor::green);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 level0Data.data());
+    const std::vector<GLushort> level1Data(kHalfSize * kHalfSize, 0xF00F);
+    glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA4, kHalfSize, kHalfSize, 0, GL_RGBA,
+                 GL_UNSIGNED_SHORT_4_4_4_4, level1Data.data());
+    ASSERT_GL_NO_ERROR();
+
+    // Sample level 0, which allocates the image for level 0 only.  Level 1's data remains staged.
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_RECT_EQ(0, 0, getWindowWidth(), getWindowHeight(), GLColor::green);
+
+    // Switch to level 1 and make the texture renderable by attaching it to a framebuffer.
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 1);
+
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 1);
+    EXPECT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kHalfSize, kHalfSize, GLColor::red);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_RECT_EQ(0, 0, getWindowWidth(), getWindowHeight(), GLColor::red);
+
+    // Switch back to level 0.  Its data must be intact.
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_RECT_EQ(0, 0, getWindowWidth(), getWindowHeight(), GLColor::green);
+    EXPECT_GL_NO_ERROR();
+}
+
+// Test that making a cube map renderable converts each face of a non-base level using that face's
+// own format when faces of the same level have different renderable-fallback formats.
+TEST_P(Texture2DBaseMaxTestES3WithFormatFallback, CubeMapNonBaseLevelMixedFaceFormatsPreserved)
+{
+    constexpr GLsizei kSize     = 16;
+    constexpr GLsizei kHalfSize = kSize / 2;
+
+    const std::vector<GLColor> level0Green(kSize * kSize, GLColor::green);
+    // 0xF00F is red in RGBA4; 0x0F0F is green in RGBA4.
+    const std::vector<GLushort> level1RedRGBA4(kHalfSize * kHalfSize, 0xF00F);
+    const std::vector<GLushort> level1GreenRGBA4(kHalfSize * kHalfSize, 0x0F0F);
+    // 0x003F is blue in RGB5_A1; 0x07C1 is green in RGB5_A1.
+    const std::vector<GLushort> level1BlueRGB5A1(kHalfSize * kHalfSize, 0x003F);
+    const std::vector<GLushort> level1GreenRGB5A1(kHalfSize * kHalfSize, 0x07C1);
+
+    for (bool completeAsRGBA4 : {true, false})
+    {
+        GLTexture cube;
+        glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+        // Make level 0 cube-complete in RGBA8.
+        for (GLenum face = GL_TEXTURE_CUBE_MAP_POSITIVE_X; face <= GL_TEXTURE_CUBE_MAP_NEGATIVE_Z;
+             ++face)
+        {
+            glTexImage2D(face, 0, GL_RGBA8, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                         level0Green.data());
+        }
+
+        // Define two faces of level 1 with different renderable-fallback formats.
+        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X, 1, GL_RGBA4, kHalfSize, kHalfSize, 0, GL_RGBA,
+                     GL_UNSIGNED_SHORT_4_4_4_4, level1RedRGBA4.data());
+        glTexImage2D(GL_TEXTURE_CUBE_MAP_NEGATIVE_X, 1, GL_RGB5_A1, kHalfSize, kHalfSize, 0,
+                     GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, level1BlueRGB5A1.data());
+        ASSERT_GL_NO_ERROR();
+
+        // Make the cube map renderable by attaching level 0 face +X to an FBO.
+        GLFramebuffer fbo;
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_POSITIVE_X,
+                               cube, 0);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+        EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::green);
+
+        // Complete level 1 with either RGBA4 (preserving face +X) or RGB5_A1 (preserving face -X).
+        const GLenum preservedFace =
+            completeAsRGBA4 ? GL_TEXTURE_CUBE_MAP_POSITIVE_X : GL_TEXTURE_CUBE_MAP_NEGATIVE_X;
+        const GLColor preservedColor = completeAsRGBA4 ? GLColor::red : GLColor::blue;
+        for (GLenum face = GL_TEXTURE_CUBE_MAP_POSITIVE_X; face <= GL_TEXTURE_CUBE_MAP_NEGATIVE_Z;
+             ++face)
+        {
+            if (face == preservedFace)
+            {
+                continue;
+            }
+            if (completeAsRGBA4)
+            {
+                glTexImage2D(face, 1, GL_RGBA4, kHalfSize, kHalfSize, 0, GL_RGBA,
+                             GL_UNSIGNED_SHORT_4_4_4_4, level1GreenRGBA4.data());
+            }
+            else
+            {
+                glTexImage2D(face, 1, GL_RGB5_A1, kHalfSize, kHalfSize, 0, GL_RGBA,
+                             GL_UNSIGNED_SHORT_5_5_5_1, level1GreenRGB5A1.data());
+            }
+        }
+
+        // Switch base level to 1 and verify all six faces via FBO readback.
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_BASE_LEVEL, 1);
+        for (GLenum face = GL_TEXTURE_CUBE_MAP_POSITIVE_X; face <= GL_TEXTURE_CUBE_MAP_NEGATIVE_Z;
+             ++face)
+        {
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, face, cube, 1);
+            ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+            EXPECT_PIXEL_RECT_EQ(0, 0, kHalfSize, kHalfSize,
+                                 face == preservedFace ? preservedColor : GLColor::green);
+        }
+        EXPECT_GL_NO_ERROR();
+    }
+}
+
 // Test that the following scenario works:
 // - change a texture's max level to 0.
 // - clear the texture with glClear.

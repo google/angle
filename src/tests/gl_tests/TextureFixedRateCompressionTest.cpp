@@ -54,6 +54,7 @@ class TextureFixedRateCompressionTest : public ANGLETest<>
     void invalidTestHelper(std::optional<Span<const GLint>> attribs);
     void basicTestHelper(Span<const GLint> attribs);
     void renderToTexture(const GLenum internalFormat, Span<const GLint> attribs);
+    void mutableTextureThenFixedRateCompressionStorage(GLenum newInternalFormat);
 };
 
 void TextureFixedRateCompressionTest::invalidTestHelper(std::optional<Span<const GLint>> attribs)
@@ -231,9 +232,66 @@ TEST_P(TextureFixedRateCompressionTest, RenderToTexture)
     }
 }
 
+void TextureFixedRateCompressionTest::mutableTextureThenFixedRateCompressionStorage(
+    GLenum newInternalFormat)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_texture_storage_compression"));
+
+    constexpr GLsizei kOldSize = 32;
+    constexpr GLsizei kNewSize = 8;
+
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Texture2D(), essl1_shaders::fs::Texture2D());
+
+    GLTexture texture;
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    // Allocate the texture as a 32x32 RGBA4 image in sample-only format by sampling it.
+    const std::vector<GLushort> oldData(kOldSize * kOldSize, 0xF00F);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA4, kOldSize, kOldSize, 0, GL_RGBA,
+                 GL_UNSIGNED_SHORT_4_4_4_4, oldData.data());
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_RECT_EQ(0, 0, getWindowWidth(), getWindowHeight(), GLColor::red);
+    ASSERT_GL_NO_ERROR();
+
+    // Replace storage with a smaller immutable fixed-rate compressed texture.
+    glTexStorageAttribs2DEXT(GL_TEXTURE_2D, 1, newInternalFormat, kNewSize, kNewSize,
+                             kDefaultAttribList[2]);
+    ASSERT_GL_NO_ERROR();
+
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+    glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kNewSize, kNewSize, GLColor::green);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Test replacing an allocated sample-only mutable RGBA4 texture with immutable fixed-rate
+// compressed GL_RGBA8 storage via glTexStorageAttribs2DEXT.
+TEST_P(TextureFixedRateCompressionTest, MutableTextureThenFixedRateCompressionStorageRGBA8)
+{
+    mutableTextureThenFixedRateCompressionStorage(GL_RGBA8);
+}
+
+// Test replacing an allocated sample-only mutable RGBA4 texture with immutable fixed-rate
+// compressed GL_RGBA4 storage via glTexStorageAttribs2DEXT.
+TEST_P(TextureFixedRateCompressionTest, MutableTextureThenFixedRateCompressionStorageRGBA4)
+{
+    mutableTextureThenFixedRateCompressionStorage(GL_RGBA4);
+}
+
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(TextureFixedRateCompressionTest);
 // Use this to select which configurations (e.g. which renderer, which GLES major version) these
 // tests should be run against.
-ANGLE_INSTANTIATE_TEST_ES31_AND(TextureFixedRateCompressionTest);
+ANGLE_INSTANTIATE_TEST_ES31_AND(
+    TextureFixedRateCompressionTest,
+    ES31_VULKAN().enable(Feature::ForceRenderableFallbackFormat),
+    ES31_VULKAN_SWIFTSHADER().enable(Feature::ForceRenderableFallbackFormat));
 
 }  // namespace angle

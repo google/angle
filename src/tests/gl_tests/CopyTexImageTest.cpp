@@ -128,6 +128,130 @@ class CopyTexImageTest : public ANGLETest<>
         EXPECT_PIXEL_COLOR_EQ(3 * fboWidth / 4, 3 * fboHeight / 4, color3);
     }
 
+    void setupTextureSampling(GLsizei size)
+    {
+        glViewport(0, 0, size, size);
+        glUseProgram(mTextureProgram);
+        glUniform1i(mTextureUniformLocation, 0);
+    }
+
+    void verifyTextureBySampling(GLuint texture, GLsizei size, const GLColor &expectedColor)
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        drawQuad(mTextureProgram, essl1_shaders::PositionAttrib(), 0.5f);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_RECT_EQ(0, 0, size, size, expectedColor);
+    }
+
+    void verifyTextureByFboReadback(GLuint fbo,
+                                    GLuint texture,
+                                    GLint level,
+                                    GLsizei size,
+                                    const GLColor &expectedColor)
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, level);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_RECT_EQ(0, 0, size, size, expectedColor);
+    }
+
+    enum class VerifyOrder
+    {
+        SampleFirst,
+        AttachToFboFirst,
+    };
+
+    void runNonBaseLevelDifferentFormatPreservesBaseLevelTest(VerifyOrder verifyOrder)
+    {
+        constexpr GLsizei kSize     = 32;
+        constexpr GLsizei kHalfSize = kSize / 2;
+
+        // Create and initialize the RGBA8 source framebuffer before uploading to the destination
+        // texture so the destination texture's base-level upload remains staged.
+        const std::vector<GLColor> srcData(kHalfSize * kHalfSize, GLColor::blue);
+        GLTexture srcTex;
+        glBindTexture(GL_TEXTURE_2D, srcTex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kHalfSize, kHalfSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     srcData.data());
+
+        GLFramebuffer srcFbo;
+        glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, srcTex, 0);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+        ASSERT_GL_NO_ERROR();
+
+        // 0xF00F in GL_UNSIGNED_SHORT_4_4_4_4 is solid red (255, 0, 0, 255).
+        const std::vector<GLushort> level0Red(kSize * kSize, 0xF00F);
+
+        GLTexture tex;
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4,
+                     level0Red.data());
+        ASSERT_GL_NO_ERROR();
+
+        glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+        glCopyTexImage2D(GL_TEXTURE_2D, 1, GL_LUMINANCE, 0, 0, kHalfSize, kHalfSize, 0);
+        ASSERT_GL_NO_ERROR();
+
+        setupTextureSampling(kSize);
+        GLFramebuffer readFbo;
+        if (verifyOrder == VerifyOrder::AttachToFboFirst)
+        {
+            verifyTextureByFboReadback(readFbo, tex, 0, kSize, GLColor::red);
+            verifyTextureBySampling(tex, kSize, GLColor::red);
+        }
+        else
+        {
+            verifyTextureBySampling(tex, kSize, GLColor::red);
+            verifyTextureByFboReadback(readFbo, tex, 0, kSize, GLColor::red);
+        }
+    }
+
+    void runCopySubImageNonBaseLevelDifferentFormatPreservesBaseLevelTest(GLenum level1Format,
+                                                                          GLenum level1Type)
+    {
+        constexpr GLsizei kSize     = 32;
+        constexpr GLsizei kHalfSize = kSize / 2;
+
+        const std::vector<GLColor> srcData(kHalfSize * kHalfSize, GLColor::blue);
+        GLTexture srcTex;
+        glBindTexture(GL_TEXTURE_2D, srcTex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kHalfSize, kHalfSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     srcData.data());
+
+        GLFramebuffer srcFbo;
+        glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, srcTex, 0);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+        ASSERT_GL_NO_ERROR();
+
+        // 0xF00F in GL_UNSIGNED_SHORT_4_4_4_4 is solid red (255, 0, 0, 255).
+        const std::vector<GLushort> level0Red(kSize * kSize, 0xF00F);
+
+        GLTexture tex;
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4,
+                     level0Red.data());
+        glTexImage2D(GL_TEXTURE_2D, 1, level1Format, kHalfSize, kHalfSize, 0, level1Format,
+                     level1Type, nullptr);
+        ASSERT_GL_NO_ERROR();
+
+        glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 1, 0, 0, 0, 0, kHalfSize, kHalfSize);
+        ASSERT_GL_NO_ERROR();
+
+        setupTextureSampling(kSize);
+        GLFramebuffer readFbo;
+        verifyTextureBySampling(tex, kSize, GLColor::red);
+        verifyTextureByFboReadback(readFbo, tex, 0, kSize, GLColor::red);
+    }
+
     void runCopyTexImageTest(GLenum format,
                              const std::array<GLColor, kFboCount> &expected,
                              double errorBounds = 1.0)
@@ -1386,6 +1510,14 @@ TEST_P(CopyTexImageTestES3RobustResourceInit, CopyTexImageWithBoundPboPreservesU
     EXPECT_PIXEL_COLOR_EQ(24, 24, GLColor::white);
 }
 
+// Test that with robust resource initialization enabled, copying into a non-base level with a
+// different format still preserves staged base-level data when the base level's format switches to
+// its renderable fallback format.
+TEST_P(CopyTexImageTestRobustResourceInit, NonBaseLevelDifferentFormatPreservesBaseLevel)
+{
+    runNonBaseLevelDifferentFormatPreservesBaseLevelTest(VerifyOrder::SampleFirst);
+}
+
 // specialization of CopyTexImageTest is added so that some tests can be explicitly run with an ES3
 // context
 class CopyTexImageTestES3 : public CopyTexImageTest
@@ -1412,6 +1544,51 @@ class CopyTexImageTestES3 : public CopyTexImageTest
                            const GLsizei subImageWidth,
                            const GLsizei subImageHeight,
                            const GLsizei imageDepth);
+    void runCopySubImage3DNonBaseLevelDifferentFormatPreservesBaseLevelTest(GLenum target)
+    {
+        constexpr GLsizei kSize     = 32;
+        constexpr GLsizei kHalfSize = kSize / 2;
+        constexpr GLsizei kDepth    = 2;
+
+        const std::vector<GLColor> srcData(kHalfSize * kHalfSize, GLColor::blue);
+        GLTexture srcTex;
+        glBindTexture(GL_TEXTURE_2D, srcTex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kHalfSize, kHalfSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     srcData.data());
+
+        GLFramebuffer srcFbo;
+        glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, srcTex, 0);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+        ASSERT_GL_NO_ERROR();
+
+        const std::vector<GLushort> level0Red(kSize * kSize * kDepth, 0xF00F);
+        const GLsizei level1Depth = target == GL_TEXTURE_3D ? kDepth / 2 : kDepth;
+
+        GLTexture tex;
+        glBindTexture(target, tex);
+        glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexImage3D(target, 0, GL_RGBA4, kSize, kSize, kDepth, 0, GL_RGBA,
+                     GL_UNSIGNED_SHORT_4_4_4_4, level0Red.data());
+        glTexImage3D(target, 1, GL_R8, kHalfSize, kHalfSize, level1Depth, 0, GL_RED,
+                     GL_UNSIGNED_BYTE, nullptr);
+        ASSERT_GL_NO_ERROR();
+
+        glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+        glCopyTexSubImage3D(target, 1, 0, 0, 0, 0, 0, kHalfSize, kHalfSize);
+        ASSERT_GL_NO_ERROR();
+
+        GLFramebuffer readFbo;
+        glBindFramebuffer(GL_FRAMEBUFFER, readFbo);
+        for (GLint slice = 0; slice < kDepth; ++slice)
+        {
+            glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, tex, 0, slice);
+            ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+            ASSERT_GL_NO_ERROR();
+            EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::red);
+        }
+    }
     void verifyCopyTexSubImage3D(GLTexture &texture3D,
                                  const GLint xOffset,
                                  const GLint yOffset,
@@ -3050,6 +3227,310 @@ TEST_P(CopyTexImageTestES3, OutOfBoundsSelfCopyWithPixelUnpackBuffer)
     EXPECT_PIXEL_RECT_EQ(0, 0, 2, 2, GLColor::blue);
 }
 
+// Test that glCopyTexImage2D into a non-base level with a different format preserves staged
+// base-level data when the base level's format switches to its renderable fallback format
+// (verifying by sampling first).
+TEST_P(CopyTexImageTest, NonBaseLevelDifferentFormatPreservesBaseLevelSampleFirst)
+{
+    runNonBaseLevelDifferentFormatPreservesBaseLevelTest(VerifyOrder::SampleFirst);
+}
+
+// Same as NonBaseLevelDifferentFormatPreservesBaseLevelSampleFirst, verifying by FBO attachment
+// readback first.
+TEST_P(CopyTexImageTest, NonBaseLevelDifferentFormatPreservesBaseLevelAttachFirst)
+{
+    runNonBaseLevelDifferentFormatPreservesBaseLevelTest(VerifyOrder::AttachToFboFirst);
+}
+
+// Test that glCopyTexSubImage2D into a non-base GL_LUMINANCE level (no renderable fallback)
+// preserves staged base-level data when the base level switches to its renderable fallback format.
+TEST_P(CopyTexImageTest, CopySubImageNonBaseLevelDifferentFormatPreservesBaseLevelLuminance)
+{
+    runCopySubImageNonBaseLevelDifferentFormatPreservesBaseLevelTest(GL_LUMINANCE,
+                                                                     GL_UNSIGNED_BYTE);
+}
+
+// Test that glCopyTexSubImage2D into a non-base GL_RGB5_A1 level (different renderable fallback)
+// preserves staged base-level data when the base level switches to its renderable fallback format.
+TEST_P(CopyTexImageTest, CopySubImageNonBaseLevelDifferentFormatPreservesBaseLevelRGB5A1)
+{
+    runCopySubImageNonBaseLevelDifferentFormatPreservesBaseLevelTest(GL_RGBA,
+                                                                     GL_UNSIGNED_SHORT_5_5_5_1);
+}
+
+// Test that glCopyTexImage2D into a non-base level of a cubemap with a different format
+// preserves all six staged base-level faces when the base level's format switches to its
+// renderable fallback.
+TEST_P(CopyTexImageTest, NonBaseLevelDifferentFormatPreservesCubemapBaseLevel)
+{
+    constexpr GLsizei kSize     = 32;
+    constexpr GLsizei kHalfSize = kSize / 2;
+
+    const std::vector<GLColor> srcData(kHalfSize * kHalfSize, GLColor::blue);
+    GLTexture srcTex;
+    glBindTexture(GL_TEXTURE_2D, srcTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kHalfSize, kHalfSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 srcData.data());
+
+    GLFramebuffer srcFbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, srcTex, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    ASSERT_GL_NO_ERROR();
+
+    // Upload all six faces of level 0 with RGBA4 red so the cubemap is cube-complete before the
+    // level-1 copy promotes the texture to renderable format support.
+    const std::vector<GLushort> level0Red(kSize * kSize, 0xF00F);
+    GLTexture cube;
+    glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    for (GLenum face = GL_TEXTURE_CUBE_MAP_POSITIVE_X; face <= GL_TEXTURE_CUBE_MAP_NEGATIVE_Z;
+         ++face)
+    {
+        glTexImage2D(face, 0, GL_RGBA, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4,
+                     level0Red.data());
+    }
+    ASSERT_GL_NO_ERROR();
+
+    glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+    glCopyTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X, 1, GL_LUMINANCE, 0, 0, kHalfSize, kHalfSize,
+                     0);
+    ASSERT_GL_NO_ERROR();
+
+    // Verify all six base-level faces via sampling.
+    constexpr char kCubeSampleFS[] = R"(precision mediump float;
+uniform samplerCube uTex;
+uniform vec3 uDir;
+void main() {
+gl_FragColor = textureCube(uTex, uDir);
+})";
+    ANGLE_GL_PROGRAM(cubeProgram, essl1_shaders::vs::Simple(), kCubeSampleFS);
+    glUseProgram(cubeProgram);
+    glUniform1i(glGetUniformLocation(cubeProgram, "uTex"), 0);
+    const GLint dirLoc = glGetUniformLocation(cubeProgram, "uDir");
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, kSize, kSize);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
+    const std::array<std::array<GLfloat, 3>, 6> kFaceDirs = {{
+        {1.0f, 0.0f, 0.0f},
+        {-1.0f, 0.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f},
+        {0.0f, -1.0f, 0.0f},
+        {0.0f, 0.0f, 1.0f},
+        {0.0f, 0.0f, -1.0f},
+    }};
+    for (const std::array<GLfloat, 3> &dir : kFaceDirs)
+    {
+        glUniform3f(dirLoc, dir[0], dir[1], dir[2]);
+        drawQuad(cubeProgram, essl1_shaders::PositionAttrib(), 0.5f);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::red);
+    }
+
+    // Verify all six base-level faces via FBO attachment readback.
+    GLFramebuffer readFbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, readFbo);
+    for (GLenum face = GL_TEXTURE_CUBE_MAP_POSITIVE_X; face <= GL_TEXTURE_CUBE_MAP_NEGATIVE_Z;
+         ++face)
+    {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, face, cube, 0);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_RECT_EQ(0, 0, kSize, kSize, GLColor::red);
+    }
+}
+
+// Test that glCopyTexSubImage3D into a non-base level of a 2D array texture with a different
+// format preserves staged base-level data when the base level switches to a renderable fallback.
+TEST_P(CopyTexImageTestES3, CopySubImage3DNonBaseLevelDifferentFormatPreservesBaseLevel2DArray)
+{
+    runCopySubImage3DNonBaseLevelDifferentFormatPreservesBaseLevelTest(GL_TEXTURE_2D_ARRAY);
+}
+
+// Test that glCopyTexSubImage3D into a non-base level of a 3D texture with a different format
+// preserves staged base-level data when the base level switches to a renderable fallback.
+TEST_P(CopyTexImageTestES3, CopySubImage3DNonBaseLevelDifferentFormatPreservesBaseLevel3D)
+{
+    runCopySubImage3DNonBaseLevelDifferentFormatPreservesBaseLevelTest(GL_TEXTURE_3D);
+}
+
+// Similar to NonBaseLevelDifferentFormatPreservesBaseLevel, but the texture's image is already
+// allocated (in the base level's sample-only format) when glCopyTexImage2D into a non-base
+// level makes the texture renderable.  The destination format (GL_LUMINANCE) has no renderable
+// fallback, but the image's format does.  The image is later recreated with more levels, and
+// the base level's data must survive the recreation.
+TEST_P(CopyTexImageTestES3, NonBaseLevelDifferentFormatPreservesAllocatedBaseLevel)
+{
+    constexpr GLsizei kSize     = 16;
+    constexpr GLsizei kHalfSize = kSize / 2;
+
+    const std::vector<GLColor> srcData(kHalfSize * kHalfSize, GLColor::blue);
+    GLTexture srcTex;
+    glBindTexture(GL_TEXTURE_2D, srcTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kHalfSize, kHalfSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 srcData.data());
+
+    GLFramebuffer srcFbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, srcTex, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    ASSERT_GL_NO_ERROR();
+
+    // 0xF00F is red and 0x0F0F is green in GL_UNSIGNED_SHORT_4_4_4_4.
+    const std::vector<GLushort> level0Red(kSize * kSize, 0xF00F);
+    const std::vector<GLushort> level1Green(kHalfSize * kHalfSize, 0x0F0F);
+
+    GLTexture tex;
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA4, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4,
+                 level0Red.data());
+    ASSERT_GL_NO_ERROR();
+
+    setupTextureSampling(kSize);
+
+    // Sample level 0, which allocates the image in RGBA4's sample-only format.
+    verifyTextureBySampling(tex, kSize, GLColor::red);
+
+    // Copy into level 1 with a format that has no renderable fallback format.  The copy cannot
+    // be done with a transfer, so the texture is made renderable.
+    glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+    glCopyTexImage2D(GL_TEXTURE_2D, 1, GL_LUMINANCE, 0, 0, kHalfSize, kHalfSize, 0);
+    ASSERT_GL_NO_ERROR();
+
+    // Make level 1 compatible with level 0 again and enable mipmapping, so the image is
+    // recreated with two levels.
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA4, kHalfSize, kHalfSize, 0, GL_RGBA,
+                 GL_UNSIGNED_SHORT_4_4_4_4, level1Green.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+    ASSERT_GL_NO_ERROR();
+
+    // Verify level 0 via sampling.
+    verifyTextureBySampling(tex, kSize, GLColor::red);
+
+    // Verify both levels via FBO attachment readback.
+    GLFramebuffer readFbo;
+    verifyTextureByFboReadback(readFbo, tex, 0, kSize, GLColor::red);
+    verifyTextureByFboReadback(readFbo, tex, 1, kHalfSize, GLColor::green);
+}
+
+// Test that glCopyTexImage2D into a newly selected, previously undefined base level while an older
+// level's image is already allocated in a sample-only format preserves that older level's data.
+TEST_P(CopyTexImageTestES3, CopyToUndefinedBaseLevelPreservesAllocatedLevel)
+{
+    constexpr GLsizei kSize     = 16;
+    constexpr GLsizei kHalfSize = kSize / 2;
+
+    const std::vector<GLColor> srcData(kHalfSize * kHalfSize, GLColor::white);
+    GLTexture srcTex;
+    glBindTexture(GL_TEXTURE_2D, srcTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kHalfSize, kHalfSize, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 srcData.data());
+
+    GLFramebuffer srcFbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, srcTex, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    ASSERT_GL_NO_ERROR();
+
+    // 0xF00F is solid red in GL_UNSIGNED_SHORT_4_4_4_4.
+    const std::vector<GLushort> level0Red(kSize * kSize, 0xF00F);
+
+    GLTexture tex;
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA4, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4,
+                 level0Red.data());
+    ASSERT_GL_NO_ERROR();
+
+    setupTextureSampling(kSize);
+
+    // Sample level 0 so the image is allocated in RGBA4's sample-only format.
+    verifyTextureBySampling(tex, kSize, GLColor::red);
+
+    // Switch base level to 1 (currently undefined) and define level 1 via glCopyTexImage2D with
+    // GL_LUMINANCE, which requires making the texture renderable while base level 1 is still empty.
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 1);
+    glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+    glCopyTexImage2D(GL_TEXTURE_2D, 1, GL_LUMINANCE, 0, 0, kHalfSize, kHalfSize, 0);
+    ASSERT_GL_NO_ERROR();
+
+    // Verify newly defined level 1 via sampling.
+    verifyTextureBySampling(tex, kSize, GLColor::white);
+
+    // Switch base level back to 0 and verify its data survived the format switch.
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+    verifyTextureBySampling(tex, kSize, GLColor::red);
+
+    GLFramebuffer readFbo;
+    verifyTextureByFboReadback(readFbo, tex, 0, kSize, GLColor::red);
+}
+
+// Test that after redefining level 0 of an allocated multi-mip sample-only texture to 0x0,
+// glCopyTexImage2D into another level does not attempt to initialize an empty base level and still
+// preserves the remaining mip level's data.
+TEST_P(CopyTexImageTestES3, CopyAfterRedefiningAllocatedBaseLevelToZeroPreservesMipLevel)
+{
+    constexpr GLsizei kSize        = 16;
+    constexpr GLsizei kHalfSize    = kSize / 2;
+    constexpr GLsizei kQuarterSize = kSize / 4;
+
+    const std::vector<GLColor> srcData(kQuarterSize * kQuarterSize, GLColor::blue);
+    GLTexture srcTex;
+    glBindTexture(GL_TEXTURE_2D, srcTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kQuarterSize, kQuarterSize, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, srcData.data());
+
+    GLFramebuffer srcFbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, srcTex, 0);
+    ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    ASSERT_GL_NO_ERROR();
+
+    // 0xF00F is red and 0x0F0F is green in GL_UNSIGNED_SHORT_4_4_4_4.
+    const std::vector<GLushort> level0Red(kSize * kSize, 0xF00F);
+    const std::vector<GLushort> level1Green(kHalfSize * kHalfSize, 0x0F0F);
+
+    GLTexture tex;
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA4, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4,
+                 level0Red.data());
+    glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA4, kHalfSize, kHalfSize, 0, GL_RGBA,
+                 GL_UNSIGNED_SHORT_4_4_4_4, level1Green.data());
+    ASSERT_GL_NO_ERROR();
+
+    setupTextureSampling(kSize);
+
+    // Sample the multi-mip texture so the 2-level image is allocated in RGBA4's sample-only format.
+    verifyTextureBySampling(tex, kSize, GLColor::red);
+
+    // Redefine level 0 to 0x0.  Because the allocated image has multiple levels, it remains valid
+    // with level 0 marked redefined while the base level desc is now empty.
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA4, 0, 0, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, nullptr);
+    ASSERT_GL_NO_ERROR();
+
+    // Copy into level 2 as GL_LUMINANCE, triggering ensureRenderable() while level 0 is empty.
+    glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
+    glCopyTexImage2D(GL_TEXTURE_2D, 2, GL_LUMINANCE, 0, 0, kQuarterSize, kQuarterSize, 0);
+    ASSERT_GL_NO_ERROR();
+
+    // Switch base level to 1 and verify its data survived the format switch.
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 1);
+    verifyTextureBySampling(tex, kSize, GLColor::green);
+
+    GLFramebuffer readFbo;
+    verifyTextureByFboReadback(readFbo, tex, 1, kHalfSize, GLColor::green);
+}
+
 // Test that when redefining a texture level to a smaller size fails in the backend after the
 // backend image was already shrunk, the backend error loses the hardened context so subsequent
 // glCopyTexSubImage2D and glTexSubImage2D calls fail with GL_CONTEXT_LOST instead of reaching the
@@ -3158,7 +3639,8 @@ ANGLE_INSTANTIATE_TEST_ES2_AND_ES3_AND(
     ES2_OPENGLES().enable(Feature::EmulateCopyTexImage2D),
     ES2_OPENGL().enable(Feature::EmulateCopyTexImage2DFromRenderbuffers),
     ES2_OPENGLES().enable(Feature::EmulateCopyTexImage2DFromRenderbuffers),
-    ES2_VULKAN_SWIFTSHADER().enable(Feature::ForceRenderableFallbackFormat));
+    ES2_VULKAN_SWIFTSHADER().enable(Feature::ForceRenderableFallbackFormat),
+    ES3_VULKAN_SWIFTSHADER().enable(Feature::ForceRenderableFallbackFormat));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(CopyTexImageTestES3RobustResourceInit);
 ANGLE_INSTANTIATE_TEST_ES3_AND(CopyTexImageTestES3RobustResourceInit,

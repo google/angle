@@ -437,17 +437,18 @@ bool IsAnyLayout(VkImageLayout needle, const VkImageLayout *haystack, uint32_t h
     return std::find(haystack, haystackEnd, needle) != haystackEnd;
 }
 
-gl::TexLevelMask AggregateSkipLevelsAnyFaceSkipped(const ImageSkipLevels &skipLevels)
+gl::TexLevelMask AggregateLevelsAnyFace(const gl::CubeFaceArray<gl::TexLevelMask> &levels,
+                                        bool isCubeMap)
 {
-    gl::TexLevelMask skipLevelsAnyFace = skipLevels.skip[0];
-    if (skipLevels.isCubeMap)
+    gl::TexLevelMask levelsAnyFace = levels[0];
+    if (isCubeMap)
     {
         for (size_t face = 1; face < gl::kCubeFaceCount; ++face)
         {
-            skipLevelsAnyFace |= skipLevels.skip[face];
+            levelsAnyFace |= levels[face];
         }
     }
-    return skipLevelsAnyFace;
+    return levelsAnyFace;
 }
 
 gl::TexLevelMask AggregateSkipLevelsAllFacesSkipped(const ImageSkipLevels &skipLevels)
@@ -461,6 +462,30 @@ gl::TexLevelMask AggregateSkipLevelsAllFacesSkipped(const ImageSkipLevels &skipL
         }
     }
     return skipLevelsAllFaces;
+}
+
+bool ShouldReformatSubresourceLayers(gl::TextureType dstTextureType,
+                                     size_t level,
+                                     uint32_t baseArrayLayer,
+                                     uint32_t layerCount,
+                                     const gl::CubeFaceArray<gl::TexLevelMask> &levels)
+{
+    if (dstTextureType != gl::TextureType::CubeMap)
+    {
+        return levels[0].test(level);
+    }
+
+    ASSERT(baseArrayLayer < gl::kCubeFaceCount);
+    ASSERT(layerCount > 0);
+    ASSERT(baseArrayLayer + layerCount <= gl::kCubeFaceCount);
+
+    const bool shouldReformat = levels[baseArrayLayer].test(level);
+    for (uint32_t layer = baseArrayLayer + 1; layer < baseArrayLayer + layerCount; ++layer)
+    {
+        // A single staged update has one format, so all faces it covers must agree.
+        ASSERT(levels[layer].test(level) == shouldReformat);
+    }
+    return shouldReformat;
 }
 
 // Get layer mask for a particular image level.
@@ -9425,6 +9450,8 @@ angle::Result ImageHelper::createReformattedStagedBufferUpdate(
     const gl::InternalFormat &dstFormatInfo =
         gl::GetSizedInternalFormatInfo(dstFormat.glInternalFormat);
 
+    ASSERT(!srcFormat.hasDepthOrStencilBits());
+    ASSERT(!dstFormat.hasDepthOrStencilBits());
     ASSERT(srcFormat.pixelReadFunction != nullptr);
     ASSERT(dstFormat.pixelWriteFunction != nullptr);
 
@@ -9475,17 +9502,31 @@ angle::Result ImageHelper::createReformattedStagedBufferUpdate(
     return angle::Result::Continue;
 }
 
-angle::Result ImageHelper::reformatStagedBufferUpdates(ContextVk *contextVk,
-                                                       const angle::Format &srcFormat,
-                                                       const angle::Format &dstFormat,
-                                                       gl::TextureType dstTextureType)
+angle::Result ImageHelper::reformatStagedBufferUpdates(
+    ContextVk *contextVk,
+    const angle::Format &srcFormat,
+    const angle::Format &dstFormat,
+    gl::TextureType dstTextureType,
+    const gl::CubeFaceArray<gl::TexLevelMask> &levels)
 {
-    for (SubresourceUpdates &levelUpdates : mSubresourceUpdates)
+    const gl::TexLevelMask affectedLevels =
+        AggregateLevelsAnyFace(levels, dstTextureType == gl::TextureType::CubeMap);
+    for (size_t level : affectedLevels)
     {
-        for (SubresourceUpdate &update : levelUpdates)
+        ASSERT(level < mSubresourceUpdates.size());
+
+        for (SubresourceUpdate &update : mSubresourceUpdates[level])
         {
             if (update.updateSource != UpdateSource::Buffer ||
                 update.data.buffer.formatID != srcFormat.id)
+            {
+                continue;
+            }
+
+            const VkImageSubresourceLayers &subresource =
+                update.data.buffer.copyRegion.imageSubresource;
+            if (!ShouldReformatSubresourceLayers(dstTextureType, level, subresource.baseArrayLayer,
+                                                 subresource.layerCount, levels))
             {
                 continue;
             }
@@ -9584,10 +9625,12 @@ angle::Result ImageHelper::reformatStagedImageUpdateBatch(
     return angle::Result::Continue;
 }
 
-angle::Result ImageHelper::reformatStagedImageUpdates(ContextVk *contextVk,
-                                                      const angle::Format &srcFormat,
-                                                      const angle::Format &dstFormat,
-                                                      gl::TextureType dstTextureType)
+angle::Result ImageHelper::reformatStagedImageUpdates(
+    ContextVk *contextVk,
+    const angle::Format &srcFormat,
+    const angle::Format &dstFormat,
+    gl::TextureType dstTextureType,
+    const gl::CubeFaceArray<gl::TexLevelMask> &levels)
 {
     std::vector<ImageUpdateReadback> readbacks;
     Renderer *renderer                 = contextVk->getRenderer();
@@ -9595,9 +9638,13 @@ angle::Result ImageHelper::reformatStagedImageUpdates(ContextVk *contextVk,
     VkDeviceSize readbackBatchCapacity = 0;
 
     // Bound readback batches by staging allocation capacity and mip level.
-    for (SubresourceUpdates &levelUpdates : mSubresourceUpdates)
+    const gl::TexLevelMask affectedLevels =
+        AggregateLevelsAnyFace(levels, dstTextureType == gl::TextureType::CubeMap);
+    for (size_t level : affectedLevels)
     {
-        for (SubresourceUpdate &update : levelUpdates)
+        ASSERT(level < mSubresourceUpdates.size());
+
+        for (SubresourceUpdate &update : mSubresourceUpdates[level])
         {
             if (update.updateSource != UpdateSource::Image ||
                 update.data.image.formatID != srcFormat.id)
@@ -9606,6 +9653,12 @@ angle::Result ImageHelper::reformatStagedImageUpdates(ContextVk *contextVk,
             }
 
             const VkImageCopy &copy = update.data.image.copyRegion;
+            if (!ShouldReformatSubresourceLayers(dstTextureType, level,
+                                                 copy.dstSubresource.baseArrayLayer,
+                                                 copy.dstSubresource.layerCount, levels))
+            {
+                continue;
+            }
             ASSERT(copy.srcSubresource.layerCount == copy.dstSubresource.layerCount);
             const gl::Box sourceBox(copy.srcOffset.x, copy.srcOffset.y, copy.srcOffset.z,
                                     static_cast<int>(copy.extent.width),
@@ -9651,21 +9704,42 @@ angle::Result ImageHelper::reformatStagedImageUpdates(ContextVk *contextVk,
 angle::Result ImageHelper::reformatStagedUpdates(ContextVk *contextVk,
                                                  angle::FormatID srcFormatID,
                                                  angle::FormatID dstFormatID,
-                                                 gl::TextureType dstTextureType)
+                                                 gl::TextureType dstTextureType,
+                                                 const gl::CubeFaceArray<gl::TexLevelMask> &levels)
 {
     const angle::Format &srcFormat = angle::Format::Get(srcFormatID);
     const angle::Format &dstFormat = angle::Format::Get(dstFormatID);
 
+    const gl::TexLevelMask affectedLevels =
+        AggregateLevelsAnyFace(levels, dstTextureType == gl::TextureType::CubeMap);
     bool hasBufferUpdatesToReformat = false;
     bool hasImageUpdatesToReformat  = false;
-    for (const SubresourceUpdates &levelUpdates : mSubresourceUpdates)
+    for (size_t level : affectedLevels)
     {
-        for (const SubresourceUpdate &update : levelUpdates)
+        ASSERT(level < mSubresourceUpdates.size());
+
+        for (const SubresourceUpdate &update : mSubresourceUpdates[level])
         {
-            hasBufferUpdatesToReformat |= update.updateSource == UpdateSource::Buffer &&
-                                          update.data.buffer.formatID == srcFormatID;
-            hasImageUpdatesToReformat |= update.updateSource == UpdateSource::Image &&
-                                         update.data.image.formatID == srcFormatID;
+            if (update.updateSource == UpdateSource::Buffer &&
+                update.data.buffer.formatID == srcFormatID)
+            {
+                const VkImageSubresourceLayers &subresource =
+                    update.data.buffer.copyRegion.imageSubresource;
+                hasBufferUpdatesToReformat = hasBufferUpdatesToReformat ||
+                                             ShouldReformatSubresourceLayers(
+                                                 dstTextureType, level, subresource.baseArrayLayer,
+                                                 subresource.layerCount, levels);
+            }
+            else if (update.updateSource == UpdateSource::Image &&
+                     update.data.image.formatID == srcFormatID)
+            {
+                const VkImageSubresourceLayers &subresource =
+                    update.data.image.copyRegion.dstSubresource;
+                hasImageUpdatesToReformat = hasImageUpdatesToReformat ||
+                                            ShouldReformatSubresourceLayers(
+                                                dstTextureType, level, subresource.baseArrayLayer,
+                                                subresource.layerCount, levels);
+            }
         }
     }
     if (!hasBufferUpdatesToReformat && !hasImageUpdatesToReformat)
@@ -9673,16 +9747,20 @@ angle::Result ImageHelper::reformatStagedUpdates(ContextVk *contextVk,
         return angle::Result::Continue;
     }
 
+    ASSERT(!srcFormat.hasDepthOrStencilBits());
+    ASSERT(!dstFormat.hasDepthOrStencilBits());
     ASSERT(srcFormat.pixelReadFunction != nullptr);
     ASSERT(dstFormat.pixelWriteFunction != nullptr);
 
     if (hasBufferUpdatesToReformat)
     {
-        ANGLE_TRY(reformatStagedBufferUpdates(contextVk, srcFormat, dstFormat, dstTextureType));
+        ANGLE_TRY(
+            reformatStagedBufferUpdates(contextVk, srcFormat, dstFormat, dstTextureType, levels));
     }
     if (hasImageUpdatesToReformat)
     {
-        ANGLE_TRY(reformatStagedImageUpdates(contextVk, srcFormat, dstFormat, dstTextureType));
+        ANGLE_TRY(
+            reformatStagedImageUpdates(contextVk, srcFormat, dstFormat, dstTextureType, levels));
     }
     return angle::Result::Continue;
 }
@@ -11179,7 +11257,8 @@ angle::Result ImageHelper::flushStagedUpdates(ContextVk *contextVk,
         return angle::Result::Continue;
     }
 
-    const gl::TexLevelMask skipLevelsAnyFace = AggregateSkipLevelsAnyFaceSkipped(skipLevels);
+    const gl::TexLevelMask skipLevelsAnyFace =
+        AggregateLevelsAnyFace(skipLevels.skip, skipLevels.isCubeMap);
     removeSupersededUpdates(contextVk, levelGLStart, levelGLEnd, skipLevelsAnyFace);
 
     // If a clear is requested and we know it was previously cleared with the same value, we drop
