@@ -26,7 +26,9 @@ mod ffi {
     #[repr(u32)]
     enum OutputLanguage {
         Null,
-        Essl,
+        Essl300,
+        Essl310,
+        Essl320,
         Glsl150Core,
         Glsl330Core,
         Glsl400Core,
@@ -428,7 +430,7 @@ unsafe fn generate_ast(
     // while other backends currently run IR transformations and use the common IR->AST generator.
     match options.output {
         OutputLanguage::Null => generate_null(ir, compiler, options),
-        OutputLanguage::Essl => {
+        OutputLanguage::Essl300 | OutputLanguage::Essl310 | OutputLanguage::Essl320 => {
             #[cfg(angle_enable_essl)]
             {
                 generate_essl(ir, compiler, options)

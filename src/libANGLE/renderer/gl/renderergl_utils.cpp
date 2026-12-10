@@ -403,7 +403,15 @@ ShShaderOutput GetShaderOutputType(const angle::FeaturesGL &features, const Func
     if (functions->standard == STANDARD_GL_ES)
     {
         // ESSL outputs
-        return SH_ESSL_OUTPUT;
+        if (functions->isAtLeastGLES(gl::Version(3, 2)))
+        {
+            return SH_ESSL_320_OUTPUT;
+        }
+        if (functions->isAtLeastGLES(gl::Version(3, 1)))
+        {
+            return SH_ESSL_310_OUTPUT;
+        }
+        return SH_ESSL_300_OUTPUT;
     }
     UNREACHABLE();
     return ShShaderOutput(0);

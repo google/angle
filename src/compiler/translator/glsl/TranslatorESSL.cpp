@@ -58,8 +58,8 @@ bool EmulateClipOrigin(TCompiler *compiler, TIntermBlock *root, TSymbolTable *sy
 
 }  // namespace
 
-TranslatorESSL::TranslatorESSL(sh::GLenum type, ShShaderSpec spec)
-    : TCompiler(type, spec, SH_ESSL_OUTPUT)
+TranslatorESSL::TranslatorESSL(sh::GLenum type, ShShaderSpec spec, ShShaderOutput output)
+    : TCompiler(type, spec, output)
 {}
 
 bool TranslatorESSL::translate(TIntermBlock *root,
@@ -69,24 +69,19 @@ bool TranslatorESSL::translate(TIntermBlock *root,
     TInfoSinkBase &sink = getInfoSink().obj;
 
     int shaderVer = getShaderVersion();  // Frontend shader version.
-    if (shaderVer == 300)
+    if (shaderVer >= 300)
     {
-        // Although ANGLE supports all these extensions with ESSL 3.00,
-        // some drivers may support the required functionality only
-        // with ESSL 3.10.
-        //
-        // When PLS is implemented with shader images, ESSL 3.10 output is required.
-        const bool hasExtensionsThatMayRequireES31 =
-            getResources().EXT_clip_cull_distance || getResources().ANGLE_clip_cull_distance ||
-            getResources().NV_shader_noperspective_interpolation ||
-            getResources().OES_shader_multisample_interpolation ||
-            getResources().ANGLE_texture_multisample ||
-            (getResources().ANGLE_shader_pixel_local_storage &&
-             compileOptions.pls.type == ShPixelLocalStorageType::ImageLoadStore);
-
-        if (hasExtensionsThatMayRequireES31)
+        switch (getOutputType())
         {
-            shaderVer = 310;
+            case SH_ESSL_320_OUTPUT:
+                shaderVer = std::max(shaderVer, 320);
+                break;
+            case SH_ESSL_310_OUTPUT:
+                shaderVer = std::max(shaderVer, 310);
+                break;
+            case SH_ESSL_300_OUTPUT:
+            default:
+                break;
         }
     }
     if (shaderVer > 100)

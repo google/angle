@@ -1061,7 +1061,11 @@ TEST_P(GLSLConstantFoldingTest_ES31, UnsignedBitfieldExtract)
 TEST_P(GLSLConstantFoldingTest_ES31, UnsignedBitfieldExtract32Bits)
 {
     test("uint", "const uint c = bitfieldExtract(0xFF0000FFu, 0, 32)", "v == 0xFF0000FFu");
-    verifyIsNotInTranslation("32");
+    if (!IsOpenGLES())
+    {
+        // Do not check with GLES, because `#version 320 es` would match this.
+        verifyIsNotInTranslation("32");
+    }
     verifyIsNotInTranslation("bitfieldExtract");
 }
 
@@ -1089,7 +1093,11 @@ TEST_P(GLSLConstantFoldingTest_ES31, BitfieldInsert32Bits)
 {
     test("uint", "const uint c = bitfieldInsert(0xFF0000FFu, 0x11u, 0, 32)", "v == 0x11u");
     verifyIsInTranslation("17");
-    verifyIsNotInTranslation("32");
+    if (!IsOpenGLES())
+    {
+        // Do not check with GLES, because `#version 320 es` would match this.
+        verifyIsNotInTranslation("32");
+    }
     verifyIsNotInTranslation("bitfieldInsert");
 }
 

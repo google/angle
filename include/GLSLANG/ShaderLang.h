@@ -26,7 +26,7 @@
 
 // Version number for shader translation API.
 // It is incremented every time the API changes.
-#define ANGLE_SH_VERSION 444
+#define ANGLE_SH_VERSION 445
 
 enum ShShaderSpec
 {
@@ -46,8 +46,12 @@ enum ShShaderOutput
     // NULL output for testing.
     SH_NULL_OUTPUT,
 
-    // ESSL output only supported in some configurations.
-    SH_ESSL_OUTPUT,
+    // ESSL outputs only supported in some configurations. Both the AST and IR
+    // translators keep ESSL 100 as ESSL 100 and promote ESSL 300+ to the
+    // requested output version.
+    SH_ESSL_300_OUTPUT,
+    SH_ESSL_310_OUTPUT,
+    SH_ESSL_320_OUTPUT,
 
     // GLSL output only supported in some configurations.
     SH_GLSL_150_CORE_OUTPUT,
@@ -70,6 +74,9 @@ enum ShShaderOutput
 
     // Output for WGSL
     SH_WGSL_OUTPUT,
+
+    // Temporary alias while external callers migrate to SH_ESSL_300_OUTPUT.
+    SH_ESSL_OUTPUT = SH_ESSL_300_OUTPUT,
 };
 
 struct ShCompileOptionsMetal
