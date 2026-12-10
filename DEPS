@@ -61,7 +61,7 @@ vars = {
   'dummy_checkout_chromium': False,
 
   # Current revision of VK-GL-CTS (a.k.a dEQP).
-  'vk_gl_cts_revision': 'c9056165c920332b4a208142a567b50b7fe3ed51',
+  'vk_gl_cts_revision': '11444bf77014feb877fdbff7e9d4df349f0dd62d',
 
   # Current revision of googletest.
   'googletest_revision': 'c502cb4da473fc2596097cd49317690171900688',
