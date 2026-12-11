@@ -41,6 +41,7 @@ class ProgramExecutableVk;
 class WindowSurfaceVk;
 class OffscreenSurfaceVk;
 class ShareGroupVk;
+class TransformFeedbackVk;
 
 using ContextVkDescriptorSetList = angle::PackedEnumMap<PipelineType, uint32_t>;
 using CounterPipelineTypeMap     = angle::PackedEnumMap<PipelineType, uint32_t>;
@@ -451,7 +452,7 @@ class ContextVk : public ContextImpl, public vk::Context, public MultisampleText
         size_t bufferCount,
         const gl::TransformFeedbackBuffersArray<vk::BufferHelper *> &buffers,
         const gl::TransformFeedbackBuffersArray<vk::BufferHelper> &counterBuffers);
-    void onEndTransformFeedback();
+    void onEndTransformFeedback(const TransformFeedbackVk &transformFeedbackVk);
     angle::Result onPauseTransformFeedback();
     void pauseTransformFeedbackIfActiveUnpaused();
 

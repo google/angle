@@ -2001,6 +2001,15 @@ class RenderPassCommandBufferHelper final : public CommandBufferHelperCommon
     void resumeTransformFeedback();
     void pauseTransformFeedback();
     bool isTransformFeedbackStarted() const { return mValidTransformFeedbackBufferCount > 0; }
+    // Whether transform feedback was started in this render pass with the given counter buffer,
+    // i.e. by the transform feedback object that owns it.
+    bool isTransformFeedbackStartedWith(VkBuffer counterBuffer,
+                                        VkDeviceSize counterBufferOffset) const
+    {
+        return isTransformFeedbackStarted() &&
+               mTransformFeedbackCounterBuffers[0] == counterBuffer &&
+               mTransformFeedbackCounterBufferOffsets[0] == counterBufferOffset;
+    }
     bool isTransformFeedbackActiveUnpaused() const { return mIsTransformFeedbackActiveUnpaused; }
 
     RenderPassFramebuffer &getFramebuffer() { return mFramebuffer; }

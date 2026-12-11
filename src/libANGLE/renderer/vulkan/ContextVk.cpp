@@ -7106,11 +7106,16 @@ angle::Result ContextVk::onBeginTransformFeedback(
     return angle::Result::Continue;
 }
 
-void ContextVk::onEndTransformFeedback()
+void ContextVk::onEndTransformFeedback(const TransformFeedbackVk &transformFeedbackVk)
 {
     if (getFeatures().supportsTransformFeedbackExtension.enabled)
     {
-        if (mRenderPassCommands->isTransformFeedbackStarted())
+        // Only end transform feedback in the render pass if the ending object started it.  A
+        // context without validation can delete an active transform feedback object that is not
+        // current, while the current one is capturing in the render pass.
+        if (mRenderPassCommands->isTransformFeedbackStartedWith(
+                transformFeedbackVk.getCounterBufferHandles()[0],
+                transformFeedbackVk.getCounterBufferOffsets()[0]))
         {
             mRenderPassCommands->endTransformFeedback();
         }

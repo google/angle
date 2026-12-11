@@ -36,6 +36,7 @@ TransformFeedbackGL::TransformFeedbackGL(const gl::TransformFeedbackState &state
 
 TransformFeedbackGL::~TransformFeedbackGL()
 {
+    ASSERT(!mIsActive);
     mStateManager->deleteTransformFeedback(mTransformFeedbackID);
     mTransformFeedbackID = 0;
 }

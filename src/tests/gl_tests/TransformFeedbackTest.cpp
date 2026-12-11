@@ -19,6 +19,94 @@ using namespace angle;
 namespace
 {
 
+// A vertex shader that draws a triangle covering the viewport with vertices 0-2, and captures
+// gl_VertexID + 1 in v_tf.
+constexpr char kCaptureVertexIDVS[] = R"(#version 300 es
+out float v_tf;
+void main()
+{
+    vec2 pos = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
+    v_tf = float(gl_VertexID + 1);
+})";
+
+// Creates contexts for tests that switch between contexts.  When it goes out of scope, it makes the
+// test's own context current again and destroys the created contexts that the test has not
+// destroyed itself.
+class [[nodiscard]] ScopedTestContexts final : private angle::NonCopyable
+{
+  public:
+    explicit ScopedTestContexts(EGLWindow *window)
+        : mWindow(window), mBaseContext(eglGetCurrentContext())
+    {}
+
+    ~ScopedTestContexts()
+    {
+        makeCurrent(mBaseContext);
+        for (auto context = mContexts.rbegin(); context != mContexts.rend(); ++context)
+        {
+            if (*context != EGL_NO_CONTEXT)
+            {
+                eglDestroyContext(mWindow->getDisplay(), *context);
+            }
+        }
+    }
+
+    // Creates a context that shares with |shareContext|.
+    EGLContext create(EGLContext shareContext)
+    {
+        return createWithAttributes(shareContext, nullptr);
+    }
+
+    // Creates a context that shares with |shareContext|, in virtualization group
+    // |virtualizationGroup| when EGL_ANGLE_context_virtualization is supported.  On the GL backend,
+    // contexts in the same virtualization group share a native context.
+    EGLContext createInVirtualizationGroup(EGLContext shareContext, EGLint virtualizationGroup)
+    {
+        if (!IsEGLDisplayExtensionEnabled(mWindow->getDisplay(),
+                                          "EGL_ANGLE_context_virtualization"))
+        {
+            return create(shareContext);
+        }
+        EGLint attributes[] = {EGL_CONTEXT_VIRTUALIZATION_GROUP_ANGLE, virtualizationGroup,
+                               EGL_NONE};
+        return createWithAttributes(shareContext, attributes);
+    }
+
+    EGLBoolean makeCurrent(EGLContext context) const
+    {
+        const EGLSurface surface = mWindow->getSurface();
+        return eglMakeCurrent(mWindow->getDisplay(), surface, surface, context);
+    }
+
+    // Destroys a context created by this object.
+    EGLBoolean destroy(EGLContext context)
+    {
+        for (EGLContext &created : mContexts)
+        {
+            if (created == context)
+            {
+                created = EGL_NO_CONTEXT;
+            }
+        }
+        return eglDestroyContext(mWindow->getDisplay(), context);
+    }
+
+    EGLContext getBaseContext() const { return mBaseContext; }
+
+  private:
+    EGLContext createWithAttributes(EGLContext shareContext, EGLint *attributes)
+    {
+        const EGLContext context = mWindow->createContext(shareContext, attributes);
+        mContexts.push_back(context);
+        return context;
+    }
+
+    EGLWindow *mWindow;
+    EGLContext mBaseContext;
+    std::vector<EGLContext> mContexts;
+};
+
 class TransformFeedbackTestBase : public ANGLETest<>
 {
   protected:
@@ -87,6 +175,15 @@ class TransformFeedbackTest : public TransformFeedbackTestBase
     void setupOverrunTest(const std::vector<GLfloat> &vertices);
 
     void midRecordOpDoesNotContributeTest(std::function<void()> op);
+
+    // What the capturing context does after another context in its virtualization group is
+    // destroyed.
+    enum class AfterDestroyAction
+    {
+        DrawThenEnd,
+        EndImmediately,
+    };
+    void destroyContextWhileOtherContextCapturesTest(AfterDestroyAction afterDestroyAction);
 };
 
 class TransformFeedbackBaseInstanceTest : public TransformFeedbackTest
@@ -4863,6 +4960,120 @@ TEST_P(TransformFeedbackTestES31, ModeMismatchClassMismatch)
     glEndTransformFeedback();
 }
 
+// Test that destroying an ES 3.1 context while transform feedback using a separable ProgramPipeline
+// is active cleanly ends transform feedback and releases the pipeline and stage program references.
+TEST_P(TransformFeedbackTestES31, DestroyContextWithActiveProgramPipelineTransformFeedback)
+{
+    // Only the Vulkan backend supports PPOs.
+    ANGLE_SKIP_TEST_IF(!IsVulkan());
+
+    GLBuffer sharedTfBuffer;
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, sharedTfBuffer);
+    glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 64, nullptr, GL_DYNAMIC_COPY);
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, 0);
+    ASSERT_GL_NO_ERROR();
+
+    ScopedTestContexts contexts(getEGLWindow());
+    const EGLContext childContext = contexts.create(contexts.getBaseContext());
+    ASSERT_NE(childContext, EGL_NO_CONTEXT);
+
+    constexpr char kSeparableVS[] = R"(#version 310 es
+precision highp float;
+out float v_tf;
+void main()
+{
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+    gl_PointSize = 1.0;
+    v_tf = 42.0;
+})";
+
+    constexpr char kSeparableFS[] = R"(#version 310 es
+precision highp float;
+in float v_tf;
+out vec4 color;
+void main()
+{
+    color = vec4(0.0, v_tf > 0.0 ? 1.0 : 0.0, 0.0, 1.0);
+})";
+
+    GLuint vsProgram = 0;
+    GLuint fsProgram = 0;
+
+    ASSERT_EGL_TRUE(contexts.makeCurrent(childContext));
+    {
+        GLShader vs(GL_VERTEX_SHADER);
+        const char *vsSource = kSeparableVS;
+        glShaderSource(vs, 1, &vsSource, nullptr);
+        glCompileShader(vs);
+
+        vsProgram = glCreateProgram();
+        glProgramParameteri(vsProgram, GL_PROGRAM_SEPARABLE, GL_TRUE);
+        glAttachShader(vsProgram, vs);
+        const char *varying = "v_tf";
+        glTransformFeedbackVaryings(vsProgram, 1, &varying, GL_INTERLEAVED_ATTRIBS);
+        glLinkProgram(vsProgram);
+        GLint vsLinkStatus = 0;
+        glGetProgramiv(vsProgram, GL_LINK_STATUS, &vsLinkStatus);
+        ASSERT_EQ(GL_TRUE, vsLinkStatus);
+
+        GLShader fs(GL_FRAGMENT_SHADER);
+        const char *fsSource = kSeparableFS;
+        glShaderSource(fs, 1, &fsSource, nullptr);
+        glCompileShader(fs);
+
+        fsProgram = glCreateProgram();
+        glProgramParameteri(fsProgram, GL_PROGRAM_SEPARABLE, GL_TRUE);
+        glAttachShader(fsProgram, fs);
+        glLinkProgram(fsProgram);
+        GLint fsLinkStatus = 0;
+        glGetProgramiv(fsProgram, GL_LINK_STATUS, &fsLinkStatus);
+        ASSERT_EQ(GL_TRUE, fsLinkStatus);
+
+        GLProgramPipeline ppo;
+        glUseProgramStages(ppo, GL_VERTEX_SHADER_BIT, vsProgram);
+        glUseProgramStages(ppo, GL_FRAGMENT_SHADER_BIT, fsProgram);
+        glUseProgram(0);
+        glBindProgramPipeline(ppo);
+
+        GLuint tf = 0;
+        glGenTransformFeedbacks(1, &tf);
+        glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, tf);
+        glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, sharedTfBuffer);
+
+        glBeginTransformFeedback(GL_POINTS);
+        glDrawArrays(GL_POINTS, 0, 1);
+        glPauseTransformFeedback();
+        glBindProgramPipeline(0);
+        ppo.reset();
+        glDeleteProgram(vsProgram);
+        glDeleteProgram(fsProgram);
+        ASSERT_GL_NO_ERROR();
+    }
+
+    ASSERT_EGL_TRUE(contexts.makeCurrent(contexts.getBaseContext()));
+    // While childContext's transform feedback remains active, the pipeline holds references to both
+    // separable stage programs.
+    EXPECT_GL_TRUE(glIsProgram(vsProgram));
+    EXPECT_GL_TRUE(glIsProgram(fsProgram));
+
+    ASSERT_EGL_TRUE(contexts.destroy(childContext));
+    EXPECT_GL_NO_ERROR();
+
+    // Destroying childContext must end transform feedback and release the pipeline and stage
+    // programs.
+    EXPECT_GL_FALSE(glIsProgram(vsProgram));
+    EXPECT_GL_FALSE(glIsProgram(fsProgram));
+
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, sharedTfBuffer);
+    const Span<const float> captured = MapBufferRange<const float>(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
+                                                                   sizeof(float), GL_MAP_READ_BIT);
+    ASSERT_FALSE(captured.empty());
+    EXPECT_EQ(42.0f, captured[0]);
+    glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, 0);
+    EXPECT_GL_NO_ERROR();
+}
+
 class WebGLTransformFeedbackTest : public TransformFeedbackTest
 {
   public:
@@ -5671,56 +5882,11 @@ void main()
 // synchronized, including after the linking context is destroyed.
 TEST_P(TransformFeedbackTest, LinkSharedProgramAcrossContextsWhileActive)
 {
-    EGLWindow *window  = getEGLWindow();
-    EGLDisplay display = window->getDisplay();
-    EGLSurface surface = window->getSurface();
-
-    EGLint extraAttributes1[] = {EGL_CONTEXT_VIRTUALIZATION_GROUP_ANGLE, 1, EGL_NONE};
-    EGLint extraAttributes2[] = {EGL_CONTEXT_VIRTUALIZATION_GROUP_ANGLE, 2, EGL_NONE};
-    if (!IsEGLDisplayExtensionEnabled(display, "EGL_ANGLE_context_virtualization"))
-    {
-        extraAttributes1[0] = EGL_NONE;
-        extraAttributes2[0] = EGL_NONE;
-    }
-
-    EGLContext baseContext = eglGetCurrentContext();
-    EGLContext context1    = EGL_NO_CONTEXT;
-    EGLContext context2    = EGL_NO_CONTEXT;
-
-    struct ScopedContextCleanup
-    {
-        EGLDisplay display;
-        EGLSurface surface;
-        EGLContext baseContext;
-        EGLContext *context1;
-        EGLContext *context2;
-        ~ScopedContextCleanup()
-        {
-            eglMakeCurrent(display, surface, surface, baseContext);
-            if (*context2 != EGL_NO_CONTEXT)
-            {
-                eglDestroyContext(display, *context2);
-            }
-            if (*context1 != EGL_NO_CONTEXT)
-            {
-                eglDestroyContext(display, *context1);
-            }
-        }
-    } cleanup{display, surface, baseContext, &context1, &context2};
-
-    context1 = window->createContext(EGL_NO_CONTEXT, extraAttributes1);
+    ScopedTestContexts contexts(getEGLWindow());
+    const EGLContext context1 = contexts.createInVirtualizationGroup(EGL_NO_CONTEXT, 1);
     ASSERT_NE(context1, EGL_NO_CONTEXT);
-    context2 = window->createContext(context1, extraAttributes2);
+    const EGLContext context2 = contexts.createInVirtualizationGroup(context1, 2);
     ASSERT_NE(context2, EGL_NO_CONTEXT);
-
-    constexpr char kXfbVS[] = R"(#version 300 es
-out float v_tf;
-void main()
-{
-    vec2 pos = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-    gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
-    v_tf = float(gl_VertexID + 1);
-})";
 
     constexpr char kPlainVS[] = R"(#version 300 es
 void main()
@@ -5746,7 +5912,7 @@ void main()
     color = vec4(0.0, 1.0, 0.0, 1.0) + u_colorOffset;
 })";
 
-    ASSERT_EGL_TRUE(eglMakeCurrent(display, surface, surface, context1));
+    ASSERT_EGL_TRUE(contexts.makeCurrent(context1));
     {
         ANGLE_GL_PROGRAM(redProgram, kPlainVS, kRedFS);
         glUseProgram(redProgram);
@@ -5769,10 +5935,10 @@ void main()
         glAttachShader(sharedProgram, sharedFS);
 
         // Switch to context2, start transform feedback, and link sharedProgram while active.
-        ASSERT_EGL_TRUE(eglMakeCurrent(display, surface, surface, context2));
+        ASSERT_EGL_TRUE(contexts.makeCurrent(context2));
         {
             std::vector<std::string> tfVaryings = {"v_tf"};
-            ANGLE_GL_PROGRAM_TRANSFORM_FEEDBACK(xfbProgram, kXfbVS, kRedFS, tfVaryings,
+            ANGLE_GL_PROGRAM_TRANSFORM_FEEDBACK(xfbProgram, kCaptureVertexIDVS, kRedFS, tfVaryings,
                                                 GL_INTERLEAVED_ATTRIBS);
             GLTransformFeedback tf;
             GLBuffer tfBuffer;
@@ -5819,9 +5985,8 @@ void main()
 
         // Switch back to context1, destroy context2, and verify binding sharedProgram and updating
         // its uniform on context1 still works properly.
-        ASSERT_EGL_TRUE(eglMakeCurrent(display, surface, surface, context1));
-        ASSERT_EGL_TRUE(eglDestroyContext(display, context2));
-        context2 = EGL_NO_CONTEXT;
+        ASSERT_EGL_TRUE(contexts.makeCurrent(context1));
+        ASSERT_EGL_TRUE(contexts.destroy(context2));
 
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
@@ -5873,6 +6038,237 @@ void main() {
     EXPECT_EQ(0u, mProgram);
 }
 
+// Test that destroying a context while transform feedback objects (default, active, and paused) and
+// a transform feedback query remain active cleanly ends transform feedback without disrupting
+// subsequent program linking and binary loading on another context in the same virtualization
+// group.
+TEST_P(TransformFeedbackTest, DestroyContextWhileTransformFeedbackActive)
+{
+    ScopedTestContexts contexts(getEGLWindow());
+    const EGLContext context1 = contexts.createInVirtualizationGroup(EGL_NO_CONTEXT, 1);
+    ASSERT_NE(context1, EGL_NO_CONTEXT);
+    const EGLContext context2 = contexts.createInVirtualizationGroup(EGL_NO_CONTEXT, 1);
+    ASSERT_NE(context2, EGL_NO_CONTEXT);
+
+    const std::vector<std::string> tfVaryings = {"v_tf"};
+
+    // Leave four transform feedback objects active on context1:
+    // - tfs[0]: drawn and paused, unbound, with its program left undeleted until teardown
+    // - tfs[1]: begun and paused without drawing, unbound
+    // - tfs[2]: drawn and paused, glDeleteTransformFeedbacks rejected while active, unbound, with
+    //   its program flagged via glDeleteProgram while unbound
+    // - default transform feedback 0: drawn and unpaused (bound), with its program flagged via
+    //   glDeleteProgram, while a GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN query is active
+    ASSERT_EGL_TRUE(contexts.makeCurrent(context1));
+    {
+        const GLuint xfbProgram1 = CompileProgramWithTransformFeedback(
+            kCaptureVertexIDVS, essl3_shaders::fs::Red(), tfVaryings, GL_INTERLEAVED_ATTRIBS);
+        ASSERT_NE(0u, xfbProgram1);
+        ANGLE_GL_PROGRAM_TRANSFORM_FEEDBACK(xfbProgram2, kCaptureVertexIDVS,
+                                            essl3_shaders::fs::Red(), tfVaryings,
+                                            GL_INTERLEAVED_ATTRIBS);
+        ANGLE_GL_PROGRAM_TRANSFORM_FEEDBACK(xfbProgram3, kCaptureVertexIDVS,
+                                            essl3_shaders::fs::Red(), tfVaryings,
+                                            GL_INTERLEAVED_ATTRIBS);
+
+        GLuint tfBuffers[4] = {0, 0, 0, 0};
+        GLuint tfs[3]       = {0, 0, 0};
+        glGenBuffers(4, tfBuffers);
+        glGenTransformFeedbacks(3, tfs);
+
+        glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, tfs[0]);
+        glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, tfBuffers[0]);
+        glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 1024, nullptr, GL_DYNAMIC_COPY);
+        glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, tfBuffers[0]);
+        glUseProgram(xfbProgram1);
+        glBeginTransformFeedback(GL_TRIANGLES);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glPauseTransformFeedback();
+        ASSERT_GL_NO_ERROR();
+
+        glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, tfs[1]);
+        glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, tfBuffers[1]);
+        glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 1024, nullptr, GL_DYNAMIC_COPY);
+        glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, tfBuffers[1]);
+        glBeginTransformFeedback(GL_TRIANGLES);
+        glPauseTransformFeedback();
+        ASSERT_GL_NO_ERROR();
+
+        glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, tfs[2]);
+        glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, tfBuffers[2]);
+        glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 1024, nullptr, GL_DYNAMIC_COPY);
+        glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, tfBuffers[2]);
+        glUseProgram(xfbProgram2);
+        glBeginTransformFeedback(GL_TRIANGLES);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glDeleteTransformFeedbacks(1, &tfs[2]);
+        EXPECT_GL_ERROR(GL_INVALID_OPERATION);
+        glPauseTransformFeedback();
+        glUseProgram(0);
+        xfbProgram2.reset();
+        ASSERT_GL_NO_ERROR();
+
+        glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, 0);
+        glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, tfBuffers[3]);
+        glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 1024, nullptr, GL_DYNAMIC_COPY);
+        glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, tfBuffers[3]);
+        GLuint query = 0;
+        glGenQueries(1, &query);
+        glBeginQuery(GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, query);
+        glUseProgram(xfbProgram3);
+        glBeginTransformFeedback(GL_TRIANGLES);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        xfbProgram3.reset();
+        ASSERT_GL_NO_ERROR();
+    }
+
+    // Destroy context1 while context2, which is in the same virtualization group, is current, and
+    // verify program linking and program binary loading on context2.
+    ASSERT_EGL_TRUE(contexts.makeCurrent(context2));
+    ASSERT_EGL_TRUE(contexts.destroy(context1));
+    {
+        ANGLE_GL_PROGRAM_TRANSFORM_FEEDBACK(greenProgram, kCaptureVertexIDVS,
+                                            essl3_shaders::fs::Green(), tfVaryings,
+                                            GL_INTERLEAVED_ATTRIBS);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glUseProgram(greenProgram);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+
+        GLint numBinaryFormats = 0;
+        glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &numBinaryFormats);
+        if (numBinaryFormats > 0)
+        {
+            GLint binaryLength = 0;
+            glGetProgramiv(greenProgram, GL_PROGRAM_BINARY_LENGTH, &binaryLength);
+            if (binaryLength > 0)
+            {
+                std::vector<uint8_t> binary(static_cast<size_t>(binaryLength));
+                GLsizei writtenLength = 0;
+                GLenum binaryFormat   = 0;
+                glGetProgramBinary(greenProgram, binaryLength, &writtenLength, &binaryFormat,
+                                   binary.data());
+                ASSERT_GL_NO_ERROR();
+
+                GLProgram binaryProgram;
+                glProgramBinary(binaryProgram, binaryFormat, binary.data(), writtenLength);
+                GLint linkStatus = 0;
+                glGetProgramiv(binaryProgram, GL_LINK_STATUS, &linkStatus);
+                if (linkStatus == GL_TRUE)
+                {
+                    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+                    glClear(GL_COLOR_BUFFER_BIT);
+                    glUseProgram(binaryProgram);
+                    glDrawArrays(GL_TRIANGLES, 0, 3);
+                    ASSERT_GL_NO_ERROR();
+                    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+                }
+            }
+        }
+        glUseProgram(0);
+    }
+}
+
+// Destroys a context with active transform feedback while another context in the same
+// virtualization group is capturing, and verifies the other context's capture.  Depending on
+// |afterDestroyAction|, the other context draws again before ending transform feedback, or ends it
+// right away.
+void TransformFeedbackTest::destroyContextWhileOtherContextCapturesTest(
+    AfterDestroyAction afterDestroyAction)
+{
+    ScopedTestContexts contexts(getEGLWindow());
+    const EGLContext context1 = contexts.createInVirtualizationGroup(EGL_NO_CONTEXT, 1);
+    ASSERT_NE(context1, EGL_NO_CONTEXT);
+    const EGLContext context2 = contexts.createInVirtualizationGroup(EGL_NO_CONTEXT, 1);
+    ASSERT_NE(context2, EGL_NO_CONTEXT);
+
+    const std::vector<std::string> tfVaryings = {"v_tf"};
+
+    // Link context2's transform feedback program before any transform feedback is active: contexts
+    // in the same virtualization group share a native context, and some drivers reject
+    // glTransformFeedbackVaryings while another context's transform feedback is active on it
+    // (http://anglebug.com/597446631).
+    ASSERT_EGL_TRUE(contexts.makeCurrent(context2));
+    const GLuint xfbProgram2 = CompileProgramWithTransformFeedback(
+        kCaptureVertexIDVS, essl3_shaders::fs::Red(), tfVaryings, GL_INTERLEAVED_ATTRIBS);
+    ASSERT_NE(0u, xfbProgram2);
+
+    // Leave the default transform feedback of context1 active and unpaused.
+    ASSERT_EGL_TRUE(contexts.makeCurrent(context1));
+    {
+        const GLuint xfbProgram1 = CompileProgramWithTransformFeedback(
+            kCaptureVertexIDVS, essl3_shaders::fs::Red(), tfVaryings, GL_INTERLEAVED_ATTRIBS);
+        ASSERT_NE(0u, xfbProgram1);
+
+        GLuint tfBuffer = 0;
+        glGenBuffers(1, &tfBuffer);
+        glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, tfBuffer);
+        glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 1024, nullptr, GL_DYNAMIC_COPY);
+        glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, tfBuffer);
+        glUseProgram(xfbProgram1);
+        glBeginTransformFeedback(GL_TRIANGLES);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        ASSERT_GL_NO_ERROR();
+    }
+
+    // Start capturing on context2, and destroy context1 mid-capture.
+    ASSERT_EGL_TRUE(contexts.makeCurrent(context2));
+    GLTransformFeedback tf2;
+    GLBuffer tf2Buffer;
+    glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, tf2);
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, tf2Buffer);
+    glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 1024, nullptr, GL_DYNAMIC_COPY);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, tf2Buffer);
+
+    glUseProgram(xfbProgram2);
+    glBeginTransformFeedback(GL_TRIANGLES);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    ASSERT_GL_NO_ERROR();
+
+    ASSERT_EGL_TRUE(contexts.destroy(context1));
+
+    // On the GL backend, ending context1's transform feedback pauses context2's on the shared
+    // native context.  Verify that it is resumed by the next draw, or that it is ended correctly
+    // without drawing again.
+    size_t capturedCount = 3;
+    if (afterDestroyAction == AfterDestroyAction::DrawThenEnd)
+    {
+        glDrawArrays(GL_TRIANGLES, 3, 3);
+        capturedCount = 6;
+    }
+    glEndTransformFeedback();
+    glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, 0);
+    ASSERT_GL_NO_ERROR();
+
+    const Span<const float> captured = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, capturedCount * sizeof(float), GL_MAP_READ_BIT);
+    ASSERT_FALSE(captured.empty());
+    for (size_t i = 0; i < captured.size(); ++i)
+    {
+        EXPECT_EQ(static_cast<float>(i + 1), captured[i]) << "index " << i;
+    }
+    glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, 0);
+    glUseProgram(0);
+}
+
+// Test that destroying a context with active transform feedback does not disturb the transform
+// feedback that another context in the same virtualization group is capturing with, which then
+// continues capturing.
+TEST_P(TransformFeedbackTest, DestroyContextWhileOtherContextCaptures)
+{
+    destroyContextWhileOtherContextCapturesTest(AfterDestroyAction::DrawThenEnd);
+}
+
+// Same as DestroyContextWhileOtherContextCaptures, except that the other context ends transform
+// feedback right after the destruction, without drawing again.
+TEST_P(TransformFeedbackTest, DestroyContextWhileOtherContextCapturesThenEnd)
+{
+    destroyContextWhileOtherContextCapturesTest(AfterDestroyAction::EndImmediately);
+}
+
 class HardenedTransformFeedbackTest : public TransformFeedbackTest
 {
   public:
@@ -5905,6 +6301,228 @@ TEST_P(HardenedTransformFeedbackTest, VertexBufferBoundForTransformFeedback)
 
     glEndTransformFeedback();
     EXPECT_GL_NO_ERROR();
+}
+
+// Test that destroying a shared context while transform feedback is active (both paused and
+// unpaused) clears the active transform feedback count on bound shared buffers so a hardened
+// sibling context can update and draw from them.
+TEST_P(HardenedTransformFeedbackTest, DestroyContextClearsSharedBufferActiveState)
+{
+    GLBuffer pausedSharedBuffer;
+    glBindBuffer(GL_ARRAY_BUFFER, pausedSharedBuffer);
+    glBufferData(GL_ARRAY_BUFFER, 3 * sizeof(Vector4), nullptr, GL_DYNAMIC_COPY);
+
+    GLBuffer activeSharedBuffer;
+    glBindBuffer(GL_ARRAY_BUFFER, activeSharedBuffer);
+    glBufferData(GL_ARRAY_BUFFER, 3 * sizeof(Vector4), nullptr, GL_DYNAMIC_COPY);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    ASSERT_GL_NO_ERROR();
+
+    ScopedTestContexts contexts(getEGLWindow());
+    const EGLContext sharedContext = contexts.create(contexts.getBaseContext());
+    ASSERT_NE(sharedContext, EGL_NO_CONTEXT);
+
+    constexpr char kXfbVS[] = R"(#version 300 es
+out vec4 v_pos;
+void main()
+{
+    vec2 pos = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    vec4 clipPos = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
+    gl_Position = clipPos;
+    v_pos = clipPos;
+})";
+
+    const std::vector<std::string> tfVaryings = {"v_pos"};
+
+    ASSERT_EGL_TRUE(contexts.makeCurrent(sharedContext));
+    {
+        ANGLE_GL_PROGRAM_TRANSFORM_FEEDBACK(xfbProgram, kXfbVS, essl3_shaders::fs::Green(),
+                                            tfVaryings, GL_INTERLEAVED_ATTRIBS);
+        glUseProgram(xfbProgram);
+
+        GLuint tfPaused = 0;
+        glGenTransformFeedbacks(1, &tfPaused);
+        glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, tfPaused);
+        glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, pausedSharedBuffer);
+        glBeginTransformFeedback(GL_TRIANGLES);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glPauseTransformFeedback();
+
+        glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, 0);
+        glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, activeSharedBuffer);
+        glBeginTransformFeedback(GL_TRIANGLES);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        xfbProgram.reset();
+        ASSERT_GL_NO_ERROR();
+    }
+
+    ASSERT_EGL_TRUE(contexts.makeCurrent(contexts.getBaseContext()));
+
+    // While sharedContext's transform feedback objects remain active, modifying either shared
+    // buffer on a hardened context is rejected.
+    const float sampleData[4] = {1.0f, 2.0f, 3.0f, 4.0f};
+    for (GLuint sharedBuffer : {pausedSharedBuffer.get(), activeSharedBuffer.get()})
+    {
+        glBindBuffer(GL_ARRAY_BUFFER, sharedBuffer);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(sampleData), sampleData);
+        EXPECT_GL_ERROR(GL_INVALID_OPERATION);
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    // Destroying sharedContext must end both active transform feedback objects and allow both
+    // buffer updates and vertex-attribute draws on the base context.
+    ASSERT_EGL_TRUE(contexts.destroy(sharedContext));
+
+    ANGLE_GL_PROGRAM(drawProgram, essl3_shaders::vs::Simple(), essl3_shaders::fs::Green());
+    glUseProgram(drawProgram);
+    const GLint positionLocation =
+        glGetAttribLocation(drawProgram, essl3_shaders::PositionAttrib());
+    ASSERT_NE(-1, positionLocation);
+    glEnableVertexAttribArray(positionLocation);
+
+    for (GLuint sharedBuffer : {pausedSharedBuffer.get(), activeSharedBuffer.get()})
+    {
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glBindBuffer(GL_ARRAY_BUFFER, sharedBuffer);
+        glVertexAttribPointer(positionLocation, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        ASSERT_GL_NO_ERROR();
+        EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+
+        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(sampleData), sampleData);
+        EXPECT_GL_NO_ERROR();
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+class TransformFeedbackNoErrorTest : public TransformFeedbackTest
+{
+  protected:
+    TransformFeedbackNoErrorTest() { setNoErrorEnabled(true); }
+
+    // Whether the render pass is broken between deleting the other transform feedback object and
+    // capturing again.
+    enum class RenderPassBreak
+    {
+        No,
+        Yes,
+    };
+    void deleteOtherActiveTransformFeedbackWhileCapturingTest(RenderPassBreak renderPassBreak);
+};
+
+// Test that deleting active transform feedback objects, which validation would reject, ends them on
+// a context without error checking, both when paused and unbound and when bound and unpaused.
+TEST_P(TransformFeedbackNoErrorTest, DeleteActiveTransformFeedback)
+{
+    const std::vector<std::string> tfVaryings = {"v_tf"};
+    ANGLE_GL_PROGRAM_TRANSFORM_FEEDBACK(xfbProgram, kCaptureVertexIDVS, essl3_shaders::fs::Red(),
+                                        tfVaryings, GL_INTERLEAVED_ATTRIBS);
+    glUseProgram(xfbProgram);
+
+    // Leave tfs[0] drawn, paused and unbound, and tfs[1] drawn, unpaused and bound.
+    std::array<GLBuffer, 2> tfBuffers;
+    std::array<GLuint, 2> tfs = {};
+    glGenTransformFeedbacks(2, tfs.data());
+    for (size_t i = 0; i < tfs.size(); ++i)
+    {
+        glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, tfs[i]);
+        glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, tfBuffers[i]);
+        glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 1024, nullptr, GL_DYNAMIC_COPY);
+        glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, tfBuffers[i]);
+        glBeginTransformFeedback(GL_TRIANGLES);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        if (i == 0)
+        {
+            glPauseTransformFeedback();
+        }
+    }
+    ASSERT_GL_NO_ERROR();
+
+    glDeleteTransformFeedbacks(2, tfs.data());
+    ASSERT_GL_NO_ERROR();
+
+    // The captured vertices are intact.
+    for (const GLBuffer &tfBuffer : tfBuffers)
+    {
+        glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, tfBuffer);
+        const Span<const float> captured = MapBufferRange<const float>(
+            GL_TRANSFORM_FEEDBACK_BUFFER, 0, 3 * sizeof(float), GL_MAP_READ_BIT);
+        ASSERT_FALSE(captured.empty());
+        for (size_t i = 0; i < captured.size(); ++i)
+        {
+            EXPECT_EQ(static_cast<float>(i + 1), captured[i]) << "index " << i;
+        }
+        glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
+    }
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, 0);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Deletes an active transform feedback object that isn't current on a context without error
+// checking, while the current transform feedback object is capturing, and verifies that the current
+// one keeps capturing.
+void TransformFeedbackNoErrorTest::deleteOtherActiveTransformFeedbackWhileCapturingTest(
+    RenderPassBreak renderPassBreak)
+{
+    const std::vector<std::string> tfVaryings = {"v_tf"};
+    ANGLE_GL_PROGRAM_TRANSFORM_FEEDBACK(xfbProgram, kCaptureVertexIDVS, essl3_shaders::fs::Red(),
+                                        tfVaryings, GL_INTERLEAVED_ATTRIBS);
+    glUseProgram(xfbProgram);
+
+    // Draw with pausedTransformFeedback and pause it.
+    GLBuffer pausedBuffer;
+    GLuint pausedTransformFeedback = 0;
+    glGenTransformFeedbacks(1, &pausedTransformFeedback);
+    glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, pausedTransformFeedback);
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, pausedBuffer);
+    glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 1024, nullptr, GL_DYNAMIC_COPY);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, pausedBuffer);
+    glBeginTransformFeedback(GL_TRIANGLES);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glPauseTransformFeedback();
+
+    // Capture with capturingTransformFeedback, and delete pausedTransformFeedback meanwhile.
+    GLBuffer capturingBuffer;
+    GLTransformFeedback capturingTransformFeedback;
+    glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, capturingTransformFeedback);
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, capturingBuffer);
+    glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 1024, nullptr, GL_DYNAMIC_COPY);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, capturingBuffer);
+    glBeginTransformFeedback(GL_TRIANGLES);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glDeleteTransformFeedbacks(1, &pausedTransformFeedback);
+    if (renderPassBreak == RenderPassBreak::Yes)
+    {
+        glFinish();
+    }
+    glDrawArrays(GL_TRIANGLES, 3, 3);
+    glEndTransformFeedback();
+    ASSERT_GL_NO_ERROR();
+
+    const Span<const float> captured = MapBufferRange<const float>(
+        GL_TRANSFORM_FEEDBACK_BUFFER, 0, 6 * sizeof(float), GL_MAP_READ_BIT);
+    ASSERT_FALSE(captured.empty());
+    for (size_t i = 0; i < captured.size(); ++i)
+    {
+        EXPECT_EQ(static_cast<float>(i + 1), captured[i]) << "index " << i;
+    }
+    glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, 0);
+}
+
+// Test that deleting an active transform feedback object that isn't current, on a context without
+// error checking, doesn't end the transform feedback that the current object is capturing with.
+TEST_P(TransformFeedbackNoErrorTest, DeleteOtherActiveTransformFeedbackWhileCapturing)
+{
+    deleteOtherActiveTransformFeedbackWhileCapturingTest(RenderPassBreak::No);
+}
+
+// Same as DeleteOtherActiveTransformFeedbackWhileCapturing, except that the render pass is broken
+// after the deletion.
+TEST_P(TransformFeedbackNoErrorTest, DeleteOtherActiveTransformFeedbackWhileCapturingThenFinish)
+{
+    deleteOtherActiveTransformFeedbackWhileCapturingTest(RenderPassBreak::Yes);
 }
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(TransformFeedbackTest);
@@ -5973,5 +6591,8 @@ ANGLE_INSTANTIATE_TEST_ES3_AND(
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(HardenedTransformFeedbackTest);
 ANGLE_INSTANTIATE_TEST_ES3(HardenedTransformFeedbackTest);
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(TransformFeedbackNoErrorTest);
+ANGLE_INSTANTIATE_TEST_ES3(TransformFeedbackNoErrorTest);
 
 }  // anonymous namespace

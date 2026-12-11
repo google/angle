@@ -97,13 +97,25 @@ TransformFeedback::TransformFeedback(rx::GLImplFactory *implFactory,
 void TransformFeedback::onDestroy(const Context *context)
 {
     ASSERT(!context || !context->isCurrentTransformFeedback(this));
-    if (mState.mProgram)
+
+    // glDeleteTransformFeedbacks rejects active objects, so transform feedback is only still active
+    // here if the context is being destroyed, or if the context skips validation.  End it, so that
+    // the backend ends the native transform feedback before deleting it (drivers reject deleting an
+    // active transform feedback object, leaking it while it still references the program
+    // executable it was capturing with), and so that the bound buffers, which may be shared with
+    // other contexts, are no longer marked as in use by an active transform feedback.  The context
+    // is only null in angle_unittests.
+    if (mState.mActive && context != nullptr)
     {
-        mState.mProgram->release(context);
-        mState.mProgram = nullptr;
+        ANGLE_SWALLOW_ERR(end(context));
     }
 
-    ASSERT(!mState.mProgram);
+    // The program and program pipeline are only bound while transform feedback is active, and
+    // ending it releases them.
+    ASSERT(!mState.mActive);
+    ASSERT(mState.mProgram == nullptr);
+    ASSERT(mState.mProgramPipeline == nullptr);
+
     for (OffsetBindingPointer<Buffer> &indexedBuffer : mState.mIndexedBuffers)
     {
         indexedBuffer.set(context, nullptr, 0, 0);
