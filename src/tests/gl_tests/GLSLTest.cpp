@@ -20700,6 +20700,54 @@ void main()
     ASSERT_GL_NO_ERROR();
 }
 
+// Tests the pointer operand of modf, including when it aliases a struct field, is an array element
+// indexed by a variable modified in the first argument, or receives a negative input.  Each
+// failing check sets one bit of the red channel.
+TEST_P(GLSLTest_ES3, ModfOutArgument)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+uniform bool u;
+out vec4 my_FragColor;
+
+struct S
+{
+    float f;
+    vec2 v;
+};
+
+void main()
+{
+    float base = u ? 1.25 : 3.75;
+    int fails = 0;
+
+    float ip;
+    float fr = modf(base, ip);
+    if (fr != 0.75 || ip != 3.0) fails += 1;
+
+    // The value operand is read before the pointer operand is written.
+    S s = S(base, vec2(base + 1.0, base));
+    vec2 fr2 = modf(s.v, s.v);
+    if (fr2 != vec2(0.75) || s.v != vec2(4.0, 3.0) || s.f != base) fails += 2;
+
+    float arr[3] = float[3](0.0, 0.0, 0.0);
+    int i = u ? 0 : 1;
+    float fr3 = modf(base + float(i++), arr[i]);
+    if (fr3 != 0.75 || arr[0] != 0.0 || arr[1] != 0.0 || arr[2] != 4.0 || i != 2) fails += 4;
+
+    // Negative input truncates toward zero (both fractional and whole parts are negative).
+    float negWhole = 1.0;
+    float negFr = modf(u ? 1.25 : -1.25, negWhole);
+    if (negFr != -0.25 || negWhole != -1.0) fails += 8;
+
+    my_FragColor = vec4(float(fails) / 255.0, fails == 0 ? 1.0 : 0.0, 0.0, 1.0);
+})";
+
+    ANGLE_GL_PROGRAM(prog, essl3_shaders::vs::Simple(), kFS);
+    drawQuad(prog, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+}
+
 // Test that case fallthrough after diverging control flow works.
 TEST_P(GLSLTest_ES3, CaseFallThroughAfterIf)
 {

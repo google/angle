@@ -4614,12 +4614,26 @@ impl<'a> Validator<'a> {
                             ));
                         }
                     }
-                    BuiltInOpCode::Saturate | BuiltInOpCode::InterpolateAtCenter => {
+                    BuiltInOpCode::Saturate
+                    | BuiltInOpCode::InterpolateAtCenter
+                    | BuiltInOpCode::ModfFract
+                    | BuiltInOpCode::ModfWhole
+                    | BuiltInOpCode::FrexpFract => {
                         let result = require_result(opcode, result);
                         if !are_base_type_ids_equal(&[result.type_id, args[0].type_id]) {
                             self.on_error(format_args!(
                                 "invalid instruction: {:?} = {:?}, result and operand must have \
                                  the same base type",
+                                result, opcode
+                            ));
+                        }
+                    }
+                    BuiltInOpCode::FrexpExp => {
+                        let result = require_result(opcode, result);
+                        if !is_float_or_fvec(args[0].type_id) || !is_int_or_ivec(result.type_id) {
+                            self.on_error(format_args!(
+                                "invalid instruction: {:?} = {:?}, operand must be float/vec* and \
+                                 result must be int/ivec*",
                                 result, opcode
                             ));
                         }
@@ -4974,7 +4988,9 @@ impl<'a> Validator<'a> {
             | OpCode::BuiltIn(BuiltInOpCode::BeginInvocationInterlockARB, args)
             | OpCode::BuiltIn(BuiltInOpCode::EndInvocationInterlockARB, args)
             | OpCode::BuiltIn(BuiltInOpCode::LoopForwardProgress, args)
-            | OpCode::BuiltIn(BuiltInOpCode::ConvertFromUniformLayout, args) => {
+            | OpCode::BuiltIn(BuiltInOpCode::ConvertFromUniformLayout, args)
+            | OpCode::BuiltIn(BuiltInOpCode::ModfFract, args)
+            | OpCode::BuiltIn(BuiltInOpCode::ModfWhole, args) => {
                 for arg in args {
                     validate_typedid_operand_precision_applicability(arg);
                 }
@@ -5135,6 +5151,8 @@ impl<'a> Validator<'a> {
             }
             // BuiltIn OpCode, result precision must be High
             OpCode::BuiltIn(BuiltInOpCode::TextureSize, args)
+            | OpCode::BuiltIn(BuiltInOpCode::FrexpFract, args)
+            | OpCode::BuiltIn(BuiltInOpCode::FrexpExp, args)
             | OpCode::BuiltIn(BuiltInOpCode::UaddCarry, args)
             | OpCode::BuiltIn(BuiltInOpCode::UsubBorrow, args)
             | OpCode::BuiltIn(BuiltInOpCode::NumSamples, args)
@@ -5737,6 +5755,8 @@ impl<'a> Validator<'a> {
             OpCode::BuiltIn(BuiltInOpCode::BitfieldExtract, args)
             | OpCode::BuiltIn(BuiltInOpCode::BitfieldInsert, args)
             | OpCode::BuiltIn(BuiltInOpCode::InterpolateAtCenter, args)
+            | OpCode::BuiltIn(BuiltInOpCode::ModfFract, args)
+            | OpCode::BuiltIn(BuiltInOpCode::ModfWhole, args)
             | OpCode::BuiltIn(BuiltInOpCode::TextureQueryLod, args)
             | OpCode::BuiltIn(BuiltInOpCode::TexelFetch, args)
             | OpCode::BuiltIn(BuiltInOpCode::TexelFetchOffset, args)
@@ -5784,7 +5804,9 @@ impl<'a> Validator<'a> {
                 }
             }
             // OpCode::BuiltIn: Precision::High should propagate to last operand
-            OpCode::BuiltIn(BuiltInOpCode::TextureSize, args) => {
+            OpCode::BuiltIn(BuiltInOpCode::TextureSize, args)
+            | OpCode::BuiltIn(BuiltInOpCode::FrexpFract, args)
+            | OpCode::BuiltIn(BuiltInOpCode::FrexpExp, args) => {
                 validate_precision_is_propagated(opcode, Precision::High, args.last().unwrap());
             }
             // OpCode::BuiltIn:

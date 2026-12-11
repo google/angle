@@ -2965,7 +2965,11 @@ impl ast::Target for Generator<'_> {
                 BuiltInOpCode::Saturate => {
                     (Some(ffi::built_in_saturate(self.legacy_compiler, &args)), None)
                 }
-                BuiltInOpCode::ConvertFromUniformLayout => {
+                BuiltInOpCode::ConvertFromUniformLayout
+                | BuiltInOpCode::ModfFract
+                | BuiltInOpCode::ModfWhole
+                | BuiltInOpCode::FrexpFract
+                | BuiltInOpCode::FrexpExp => {
                     panic!("Internal error: Unexpected WGSL opcode for legacy AST generator")
                 }
             }

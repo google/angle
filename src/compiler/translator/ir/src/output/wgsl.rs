@@ -1587,6 +1587,10 @@ impl ast::Target for WgslOutputGenerator {
                     format!("refract({args_str})")
                 }
             }
+            BuiltInOpCode::ModfFract => format!("modf({args_str}).fract"),
+            BuiltInOpCode::ModfWhole => format!("modf({args_str}).whole"),
+            BuiltInOpCode::FrexpFract => format!("frexp({args_str}).fract"),
+            BuiltInOpCode::FrexpExp => format!("frexp({args_str}).exp"),
             _ => format!("/* UNIMPLEMENTED */({args_str})"),
         };
 

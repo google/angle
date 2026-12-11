@@ -722,6 +722,10 @@ fn built_in_opcode_str(op: BuiltInOpCode) -> &'static str {
         BuiltInOpCode::Saturate => "Saturate",
         BuiltInOpCode::LoopForwardProgress => "LoopForwardProgress",
         BuiltInOpCode::ConvertFromUniformLayout => "ConvertFromUniformLayout",
+        BuiltInOpCode::ModfFract => "ModfFract",
+        BuiltInOpCode::ModfWhole => "ModfWhole",
+        BuiltInOpCode::FrexpFract => "FrexpFract",
+        BuiltInOpCode::FrexpExp => "FrexpExp",
     }
 }
 

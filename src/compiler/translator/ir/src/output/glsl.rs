@@ -1246,7 +1246,11 @@ impl ast::Target for Generator {
             | BuiltInOpCode::InterpolateAtCenter
             | BuiltInOpCode::LoopForwardProgress
             | BuiltInOpCode::Saturate
-            | BuiltInOpCode::ConvertFromUniformLayout => {
+            | BuiltInOpCode::ConvertFromUniformLayout
+            | BuiltInOpCode::ModfFract
+            | BuiltInOpCode::ModfWhole
+            | BuiltInOpCode::FrexpFract
+            | BuiltInOpCode::FrexpExp => {
                 panic!("Internal error: Unexpected non-GLSL opcode for GLSL generator")
             }
         };

@@ -594,6 +594,12 @@ pub enum BuiltInOpCode {
     // original type is an array or struct.
     //   %result = ConvertFromUniformLayout %value
     ConvertFromUniformLayout,
+    // Fractional and whole/exponent parts of WGSL `modf(x)` and `frexp(x)` (`modf(x).fract`,
+    // `modf(x).whole`, `frexp(x).fract`, `frexp(x).exp`).
+    ModfFract,
+    ModfWhole,
+    FrexpFract,
+    FrexpExp,
     // TODO(http://anglebug.com/349994211): We could add one op for each internal function call
     // (EOpCallInternalRawFunction).  Won't be needed for SPIR-V, but maybe for others.  Ideally,
     // they should all be converted to something that can be represented in the IR instead, but
@@ -656,7 +662,11 @@ impl BuiltInOpCode {
             | BuiltInOpCode::InterpolateAtCenter
             | BuiltInOpCode::LoopForwardProgress
             | BuiltInOpCode::Saturate
-            | BuiltInOpCode::ConvertFromUniformLayout => false,
+            | BuiltInOpCode::ConvertFromUniformLayout
+            | BuiltInOpCode::ModfFract
+            | BuiltInOpCode::ModfWhole
+            | BuiltInOpCode::FrexpFract
+            | BuiltInOpCode::FrexpExp => false,
         }
     }
 }
