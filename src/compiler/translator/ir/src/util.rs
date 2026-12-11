@@ -526,8 +526,8 @@ pub fn trace_back<State, InspectConstant, InspectVariable, InspectRegister>(
     }
 }
 
-// A specialized version of trace_back that automatically traces `Access*` instructions until a
-// variable is found (or not).
+// A specialized version of trace_back that automatically traces `Access*` (and `Alias`)
+// instructions until a variable is found (or not).
 pub fn trace_back_to_variable(ir_meta: &IRMeta, id: Id) -> Option<VariableId> {
     let mut result = None;
     trace_back(
@@ -547,6 +547,37 @@ pub fn trace_back_to_variable(ir_meta: &IRMeta, id: Id) -> Option<VariableId> {
         },
     );
     result
+}
+
+// Returns whether `call_args[arg_index]` is a whole function-local variable whose root variable is
+// not referenced by any other `Output` or `InputOutput` argument in `call_args`.  Passing a pointer
+// to such a variable for an `out` or `inout` parameter is indistinguishable from copy-in copy-out.
+pub fn is_whole_unaliased_local_out_arg(
+    ir_meta: &IRMeta,
+    params: &[FunctionParam],
+    call_args: &[TypedId],
+    arg_index: usize,
+) -> bool {
+    let arg_id = match call_args[arg_index].id {
+        Id::Register(reg_id) => ir_meta.get_aliased_id(reg_id).id,
+        id => id,
+    };
+    let Id::Variable(var_id) = arg_id else {
+        return false;
+    };
+    if !ir_meta.get_variable(var_id).is_function_local() {
+        return false;
+    }
+
+    for (j, param) in params.iter().enumerate() {
+        if j != arg_index
+            && param.direction != FunctionParamDirection::Input
+            && trace_back_to_variable(ir_meta, call_args[j].id) == Some(var_id)
+        {
+            return false;
+        }
+    }
+    true
 }
 
 // ESSL 100 Appendix A.4 Control Flow specifies the shape of supported `for` loops.  The format is:

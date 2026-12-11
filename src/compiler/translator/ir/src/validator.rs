@@ -120,12 +120,12 @@ use crate::*;
 use std::fmt;
 
 pub fn validate(ir: &IR, previous_operation: &'static str) {
-    let validator = Validator::new(ir, previous_operation);
+    let validator = Validator::new(ir, ir.meta.get_validator_options(), previous_operation);
     validator.validate();
 }
 
 pub fn validate_glsl_precision_rules(ir: &IR, previous_operation: &'static str) {
-    let validator = Validator::new(ir, previous_operation);
+    let validator = Validator::new(ir, ir.meta.get_validator_options(), previous_operation);
     validator.validate_glsl_result_precision_and_propagation_rules();
 }
 
@@ -289,6 +289,7 @@ impl BlockMetaData {
 // object
 struct Validator<'a> {
     ir: &'a IR,
+    options: &'a ValidatorOptions,
     // The name of the operation that was performed before validation was run.  If validation
     // fails, that name makes it easier to blame the transformation that introduced the error.
     operation_before_validate: &'static str,
@@ -300,9 +301,14 @@ struct Validator<'a> {
 
 impl<'a> Validator<'a> {
     // Validator constructor
-    fn new(ir: &'a IR, previous_operation: &'static str) -> Validator<'a> {
+    fn new(
+        ir: &'a IR,
+        options: &'a ValidatorOptions,
+        previous_operation: &'static str,
+    ) -> Validator<'a> {
         Validator {
             ir,
+            options,
             operation_before_validate: previous_operation,
             max_type_count: ir.meta.all_types().len() as u32,
             max_variable_count: ir.meta.all_variables().len() as u32,
@@ -3155,11 +3161,21 @@ impl<'a> Validator<'a> {
                 if args.len() != params.len() {
                     self.on_error(format_args!("invalid Call arg count"));
                 }
-                for (&arg, param) in args.iter().zip(params.iter()) {
+                for (i, (&arg, param)) in args.iter().zip(params.iter()).enumerate() {
                     match param.direction {
                         FunctionParamDirection::InputOutput | FunctionParamDirection::Output => {
                             // `out` and `in out` parameters are always pointers.
                             validate_operand_is_pointer(arg);
+                            if self.options.call_out_args_are_unaliased_locals
+                                && !util::is_whole_unaliased_local_out_arg(
+                                    &self.ir.meta,
+                                    params,
+                                    args,
+                                    i,
+                                )
+                            {
+                                self.on_error(format_args!("invalid Call out/inout arg {:?}", arg));
+                            }
                         }
                         FunctionParamDirection::Input => {
                             // `in` parameter could be pointer or value.

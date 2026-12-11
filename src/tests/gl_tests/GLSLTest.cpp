@@ -22456,6 +22456,83 @@ void main()
     EXPECT_NE(index, GL_INVALID_INDEX);
 }
 
+// Tests direct composite access (struct fields, array elements, matrix columns/elements, and
+// vector components/swizzles/dynamic indices) on out/inout parameters, including passing
+// composite sub-objects of pointer parameters to another function as in and inout arguments.
+TEST_P(GLSLTest, PointerParamCompositeAccess)
+{
+    constexpr char kFS[] = R"(precision highp float;
+uniform vec4 u;
+
+struct Inner
+{
+    float g;
+};
+
+struct Pair
+{
+    float f;
+    vec2 v;
+    Inner n;
+};
+
+void addTo(inout float dst, in float src)
+{
+    dst += src;
+}
+
+void editComposites(inout Pair s, inout vec4 v, out float a[2], out mat2 m, int idx)
+{
+    // Direct composite reads and writes on pointer parameters.
+    s.f += 1.0;
+    s.v.x += 2.0;
+    s.v[idx] += 3.0;
+    addTo(s.f, s.v.x);
+    s.n.g += s.f;
+
+    v.xy = v.yx;
+    v.z += v[idx];
+    v[idx] = 9.0;
+
+    a[0] = 5.0;
+    a[idx] = 6.0;
+    addTo(a[idx], v[idx]);
+
+    m[0] = vec2(1.0, 2.0);
+    m[idx][0] = 3.0;
+    m[idx][idx] = 4.0;
+}
+
+void main()
+{
+    int idx = int(u.x);  // 1
+    Pair s = Pair(u.y, vec2(u.z, u.w), Inner(u.x));  // Pair(2.0, vec2(3.0, 4.0), Inner(1.0))
+    vec4 v = vec4(10.0, 20.0, 30.0, 40.0);
+    float a[2];
+    mat2 m;
+
+    editComposites(s, v, a, m, idx);
+
+    // s = Pair(8.0, vec2(5.0, 7.0), Inner(9.0)).
+    // v: (20, 10, 30, 40) -> z += v[1] (40) -> v[1] = 9 -> (20, 9, 40, 40).
+    // a: (5.0, 6.0 + 9.0 = 15.0).
+    int fails = 0;
+    if (s.f != 8.0 || s.v != vec2(5.0, 7.0) || s.n.g != 9.0) fails += 1;
+    if (v != vec4(20.0, 9.0, 40.0, 40.0)) fails += 2;
+    if (a[0] != 5.0 || a[1] != 15.0) fails += 4;
+    if (m[0] != vec2(1.0, 2.0) || m[1] != vec2(3.0, 4.0)) fails += 8;
+
+    gl_FragColor = vec4(float(fails) / 255.0, fails == 0 ? 1.0 : 0.0, 0.0, 1.0);
+})";
+
+    ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), kFS);
+    glUseProgram(program);
+    glUniform4f(glGetUniformLocation(program, "u"), 1.0f, 2.0f, 3.0f, 4.0f);
+    drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+    EXPECT_GL_NO_ERROR();
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+}
+
 // Test that precision is retained for constants (which are constant folded).  Adapted from a WebGL
 // test.
 TEST_P(GLSLTest, ConstantFoldedConstantsRetainPrecision)

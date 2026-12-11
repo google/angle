@@ -23,6 +23,7 @@ pub mod rewrite_pixel_local_storage;
 pub mod rewrite_struct_samplers;
 pub mod scalarize_vec_and_mat_constructor_args;
 pub mod sort_uniforms;
+pub mod stage_call_out_arguments;
 
 #[cfg(any(angle_enable_msl, angle_enable_wgsl))]
 pub mod move_non_finite_global_initializers_to_main;

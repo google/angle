@@ -44,6 +44,7 @@ angle_translator_ir_sources = [
   "src/transform/rewrite_struct_samplers.rs",
   "src/transform/scalarize_vec_and_mat_constructor_args.rs",
   "src/transform/sort_uniforms.rs",
+  "src/transform/stage_call_out_arguments.rs",
   "src/traverser.rs",
   "src/util.rs",
 ]

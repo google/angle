@@ -352,27 +352,20 @@
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.builtin_variable.pointcoord = FAIL
 356399840 WGPU : dEQP-GLES2.functional.shaders.fragdata.* = FAIL
-356399840 WGPU : dEQP-GLES2.functional.shaders.function.* = FAIL
-356399840 WGPU : dEQP-GLES2.functional.shaders.functions.array_arguments.* = FAIL
-356399840 WGPU : dEQP-GLES2.functional.shaders.functions.datatypes.* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.functions.misc.* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.indexing.* = FAIL
-356399840 WGPU : dEQP-GLES2.functional.shaders.functions.qualifiers.* = FAIL
 356399840 WGPU : dEQP-GLES2.functional.shaders.linkage.* = FAIL
 // This variation times out
 356399840 WGPU MAC AMD : dEQP-GLES2.functional.shaders.loops.for_constant_iterations.mixed_break_continue_* = SKIP
-356399840 WGPU : dEQP-GLES2.functional.shaders.loops.* = FAIL
+356399840 AST WGPU : dEQP-GLES2.functional.shaders.loops.* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.matrix.* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.operator.* = FAIL
-356399840 WGPU : dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.random.comparison_ops.* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.random.conditionals.* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.random.texture.vertex.* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.random.all_features.* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.scoping.valid.* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.struct.* = FAIL
-42267100 IR WGPU : dEQP-GLES2.functional.shaders.struct.local.parameter_inout_* = FAIL
-42267100 IR WGPU : dEQP-GLES2.functional.shaders.struct.local.parameter_out_* = FAIL
 356399840 AST WGPU : dEQP-GLES2.functional.shaders.texture_functions.vertex.* = FAIL
 // Luminance format doesn't work
 389145696 WGPU : dEQP-GLES2.functional.texture.filtering.cube.*_l8* = SKIP
