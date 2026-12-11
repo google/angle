@@ -171,7 +171,7 @@ angle::Result TransformFeedbackVk::end(const gl::Context *context)
         bufferBinding.reset();
     }
 
-    contextVk->onEndTransformFeedback();
+    contextVk->onEndTransformFeedback(*this);
 
     // The buffer data are cleared to avoid reusing outdated info when binding transform feedback
     // buffers (via vkCmdBindTransformFeedbackBuffersEXT()).
