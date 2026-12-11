@@ -896,6 +896,13 @@
 // Test is not suitable for GLES.
 444335354 ANDROID GLES : ImageTestES3.RGBXAHBUploadDataRGBA/* = SKIP
 
+// Adreno's GLES driver drops the vertices captured by an active transform feedback object when
+// another context sharing its native context is destroyed, or when glFinish is called while the
+// transform feedback is paused.
+597447106 QUALCOMM GLES : TransformFeedbackTest.DestroyContextWhileOtherContextCaptures/* = SKIP
+597447106 QUALCOMM GLES : TransformFeedbackTest.DestroyContextWhileOtherContextCapturesThenEnd/* = SKIP
+597447106 QUALCOMM GLES : TransformFeedbackNoErrorTest.DeleteOtherActiveTransformFeedbackWhileCapturingThenFinish/* = SKIP
+
 // CopyTexImageLumaWorkaroundTestES3 known failures across platforms
 488042710 QUALCOMM VULKAN : CopyTexImageLumaWorkaroundTestES3.SameTextureDifferentLevelLuminanceAlpha/* = SKIP
 488042710 QUALCOMM VULKAN : CopyTexImageLumaWorkaroundTestES3.DifferentCubeFacesLuminanceAlpha/* = SKIP

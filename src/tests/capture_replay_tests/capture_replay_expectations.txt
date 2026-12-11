@@ -111,6 +111,11 @@
 # Uses multiple contexts, don't want to run
 40096804 : OcclusionQueriesNoSurfaceTestES3.SwitchingContextsWithQuery/* = SKIP_FOR_CAPTURE
 582926167 : TransformFeedbackTest.LinkSharedProgramAcrossContextsWhileActive/* = SKIP_FOR_CAPTURE
+589746865 : HardenedTransformFeedbackTest.DestroyContextClearsSharedBufferActiveState/* = SKIP_FOR_CAPTURE
+589746865 : TransformFeedbackTest.DestroyContextWhileOtherContextCaptures/* = SKIP_FOR_CAPTURE
+589746865 : TransformFeedbackTest.DestroyContextWhileOtherContextCapturesThenEnd/* = SKIP_FOR_CAPTURE
+589746865 : TransformFeedbackTest.DestroyContextWhileTransformFeedbackActive/* = SKIP_FOR_CAPTURE
+589746865 : TransformFeedbackTestES31.DestroyContextWithActiveProgramPipelineTransformFeedback/* = SKIP_FOR_CAPTURE
 591789327 : FlushBeforeFboAttachmentReallocationTest.SharedContextReallocationOfAttachedColorTexture/* = SKIP_FOR_CAPTURE
 
 # ES3_1
@@ -251,6 +256,10 @@
 
 # Capture not supported
 42267114 : EGLMultiContextTest.NonSharedContextsReuseDescritorSetLayoutHandle/* = SKIP_FOR_CAPTURE
+# Capture forces validation, which rejects deleting active transform feedback objects
+589746865 : TransformFeedbackNoErrorTest.DeleteActiveTransformFeedback/* = SKIP_FOR_CAPTURE
+589746865 : TransformFeedbackNoErrorTest.DeleteOtherActiveTransformFeedbackWhileCapturing/* = SKIP_FOR_CAPTURE
+589746865 : TransformFeedbackNoErrorTest.DeleteOtherActiveTransformFeedbackWhileCapturingThenFinish/* = SKIP_FOR_CAPTURE
 
 # Replay timeout
 42264614 LINUX : VulkanExternalImageTest.PreInitializedOnGLImport/* = SKIP_FOR_CAPTURE
