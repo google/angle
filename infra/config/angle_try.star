@@ -266,8 +266,7 @@ angle_win_functional_cq_tester(
     description_html = "Tests release ANGLE on Win/x64 on multiple hardware configs. Blocks CL submission.",
     mirrors = [
         "ci/angle-win-x64-builder-rel",
-        # Intel bots are disabled due to severe shortage and timeouts: b/581469521, http://crbug.com/581458341
-        # "ci/angle-win-x64-intel-uhd630-rel",
+        "ci/angle-win-x64-intel-uhd630-rel",
         "ci/angle-win-x64-nvidia-gtx1660-rel",
     ],
     gn_args = gn_args.config(
