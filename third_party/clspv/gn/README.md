@@ -23,6 +23,21 @@ angle_enable_cl = true
 Note: Only the `linux/x86{,_64}` and `android/arm{64}` combination of `os/cpu`
 are setup for now.
 
+## Rolling Clspv & LLVM
+
+clspv is developed against one LLVM revision, which its `deps.json` names, so
+the two are rolled together:
+
+1. In ANGLE's `DEPS`, update `third_party/clspv/src`, and set
+   `third_party/llvm/src` to the `llvm` commit in clspv's `deps.json` at that
+   revision.
+2. Update `Revision:` in `third_party/clspv/README.chromium`, and `Revision:`
+   and `Version:` in `third_party/llvm/README.chromium`.
+3. Run `gclient sync` and update the GN files under `third_party/clspv/` to
+   match upstream LLVM's GN build and clspv's `src/lib/CMakeLists.txt`.
+4. Build with `angle_enable_cl = true` (including `gn gen --check`) and run
+   the OpenCL tests.
+
 ## Updating the LLVM build targets
 
 The LLVM targets required for clspv are housed in the `gn/llvm` location. In the

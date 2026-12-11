@@ -894,7 +894,7 @@ deps = {
   },
 
   'third_party/clspv/src': {
-    'url': Var('chromium_git') + '/external/github.com/google/clspv@8f35aa835ae973e1c802421ba5a873f5e967278c',
+    'url': Var('chromium_git') + '/external/github.com/google/clspv@e6ddedf9e8f82d5a53177e312b9195433b89c06e',
     'condition': 'checkout_angle_cl_deps and not build_with_chromium',
   },
 
@@ -974,7 +974,7 @@ deps = {
   },
 
   'third_party/llvm/src': {
-    'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project@67790d3fb06b184b7be9c4d3e36ab01f0ac4198e',
+    'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project@741c1fea0bb12ad9f5f8b4d8de641361056675e0',
     'condition': 'checkout_angle_cl_deps and not build_with_chromium',
   },
 

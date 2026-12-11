@@ -69,9 +69,6 @@ write_cmake_config("config") {
     "ENABLE_CRASH_OVERRIDES=1",
     "BACKTRACE_HEADER=execinfo.h",
     "HAVE_BUILTIN_THREAD_POINTER=",
-    "HAVE_CRASHREPORTERCLIENT_H=",
-    "HAVE_DECL_FE_ALL_EXCEPT=1",
-    "HAVE_DECL_FE_INEXACT=1",
     "LLVM_ENABLE_CRASH_DUMPS=",
     "HAVE_FFI_CALL=",
     "HAVE_FFI_FFI_H=",
@@ -81,7 +78,6 @@ write_cmake_config("config") {
     "HAVE_MALLCTL=",
     "HAVE_PTHREAD_GET_NAME_NP=",
     "HAVE_PTHREAD_SET_NAME_NP=",
-    "HAVE_VALGRIND_VALGRIND_H=",
     "HAVE__ALLOCA=",
     "HAVE___ALLOCA=",
     "HAVE___ASHLDI3=",
@@ -119,6 +115,8 @@ write_cmake_config("config") {
 
     # FIXME: Set to 1 on mac once the 10.14 SDK is in common use.
     "LLVM_SUPPORT_XCODE_SIGNPOSTS=",
+    "HAVE_WINDOWS_ICU=",
+    "LLVM_WINDOWS_RESTRICTED_APIS=",
   ]
 
   if (current_os == "linux" || current_os == "android") {
@@ -197,7 +195,6 @@ write_cmake_config("config") {
       "HAVE_PTHREAD_SETNAME_NP=",
       "HAVE_PREAD=",
       "HAVE_PTHREAD_H=",
-      "HAVE_PTHREAD_MUTEX_LOCK=",
       "HAVE_PTHREAD_RWLOCK_INIT=",
       "HAVE_SBRK=",
       "HAVE_SETENV=",
@@ -225,7 +222,6 @@ write_cmake_config("config") {
       "HAVE_PTHREAD_SETNAME_NP=1",
       "HAVE_PREAD=1",
       "HAVE_PTHREAD_H=1",
-      "HAVE_PTHREAD_MUTEX_LOCK=1",
       "HAVE_PTHREAD_RWLOCK_INIT=1",
       "HAVE_SBRK=1",
       "HAVE_SETENV=1",
@@ -305,6 +301,8 @@ write_cmake_config("llvm-config") {
     "LLVM_ENABLE_DEBUGLOC_TRACKING_ORIGIN=",
     "LLVM_ENABLE_ONDISK_CAS=",
     "PACKAGE_VERSION=${llvm_version}git",
+    "LLVM_ENABLE_IO_SANDBOX=",
+    "LLVM_ENABLE_LZMA=",
   ]
 
   if (llvm_build_native) {
@@ -473,4 +471,12 @@ action("write_extension_def") {
     "-o",
     rebase_path(outputs[0], root_build_dir),
   ]
+}
+
+write_cmake_config("write_instrumentor_variables") {
+  input = "//$clspv_llvm_dir/llvm/include/llvm/Transforms/IPO/InstrumentorVariables.inc.in"
+  extra_inputs = [ "//$clspv_llvm_dir/llvm/include/llvm/Transforms/IPO/InstrumentorRuntimeHelper.h" ]
+  output = "$root_gen_dir/$clspv_llvm_dir/llvm/Transforms/IPO/InstrumentorVariables.inc"
+  values = [ "LLVM_INSTRUMENTOR_RUNTIME_HELPER=@file:" +
+             rebase_path(extra_inputs[0], root_build_dir) ]
 }

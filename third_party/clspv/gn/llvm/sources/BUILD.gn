@@ -129,11 +129,11 @@ clspv_llvm_static_lib("clspv_llvm_lib_binaryformat") {
     "//$clspv_llvm_dir/llvm/lib/BinaryFormat/ELF.cpp",
     "//$clspv_llvm_dir/llvm/lib/BinaryFormat/MachO.cpp",
     "//$clspv_llvm_dir/llvm/lib/BinaryFormat/Magic.cpp",
-    "//$clspv_llvm_dir/llvm/lib/BinaryFormat/Minidump.cpp",
     "//$clspv_llvm_dir/llvm/lib/BinaryFormat/MsgPackDocument.cpp",
     "//$clspv_llvm_dir/llvm/lib/BinaryFormat/MsgPackDocumentYAML.cpp",
     "//$clspv_llvm_dir/llvm/lib/BinaryFormat/MsgPackReader.cpp",
     "//$clspv_llvm_dir/llvm/lib/BinaryFormat/MsgPackWriter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/BinaryFormat/SFrame.cpp",
     "//$clspv_llvm_dir/llvm/lib/BinaryFormat/Wasm.cpp",
     "//$clspv_llvm_dir/llvm/lib/BinaryFormat/XCOFF.cpp",
   ]
@@ -150,7 +150,10 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen_types") {
     ":clspv_llvm_lib_support",
     "$clspv_gn_dir/llvm/tablegen:GenVT",
   ]
-  sources = [ "//$clspv_llvm_dir/llvm/lib/CodeGenTypes/LowLevelType.cpp" ]
+  sources = [
+    "//$clspv_llvm_dir/llvm/lib/CodeGenTypes/LowLevelType.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGenTypes/MachineValueType.cpp",
+  ]
 }
 
 clspv_llvm_static_lib("clspv_llvm_lib_frontend_driver") {
@@ -169,22 +172,30 @@ clspv_llvm_static_lib("clspv_llvm_lib_frontend_hlsl") {
     ":clspv_llvm_lib_support",
   ]
   sources = [
+    "//$clspv_llvm_dir/llvm/lib/Frontend/HLSL/CBuffer.cpp",
     "//$clspv_llvm_dir/llvm/lib/Frontend/HLSL/HLSLBinding.cpp",
     "//$clspv_llvm_dir/llvm/lib/Frontend/HLSL/HLSLResource.cpp",
     "//$clspv_llvm_dir/llvm/lib/Frontend/HLSL/HLSLRootSignature.cpp",
     "//$clspv_llvm_dir/llvm/lib/Frontend/HLSL/RootSignatureMetadata.cpp",
     "//$clspv_llvm_dir/llvm/lib/Frontend/HLSL/RootSignatureValidations.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Frontend/HLSL/SemanticSignaturePacking.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Frontend/HLSL/SemanticSignatures.cpp",
   ]
 }
 
 clspv_llvm_static_lib("clspv_llvm_lib_frontend_offloading") {
   deps = [
     ":clspv_llvm_lib_ir",
+    ":clspv_llvm_lib_objectyaml",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_transforms_utils",
   ]
 
-  sources = [ "//$clspv_llvm_dir/llvm/lib/Frontend/Offloading/Utility.cpp" ]
+  sources = [
+    "//$clspv_llvm_dir/llvm/lib/Frontend/Offloading/OffloadWrapper.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Frontend/Offloading/PropertySet.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Frontend/Offloading/Utility.cpp",
+  ]
 }
 
 clspv_llvm_static_lib("clspv_llvm_lib_frontend_atomic") {
@@ -193,7 +204,6 @@ clspv_llvm_static_lib("clspv_llvm_lib_frontend_atomic") {
     ":clspv_llvm_lib_ir",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_targetparser",
-    ":clspv_llvm_lib_transforms_utils",
   ]
   sources = [ "//$clspv_llvm_dir/llvm/lib/Frontend/Atomic/Atomic.cpp" ]
 }
@@ -215,14 +225,15 @@ clspv_llvm_static_lib("clspv_llvm_lib_frontend_openmp") {
     ":clspv_llvm_lib_targetparser",
     ":clspv_llvm_lib_transforms_scalar",
     ":clspv_llvm_lib_transforms_utils",
-    "$clspv_gn_dir/llvm/tablegen:public_tablegen",
   ]
   sources = [
     "//$clspv_llvm_dir/llvm/lib/Frontend/OpenMP/DirectiveNameParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/Frontend/OpenMP/OMP.cpp",
     "//$clspv_llvm_dir/llvm/lib/Frontend/OpenMP/OMPContext.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Frontend/OpenMP/OMPDescriptors.cpp",
     "//$clspv_llvm_dir/llvm/lib/Frontend/OpenMP/OMPIRBuilder.cpp",
   ]
+  public_deps = [ "$clspv_gn_dir/llvm/tablegen:public_tablegen" ]
 }
 
 clspv_llvm_static_lib("clspv_llvm_lib_linker") {
@@ -251,6 +262,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_lto") {
     ":clspv_llvm_lib_mc",
     ":clspv_llvm_lib_object",
     ":clspv_llvm_lib_passes",
+    ":clspv_llvm_lib_plugins",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_target",
     ":clspv_llvm_lib_targetparser",
@@ -277,29 +289,41 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_vectorize") {
   deps = [
     ":clspv_llvm_lib_analysis",
     ":clspv_llvm_lib_ir",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_sandbox_ir",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_transforms_utils",
+    "$clspv_gn_dir/llvm/tablegen:VectorizeOptions",
     "$clspv_gn_dir/llvm/tablegen:public_tablegen",
   ]
   sources = [
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/LoadStoreVectorizer.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/LoopIdiomVectorize.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/LoopVectorizationLegality.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/LoopVectorizationPlanner.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/LoopVectorize.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SLPVectorizer/SLPCompatibilityAnalysis.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SLPVectorizer/SLPCostAnalysis.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SLPVectorizer/SLPMemoryUtils.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SLPVectorizer/SLPReductionUtils.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SLPVectorizer/SLPTypeUtils.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SLPVectorizer/SLPUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/DependencyGraph.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/InstrMaps.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/Interval.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/Legality.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/Passes/BottomUpVec.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/Passes/BundleVec.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/Passes/LoadStoreVec.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/Passes/PackReuse.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/Passes/RegionsFromBBs.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/Passes/RegionsFromMetadata.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/Passes/SeedCollection.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/Passes/TransactionAcceptOrRevert.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/Passes/TransactionSave.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/RegionWithScore.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/SandboxVectorizer.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/SandboxVectorizerIR.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/SandboxVectorizerPassBuilder.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/Scheduler.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/SandboxVectorizer/SeedCollector.cpp",
@@ -307,15 +331,18 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_vectorize") {
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlan.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlanAnalysis.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlanConstruction.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlanDominatorTree.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlanEVLTailFolding.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlanLowering.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlanPredicator.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlanRecipes.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlanSLP.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlanTransforms.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlanUnroll.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlanUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VPlanVerifier.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VectorCombine.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/Vectorize.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VectorizeOptions.cpp",
   ]
 }
 
@@ -331,6 +358,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_utils") {
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/AMDGPUEmitPrintf.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/ASanStackFrameLayout.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/AddDiscriminators.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/AssignGUID.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/AssumeBundleBuilder.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/BasicBlockUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/BreakCriticalEdges.cpp",
@@ -349,9 +377,11 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_utils") {
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/CountVisits.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/CtorUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/DXILUpgrade.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/DebugSSAUpdater.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/Debugify.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/DeclareRuntimeLibcalls.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/DemoteRegToStack.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/DynamicDebugging.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/EntryExitInstrumenter.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/EscapeEnumerator.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/Evaluator.cpp",
@@ -368,6 +398,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_utils") {
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/InstructionNamer.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/Instrumentation.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/IntegerDivision.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/KCFIHash.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/LCSSA.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/LibCallsShrinkWrap.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/Local.cpp",
@@ -381,6 +412,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_utils") {
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/LoopUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/LoopVersioning.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/LowerAtomic.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/LowerCommentStringPass.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/LowerGlobalDtors.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/LowerIFunc.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/LowerInvoke.cpp",
@@ -412,10 +444,11 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_utils") {
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/SimplifyLibCalls.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/SizeOpts.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/SplitModule.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/SplitModuleByCategory.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/StripConvergenceIntrinsics.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/StripGCRelocates.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/StripNonLineTableDebugInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/SymbolRewriter.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/UnifyFunctionExitNodes.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/UnifyLoopExits.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/Utils.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Utils/VNCoercion.cpp",
@@ -427,10 +460,12 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_scalar") {
   deps = [
     ":clspv_llvm_lib_analysis",
     ":clspv_llvm_lib_ir",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_transforms_aggressiveinstcombine",
     ":clspv_llvm_lib_transforms_instcombine",
     ":clspv_llvm_lib_transforms_utils",
+    "$clspv_gn_dir/llvm/tablegen:ScalarOptions",
   ]
   sources = [
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/ADCE.cpp",
@@ -447,6 +482,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_scalar") {
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/DivRemPairs.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/DropUnnecessaryAssumes.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/EarlyCSE.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/ExpandMemCmp.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/FlattenCFGPass.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/Float2Int.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/GVN.cpp",
@@ -462,6 +498,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_scalar") {
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/JumpTableToSwitch.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/JumpThreading.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/LICM.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/LogicalSROA.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/LoopAccessAnalysisPrinter.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/LoopBoundSplit.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/LoopDataPrefetch.cpp",
@@ -503,6 +540,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_scalar") {
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/SCCP.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/SROA.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/Scalar.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/ScalarOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/ScalarizeMaskedMemIntrin.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/Scalarizer.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/SeparateConstOffsetFromGEP.cpp",
@@ -541,10 +579,12 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_instrumentation") {
     ":clspv_llvm_lib_analysis",
     ":clspv_llvm_lib_ir",
     ":clspv_llvm_lib_mc",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_profiledata",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_targetparser",
     ":clspv_llvm_lib_transforms_utils",
+    "$clspv_gn_dir/llvm/tablegen:InstrumentationOptions",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsAArch64",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsX86",
   ]
@@ -554,12 +594,15 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_instrumentation") {
     "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/BlockCoverageInference.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/BoundsChecking.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/CGProfile.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/ConcurrencySanitizer.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/ControlHeightReduction.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/CopyProf.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/DataFlowSanitizer.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/GCOVProfiling.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/HWAddressSanitizer.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/IndirectCallPromotion.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/InstrProfiling.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/InstrumentationOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/KCFI.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/LowerAllowCheckPass.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/MemProfInstrumentation.cpp",
@@ -584,8 +627,10 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_instcombine") {
   deps = [
     ":clspv_llvm_lib_analysis",
     ":clspv_llvm_lib_ir",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_transforms_utils",
+    "$clspv_gn_dir/llvm/tablegen:InstCombineCLOptions",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsAArch64",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsAMDGPU",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsARM",
@@ -595,6 +640,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_instcombine") {
     "//$clspv_llvm_dir/llvm/lib/Transforms/InstCombine/InstCombineAddSub.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/InstCombine/InstCombineAndOrXor.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/InstCombine/InstCombineAtomicRMW.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/InstCombine/InstCombineCLOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/InstCombine/InstCombineCalls.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/InstCombine/InstCombineCasts.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/InstCombine/InstCombineCompares.cpp",
@@ -620,6 +666,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_ipo") {
     ":clspv_llvm_lib_irreader",
     ":clspv_llvm_lib_linker",
     ":clspv_llvm_lib_object",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_profiledata",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_targetparser",
@@ -629,6 +676,8 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_ipo") {
     ":clspv_llvm_lib_transforms_scalar",
     ":clspv_llvm_lib_transforms_utils",
     ":clspv_llvm_lib_transforms_vectorize",
+    "$clspv_gn_dir/llvm/config:write_instrumentor_variables",
+    "$clspv_gn_dir/llvm/tablegen:IPOOptions",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsAMDGPU",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsNVPTX",
   ]
@@ -658,11 +707,14 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_ipo") {
     "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/GlobalSplit.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/HotColdSplitting.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/IPO.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/IROutliner.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/IPOOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/InferFunctionAttrs.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/Inliner.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/Instrumentor.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/InstrumentorConfigFile.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/InstrumentorStubPrinter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/InstrumentorUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/Internalize.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/LoopExtractor.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/LowerTypeTests.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/MemProfContextDisambiguation.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/MergeFunctions.cpp",
@@ -713,7 +765,6 @@ clspv_llvm_static_lib("clspv_llvm_lib_transforms_coroutines") {
     ":clspv_llvm_lib_transforms_utils",
   ]
   sources = [
-    # llvm/lib/Transforms/*
     "//$clspv_llvm_dir/llvm/lib/Transforms/Coroutines/CoroAnnotationElide.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Coroutines/CoroCleanup.cpp",
     "//$clspv_llvm_dir/llvm/lib/Transforms/Coroutines/CoroConditionalWrapper.cpp",
@@ -744,19 +795,22 @@ clspv_llvm_static_lib("clspv_llvm_lib_analysis") {
     ":clspv_llvm_lib_binaryformat",
     ":clspv_llvm_lib_frontend_hlsl",
     ":clspv_llvm_lib_ir",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_profiledata",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_targetparser",
     "$clspv_gn_dir/llvm/config:abi-breaking",
     "$clspv_gn_dir/llvm/config:llvm-config",
+    "$clspv_gn_dir/llvm/mlgo:InlinerModels",
+    "$clspv_gn_dir/llvm/tablegen:AnalysisOptions",
     "$clspv_gn_dir/llvm/tablegen:public_tablegen",
   ]
   sources = [
-    # llvm/lib/Analysis
     "//$clspv_llvm_dir/llvm/lib/Analysis/AliasAnalysis.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/AliasAnalysisEvaluator.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/AliasSetTracker.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/Analysis.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Analysis/AnalysisOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/AssumeBundleQueries.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/AssumptionCache.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/BasicAliasAnalysis.cpp",
@@ -799,7 +853,6 @@ clspv_llvm_static_lib("clspv_llvm_lib_analysis") {
     "//$clspv_llvm_dir/llvm/lib/Analysis/HashRecognize.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/HeatUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/IR2Vec.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Analysis/IRSimilarityIdentifier.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/IVDescriptors.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/IVUsers.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/ImportedFunctionsInliningStatistics.cpp",
@@ -807,7 +860,6 @@ clspv_llvm_static_lib("clspv_llvm_lib_analysis") {
     "//$clspv_llvm_dir/llvm/lib/Analysis/InlineAdvisor.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/InlineCost.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/InlineOrder.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Analysis/InlineSizeEstimatorAnalysis.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/InstCount.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/InstructionPrecedenceTracking.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/InstructionSimplify.cpp",
@@ -818,6 +870,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_analysis") {
     "//$clspv_llvm_dir/llvm/lib/Analysis/LazyBranchProbabilityInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/LazyCallGraph.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/LazyValueInfo.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Analysis/LibcallLoweringInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/Lint.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/Loads.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/Local.cpp",
@@ -852,9 +905,9 @@ clspv_llvm_static_lib("clspv_llvm_lib_analysis") {
     "//$clspv_llvm_dir/llvm/lib/Analysis/ProfileSummaryInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/PtrUseVisitor.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/RegionInfo.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Analysis/RegionPass.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/RegionPrinter.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/ReplayInlineAdvisor.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Analysis/RuntimeLibcallInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/ScalarEvolution.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/ScalarEvolutionAliasAnalysis.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/ScalarEvolutionDivision.cpp",
@@ -864,7 +917,6 @@ clspv_llvm_static_lib("clspv_llvm_lib_analysis") {
     "//$clspv_llvm_dir/llvm/lib/Analysis/StackSafetyAnalysis.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/StaticDataProfileInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/StructuralHash.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Analysis/SyntheticCountsUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/TFLiteUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/TargetLibraryInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/TargetTransformInfo.cpp",
@@ -879,6 +931,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_analysis") {
     "//$clspv_llvm_dir/llvm/lib/Analysis/ValueTracking.cpp",
     "//$clspv_llvm_dir/llvm/lib/Analysis/VectorUtils.cpp",
   ]
+  public_deps = [ "$clspv_gn_dir/llvm/tablegen:TargetLibraryInfo" ]
 }
 
 clspv_llvm_static_lib("clspv_llvm_lib_asmparser") {
@@ -888,6 +941,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_asmparser") {
     ":clspv_llvm_lib_support",
   ]
   sources = [
+    "//$clspv_llvm_dir/llvm/lib/AsmParser/AsmParserContext.cpp",
     "//$clspv_llvm_dir/llvm/lib/AsmParser/LLLexer.cpp",
     "//$clspv_llvm_dir/llvm/lib/AsmParser/LLParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/AsmParser/Parser.cpp",
@@ -900,25 +954,34 @@ clspv_llvm_static_lib("clspv_llvm_lib_targetparser") {
     "$clspv_gn_dir/llvm/tablegen:AArch64TargetParserDef",
     "$clspv_gn_dir/llvm/tablegen:PPCGenTargetFeatures",
     "$clspv_gn_dir/llvm/tablegen:RISCVTargetParserDef",
+    "$clspv_gn_dir/llvm/tablegen:public_tablegen",
   ]
   include_dirs = [
     "Unix",
     "Windows",
+    "//$clspv_llvm_dir/llvm/lib/TargetParser/Unix",
+    "//$clspv_llvm_dir/llvm/lib/TargetParser/Windows",
   ]
   sources = [
     "//$clspv_llvm_dir/llvm/lib/TargetParser/AArch64TargetParser.cpp",
+    "//$clspv_llvm_dir/llvm/lib/TargetParser/AMDGPUTargetParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/TargetParser/ARMTargetParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/TargetParser/ARMTargetParserCommon.cpp",
+    "//$clspv_llvm_dir/llvm/lib/TargetParser/AVRTargetParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/TargetParser/CSKYTargetParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/TargetParser/Host.cpp",
+    "//$clspv_llvm_dir/llvm/lib/TargetParser/IntelGPUTargetParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/TargetParser/LoongArchTargetParser.cpp",
+    "//$clspv_llvm_dir/llvm/lib/TargetParser/NVPTXTargetParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/TargetParser/PPCTargetParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/TargetParser/RISCVISAInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/TargetParser/RISCVTargetParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/TargetParser/SubtargetFeature.cpp",
+    "//$clspv_llvm_dir/llvm/lib/TargetParser/TargetDataLayout.cpp",
     "//$clspv_llvm_dir/llvm/lib/TargetParser/TargetParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/TargetParser/Triple.cpp",
     "//$clspv_llvm_dir/llvm/lib/TargetParser/X86TargetParser.cpp",
+    "//$clspv_llvm_dir/llvm/lib/TargetParser/XtensaTargetParser.cpp",
   ]
 }
 
@@ -926,14 +989,17 @@ clspv_llvm_static_lib("clspv_llvm_lib_bitcode_reader") {
   deps = [
     ":clspv_llvm_lib_bitstream_reader",
     ":clspv_llvm_lib_ir",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_targetparser",
+    "$clspv_gn_dir/llvm/tablegen:BitReaderOptions",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsAArch64",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsARM",
   ]
 
   sources = [
     "//$clspv_llvm_dir/llvm/lib/Bitcode/Reader/BitReader.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Bitcode/Reader/BitReaderOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/Bitcode/Reader/BitcodeAnalyzer.cpp",
     "//$clspv_llvm_dir/llvm/lib/Bitcode/Reader/BitcodeReader.cpp",
     "//$clspv_llvm_dir/llvm/lib/Bitcode/Reader/MetadataLoader.cpp",
@@ -945,14 +1011,19 @@ clspv_llvm_static_lib("clspv_llvm_lib_bitcode_writer") {
   deps = [
     ":clspv_llvm_lib_analysis",
     ":clspv_llvm_lib_ir",
+    ":clspv_llvm_lib_mc",
+    ":clspv_llvm_lib_object",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_targetparser",
     ":clspv_llvm_lib_transforms_utils",
     "$clspv_gn_dir/llvm/config:llvm-config",
+    "$clspv_gn_dir/llvm/tablegen:BitWriterOptions",
   ]
 
   sources = [
     "//$clspv_llvm_dir/llvm/lib/Bitcode/Writer/BitWriter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Bitcode/Writer/BitWriterOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/Bitcode/Writer/BitcodeWriter.cpp",
     "//$clspv_llvm_dir/llvm/lib/Bitcode/Writer/BitcodeWriterPass.cpp",
     "//$clspv_llvm_dir/llvm/lib/Bitcode/Writer/ValueEnumerator.cpp",
@@ -962,11 +1033,13 @@ clspv_llvm_static_lib("clspv_llvm_lib_bitcode_writer") {
 clspv_llvm_static_lib("clspv_llvm_lib_codegen") {
   deps = [
     ":clspv_llvm_lib_analysis",
+    ":clspv_llvm_lib_bitcode_reader",
     ":clspv_llvm_lib_bitcode_writer",
     ":clspv_llvm_lib_cgdata",
     ":clspv_llvm_lib_codegen_types",
     ":clspv_llvm_lib_ir",
     ":clspv_llvm_lib_mc",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_profiledata",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_target",
@@ -974,17 +1047,20 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen") {
     ":clspv_llvm_lib_transforms_objcarc",
     ":clspv_llvm_lib_transforms_scalar",
     ":clspv_llvm_lib_transforms_utils",
+    "$clspv_gn_dir/llvm/mlgo:RegAllocEvictModels",
+    "$clspv_gn_dir/llvm/tablegen:CodeGenOptions",
+    "$clspv_gn_dir/llvm/tablegen:CodeGenToolOptions",
     "$clspv_gn_dir/llvm/tablegen:GenVT",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsAArch64",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsWebAssembly",
   ]
   sources = [
-    # llvm/lib/CodeGen
     "//$clspv_llvm_dir/llvm/lib/CodeGen/AggressiveAntiDepBreaker.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/AllocationOrder.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/Analysis.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/AssignmentTrackingAnalysis.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/AtomicExpandPass.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/BasicBlockMatchingAndInference.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/BasicBlockPathCloning.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/BasicBlockSections.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/BasicBlockSectionsProfileReader.cpp",
@@ -996,11 +1072,12 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen") {
     "//$clspv_llvm_dir/llvm/lib/CodeGen/CFIFixup.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/CFIInstrInserter.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/CalcSpillWeights.cpp",
-    "//$clspv_llvm_dir/llvm/lib/CodeGen/CallBrPrepare.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/CallingConvLower.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/CodeGen.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/CodeGenCommonISel.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/CodeGenOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/CodeGenPrepare.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/CodeGenTargetMachineImpl.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/CommandFlags.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/ComplexDeinterleavingPass.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/CriticalAntiDepBreaker.cpp",
@@ -1013,9 +1090,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen") {
     "//$clspv_llvm_dir/llvm/lib/CodeGen/EarlyIfConversion.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/EdgeBundles.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/ExecutionDomainFix.cpp",
-    "//$clspv_llvm_dir/llvm/lib/CodeGen/ExpandFp.cpp",
-    "//$clspv_llvm_dir/llvm/lib/CodeGen/ExpandLargeDivRem.cpp",
-    "//$clspv_llvm_dir/llvm/lib/CodeGen/ExpandMemCmp.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/ExpandIRInsts.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/ExpandPostRAPseudos.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/ExpandReductions.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/ExpandVectorPredication.cpp",
@@ -1035,7 +1110,9 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen") {
     "//$clspv_llvm_dir/llvm/lib/CodeGen/ImplicitNullChecks.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/IndirectBrExpandPass.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/InitUndef.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/InlineAsmPrepare.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/InlineSpiller.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/InsertCodePrefetch.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/InterferenceCache.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/InterleavedAccessPass.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/InterleavedLoadCombinePass.cpp",
@@ -1045,6 +1122,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen") {
     "//$clspv_llvm_dir/llvm/lib/CodeGen/LatencyPriorityQueue.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/LazyMachineBlockFrequencyInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/LexicalScopes.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/LibcallLoweringInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/LiveDebugValues/InstrRefBasedImpl.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/LiveDebugValues/LiveDebugValues.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/LiveDebugValues/VarLocBasedImpl.cpp",
@@ -1060,7 +1138,6 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen") {
     "//$clspv_llvm_dir/llvm/lib/CodeGen/LiveRegMatrix.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/LiveRegUnits.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/LiveStacks.cpp",
-    "//$clspv_llvm_dir/llvm/lib/CodeGen/LiveVariables.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/LocalStackSlotAllocation.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/LoopTraversal.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/LowLevelTypeUtils.cpp",
@@ -1079,6 +1156,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen") {
     "//$clspv_llvm_dir/llvm/lib/CodeGen/MLRegAllocPriorityAdvisor.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineBasicBlock.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineBlockFrequencyInfo.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineBlockHashInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineBlockPlacement.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineBranchProbabilityInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineCFGPrinter.cpp",
@@ -1097,7 +1175,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen") {
     "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineFunctionAnalysis.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineFunctionPass.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineFunctionPrinterPass.cpp",
-    "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineFunctionSplitter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineIDFSSAUpdater.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineInstr.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineInstrBundle.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/MachineLICM.cpp",
@@ -1162,6 +1240,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen") {
     "//$clspv_llvm_dir/llvm/lib/CodeGen/RegisterPressure.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/RegisterScavenging.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/RegisterUsageInfo.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/Rematerializer.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/RemoveLoadsIntoFakeUses.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/RemoveRedundantDebugValues.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/RenameIndependentSubregs.cpp",
@@ -1197,7 +1276,6 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen") {
     "//$clspv_llvm_dir/llvm/lib/CodeGen/TargetInstrInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/TargetLoweringBase.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/TargetLoweringObjectFileImpl.cpp",
-    "//$clspv_llvm_dir/llvm/lib/CodeGen/TargetOptionsImpl.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/TargetPassConfig.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/TargetRegisterInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/TargetSchedule.cpp",
@@ -1223,10 +1301,11 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen_asmprinter") {
     ":clspv_llvm_lib_codegen",
     ":clspv_llvm_lib_debuginfo_codeview",
     ":clspv_llvm_lib_debuginfo_dwarf",
-    ":clspv_llvm_lib_debuginfo_gsym",
+    ":clspv_llvm_lib_debuginfo_dwarf_lowlevel",
     ":clspv_llvm_lib_debuginfo_msf",
     ":clspv_llvm_lib_ir",
     ":clspv_llvm_lib_mc",
+    ":clspv_llvm_lib_mc_mcparser",
     ":clspv_llvm_lib_remarks",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_target",
@@ -1284,6 +1363,9 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen_globalisel") {
     "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/CallLowering.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/Combiner.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/CombinerHelper.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/CombinerHelperCasts.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/CombinerHelperCompares.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/CombinerHelperVectorOps.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/GIMatchTableExecutor.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/GISelChangeObserver.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/GISelValueTracking.cpp",
@@ -1292,7 +1374,6 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen_globalisel") {
     "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/InlineAsmLowering.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/InstructionSelect.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/InstructionSelector.cpp",
-    "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/LegacyLegalizerInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/LegalityPredicates.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/LegalizeMutations.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/GlobalISel/Legalizer.cpp",
@@ -1308,29 +1389,13 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen_globalisel") {
   ]
 }
 
-clspv_llvm_static_lib("clspv_llvm_lib_codegen_mirparser") {
-  deps = [
-    ":clspv_llvm_lib_asmparser",
-    ":clspv_llvm_lib_binaryformat",
-    ":clspv_llvm_lib_codegen",
-    ":clspv_llvm_lib_ir",
-    ":clspv_llvm_lib_mc",
-    ":clspv_llvm_lib_support",
-    ":clspv_llvm_lib_target",
-  ]
-  sources = [
-    "//$clspv_llvm_dir/llvm/lib/CodeGen/MIRParser/MILexer.cpp",
-    "//$clspv_llvm_dir/llvm/lib/CodeGen/MIRParser/MIParser.cpp",
-    "//$clspv_llvm_dir/llvm/lib/CodeGen/MIRParser/MIRParser.cpp",
-  ]
-}
-
 clspv_llvm_static_lib("clspv_llvm_lib_codegen_selectiondag") {
   deps = [
     ":clspv_llvm_lib_analysis",
     ":clspv_llvm_lib_codegen",
     ":clspv_llvm_lib_ir",
     ":clspv_llvm_lib_mc",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_target",
     ":clspv_llvm_lib_targetparser",
@@ -1338,6 +1403,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen_selectiondag") {
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsAArch64",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsAMDGPU",
     "$clspv_gn_dir/llvm/tablegen:IntrinsicsWebAssembly",
+    "$clspv_gn_dir/llvm/tablegen:SelectionDAGOptions",
   ]
   sources = [
     "//$clspv_llvm_dir/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp",
@@ -1362,6 +1428,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen_selectiondag") {
     "//$clspv_llvm_dir/llvm/lib/CodeGen/SelectionDAG/SelectionDAGBuilder.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/SelectionDAG/SelectionDAGDumper.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/SelectionDAG/SelectionDAGISel.cpp",
+    "//$clspv_llvm_dir/llvm/lib/CodeGen/SelectionDAG/SelectionDAGOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/SelectionDAG/SelectionDAGPrinter.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/SelectionDAG/SelectionDAGTargetInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/CodeGen/SelectionDAG/StatepointLowering.cpp",
@@ -1372,10 +1439,12 @@ clspv_llvm_static_lib("clspv_llvm_lib_codegen_selectiondag") {
 clspv_llvm_static_lib("clspv_llvm_lib_cgdata") {
   deps = [
     ":clspv_llvm_lib_ir",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_support",
+    "$clspv_gn_dir/llvm/tablegen:CGDataOptions",
   ]
   sources = [
-    # llvm/lib/CodeGen
+    "//$clspv_llvm_dir/llvm/lib/CGData/CGDataOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/CGData/CodeGenData.cpp",
     "//$clspv_llvm_dir/llvm/lib/CGData/CodeGenDataReader.cpp",
     "//$clspv_llvm_dir/llvm/lib/CGData/CodeGenDataWriter.cpp",
@@ -1446,6 +1515,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_debuginfo_codeview") {
 clspv_llvm_static_lib("clspv_llvm_lib_debuginfo_dwarf") {
   deps = [
     ":clspv_llvm_lib_binaryformat",
+    ":clspv_llvm_lib_debuginfo_dwarf_lowlevel",
     ":clspv_llvm_lib_mc",
     ":clspv_llvm_lib_object",
     ":clspv_llvm_lib_support",
@@ -1472,6 +1542,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_debuginfo_dwarf") {
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/DWARFDebugRnglists.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/DWARFDie.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/DWARFExpressionPrinter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/DWARFExpressionUnit.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/DWARFFormValue.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/DWARFGdbIndex.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/DWARFListTable.cpp",
@@ -1481,9 +1552,6 @@ clspv_llvm_static_lib("clspv_llvm_lib_debuginfo_dwarf") {
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/DWARFUnitIndex.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/DWARFUnwindTablePrinter.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/DWARFVerifier.cpp",
-    "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/LowLevel/DWARFCFIProgram.cpp",
-    "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/LowLevel/DWARFExpression.cpp",
-    "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/LowLevel/DWARFUnwindTable.cpp",
   ]
 }
 
@@ -1499,10 +1567,16 @@ clspv_llvm_static_lib("clspv_llvm_lib_debuginfo_gsym") {
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/ExtractRanges.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/FileWriter.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/FunctionInfo.cpp",
+    "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/GlobalData.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/GsymContext.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/GsymCreator.cpp",
+    "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/GsymCreatorV1.cpp",
+    "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/GsymCreatorV2.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/GsymReader.cpp",
+    "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/GsymReaderV1.cpp",
+    "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/GsymReaderV2.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/Header.cpp",
+    "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/HeaderV2.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/InlineInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/LineTable.cpp",
     "//$clspv_llvm_dir/llvm/lib/DebugInfo/GSYM/LookupResult.cpp",
@@ -1708,13 +1782,14 @@ clspv_llvm_static_lib("clspv_llvm_lib_extensions") {
 clspv_llvm_static_lib("clspv_llvm_lib_ir") {
   deps = [
     ":clspv_llvm_lib_binaryformat",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_remarks",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_targetparser",
-    "$clspv_gn_dir/llvm/tablegen:public_tablegen",
+    "$clspv_gn_dir/llvm/tablegen:IROptions",
+    "$clspv_gn_dir/llvm/tablegen:IntrinsicImpl",
   ]
   sources = [
-    # llvm/lib/IR
     "//$clspv_llvm_dir/llvm/lib/IR/AbstractCallSite.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/AsmWriter.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/Assumptions.cpp",
@@ -1722,6 +1797,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_ir") {
     "//$clspv_llvm_dir/llvm/lib/IR/AutoUpgrade.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/BasicBlock.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/BuiltinGCs.cpp",
+    "//$clspv_llvm_dir/llvm/lib/IR/BundleAttributes.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/Comdat.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/ConstantFPRange.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/ConstantFold.cpp",
@@ -1747,10 +1823,12 @@ clspv_llvm_static_lib("clspv_llvm_lib_ir") {
     "//$clspv_llvm_dir/llvm/lib/IR/EHPersonalities.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/FPEnv.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/Function.cpp",
+    "//$clspv_llvm_dir/llvm/lib/IR/FunctionLocalMetadata.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/GCStrategy.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/GVMaterializer.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/Globals.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/IRBuilder.cpp",
+    "//$clspv_llvm_dir/llvm/lib/IR/IROptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/IRPrintingPasses.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/InlineAsm.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/Instruction.cpp",
@@ -1763,10 +1841,12 @@ clspv_llvm_static_lib("clspv_llvm_lib_ir") {
     "//$clspv_llvm_dir/llvm/lib/IR/LegacyPassManager.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/MDBuilder.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/Mangler.cpp",
+    "//$clspv_llvm_dir/llvm/lib/IR/MemCacheHint.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/MemoryModelRelaxationAnnotations.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/Metadata.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/Module.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/ModuleSummaryIndex.cpp",
+    "//$clspv_llvm_dir/llvm/lib/IR/NVVMIntrinsicUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/Operator.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/OptBisect.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/Pass.cpp",
@@ -1774,6 +1854,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_ir") {
     "//$clspv_llvm_dir/llvm/lib/IR/PassManager.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/PassRegistry.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/PassTimingInfo.cpp",
+    "//$clspv_llvm_dir/llvm/lib/IR/PatternMatch.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/PrintPasses.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/ProfDataUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/ProfileSummary.cpp",
@@ -1794,7 +1875,10 @@ clspv_llvm_static_lib("clspv_llvm_lib_ir") {
     "//$clspv_llvm_dir/llvm/lib/IR/ValueSymbolTable.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/VectorTypeUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/IR/Verifier.cpp",
+    "//$clspv_llvm_dir/llvm/lib/IR/VerifierAMDGPU.cpp",
+    "//$clspv_llvm_dir/llvm/lib/IR/VerifierNVVM.cpp",
   ]
+  public_deps = [ "$clspv_gn_dir/llvm/tablegen:public_tablegen" ]
 }
 
 clspv_llvm_static_lib("clspv_llvm_lib_sandbox_ir") {
@@ -1804,7 +1888,6 @@ clspv_llvm_static_lib("clspv_llvm_lib_sandbox_ir") {
     ":clspv_llvm_lib_support",
   ]
   sources = [
-    # llvm/lib/SandboxIR
     "//$clspv_llvm_dir/llvm/lib/SandboxIR/Argument.cpp",
     "//$clspv_llvm_dir/llvm/lib/SandboxIR/BasicBlock.cpp",
     "//$clspv_llvm_dir/llvm/lib/SandboxIR/Constant.cpp",
@@ -1828,10 +1911,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_irprinter") {
     ":clspv_llvm_lib_ir",
     ":clspv_llvm_lib_support",
   ]
-  sources = [
-    # llvm/lib/IRPrinter
-    "//$clspv_llvm_dir/llvm/lib/IRPrinter/IRPrintingPasses.cpp",
-  ]
+  sources = [ "//$clspv_llvm_dir/llvm/lib/IRPrinter/IRPrintingPasses.cpp" ]
 }
 
 clspv_llvm_static_lib("clspv_llvm_lib_irreader") {
@@ -1854,7 +1934,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_target") {
     "$clspv_gn_dir/llvm/config:write_target_def_files",
   ]
   sources = [
-    # llvm/lib/Target
+    "//$clspv_llvm_dir/llvm/lib/Target/RegisterTargetPassConfigCallback.cpp",
     "//$clspv_llvm_dir/llvm/lib/Target/Target.cpp",
     "//$clspv_llvm_dir/llvm/lib/Target/TargetLoweringObjectFile.cpp",
     "//$clspv_llvm_dir/llvm/lib/Target/TargetMachine.cpp",
@@ -1866,12 +1946,19 @@ clspv_llvm_static_lib("clspv_llvm_lib_mc") {
   deps = [
     ":clspv_llvm_lib_binaryformat",
     ":clspv_llvm_lib_debuginfo_codeview",
+    ":clspv_llvm_lib_debuginfo_dwarf_lowlevel",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_targetparser",
+    ":write_vcsrevision",
+    "$clspv_gn_dir/llvm/tablegen:MCCLOptions",
+    "$clspv_gn_dir/llvm/tablegen:MCToolOptions",
   ]
   sources = [
     "//$clspv_llvm_dir/llvm/lib/MC/ConstantPools.cpp",
+    "//$clspv_llvm_dir/llvm/lib/MC/DXContainerInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/DXContainerPSVInfo.cpp",
+    "//$clspv_llvm_dir/llvm/lib/MC/DXContainerRootSignature.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/ELFObjectWriter.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/GOFFObjectWriter.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCAsmBackend.cpp",
@@ -1885,6 +1972,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_mc") {
     "//$clspv_llvm_dir/llvm/lib/MC/MCAsmMacro.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCAsmStreamer.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCAssembler.cpp",
+    "//$clspv_llvm_dir/llvm/lib/MC/MCCLOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCCodeEmitter.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCCodeView.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCContext.cpp",
@@ -1901,6 +1989,8 @@ clspv_llvm_static_lib("clspv_llvm_lib_mc") {
     "//$clspv_llvm_dir/llvm/lib/MC/MCInstrAnalysis.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCInstrDesc.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCInstrInfo.cpp",
+    "//$clspv_llvm_dir/llvm/lib/MC/MCLFI.cpp",
+    "//$clspv_llvm_dir/llvm/lib/MC/MCLFIRewriter.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCLabel.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCLinkerOptimizationHint.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCMachOStreamer.cpp",
@@ -1920,6 +2010,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_mc") {
     "//$clspv_llvm_dir/llvm/lib/MC/MCSubtargetInfo.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCSymbol.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCSymbolELF.cpp",
+    "//$clspv_llvm_dir/llvm/lib/MC/MCSymbolGOFF.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCSymbolXCOFF.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCTargetOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCTargetOptionsCommandFlags.cpp",
@@ -1956,6 +2047,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_mc_mcparser") {
     "//$clspv_llvm_dir/llvm/lib/MC/MCParser/DarwinAsmParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCParser/ELFAsmParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCParser/GOFFAsmParser.cpp",
+    "//$clspv_llvm_dir/llvm/lib/MC/MCParser/LFIAsmParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCParser/MCAsmParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCParser/MCAsmParserExtension.cpp",
     "//$clspv_llvm_dir/llvm/lib/MC/MCParser/MCTargetAsmParser.cpp",
@@ -1982,6 +2074,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_object") {
   sources = [
     "//$clspv_llvm_dir/llvm/lib/Object/Archive.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/ArchiveWriter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Object/BBAddrMap.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/Binary.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/BuildID.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/COFFImportFile.cpp",
@@ -2002,10 +2095,13 @@ clspv_llvm_static_lib("clspv_llvm_lib_object") {
     "//$clspv_llvm_dir/llvm/lib/Object/Minidump.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/ModuleSymbolTable.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/Object.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Object/ObjectFactory.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/ObjectFile.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/OffloadBinary.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Object/OffloadBundle.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/RecordStreamer.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/RelocationResolver.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Object/SFrameParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/SymbolSize.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/SymbolicFile.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/TapiFile.cpp",
@@ -2014,11 +2110,6 @@ clspv_llvm_static_lib("clspv_llvm_lib_object") {
     "//$clspv_llvm_dir/llvm/lib/Object/WindowsMachineFlag.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/WindowsResource.cpp",
     "//$clspv_llvm_dir/llvm/lib/Object/XCOFFObjectFile.cpp",
-    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/DWARFEmitter.cpp",
-    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/DWARFYAML.cpp",
-    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/ELFEmitter.cpp",
-    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/ELFYAML.cpp",
-    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/YAML.cpp",
   ]
 }
 
@@ -2027,6 +2118,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_option") {
   sources = [
     "//$clspv_llvm_dir/llvm/lib/Option/Arg.cpp",
     "//$clspv_llvm_dir/llvm/lib/Option/ArgList.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Option/LibraryOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/Option/OptTable.cpp",
     "//$clspv_llvm_dir/llvm/lib/Option/Option.cpp",
   ]
@@ -2035,7 +2127,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_option") {
 clspv_llvm_static_lib("clspv_llvm_lib_profiledata") {
   deps = [
     ":clspv_llvm_lib_debuginfo_dwarf",
-    ":clspv_llvm_lib_debuginfo_gsym",
+    ":clspv_llvm_lib_debuginfo_dwarf_lowlevel",
     ":clspv_llvm_lib_debuginfo_symbolize",
     ":clspv_llvm_lib_ir",
     ":clspv_llvm_lib_object",
@@ -2044,6 +2136,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_profiledata") {
   ]
   sources = [
     "//$clspv_llvm_dir/llvm/lib/ProfileData/DataAccessProf.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ProfileData/ETMTraceDecoder.cpp",
     "//$clspv_llvm_dir/llvm/lib/ProfileData/GCOV.cpp",
     "//$clspv_llvm_dir/llvm/lib/ProfileData/IndexedMemProfData.cpp",
     "//$clspv_llvm_dir/llvm/lib/ProfileData/InstrProf.cpp",
@@ -2086,9 +2179,11 @@ clspv_llvm_static_lib("clspv_llvm_lib_passes") {
   deps = [
     ":clspv_llvm_lib_analysis",
     ":clspv_llvm_lib_codegen",
+    ":clspv_llvm_lib_codegen_asmprinter",
     ":clspv_llvm_lib_codegen_globalisel",
     ":clspv_llvm_lib_ir",
     ":clspv_llvm_lib_irprinter",
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_target",
     ":clspv_llvm_lib_transforms_aggressiveinstcombine",
@@ -2102,6 +2197,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_passes") {
     ":clspv_llvm_lib_transforms_scalar",
     ":clspv_llvm_lib_transforms_utils",
     ":clspv_llvm_lib_transforms_vectorize",
+    "$clspv_gn_dir/llvm/tablegen:PassesOptions",
   ]
 
   # needed for static lib - move it to template
@@ -2109,12 +2205,13 @@ clspv_llvm_static_lib("clspv_llvm_lib_passes") {
 
   sources = [
     "//$clspv_llvm_dir/llvm/lib/Passes/CodeGenPassBuilder.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Passes/OptimizationLevel.cpp",
     "//$clspv_llvm_dir/llvm/lib/Passes/PassBuilder.cpp",
     "//$clspv_llvm_dir/llvm/lib/Passes/PassBuilderBindings.cpp",
     "//$clspv_llvm_dir/llvm/lib/Passes/PassBuilderPipelines.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Passes/PassPlugin.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Passes/PassesOptions.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Passes/RunCodeGen.cpp",
     "//$clspv_llvm_dir/llvm/lib/Passes/StandardInstrumentations.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Passes/TriggerCrashPasses.cpp",
   ]
 }
 
@@ -2166,8 +2263,15 @@ clspv_llvm_static_lib("clspv_llvm_lib_support") {
     "$clspv_gn_dir/llvm/config:write_extension_def",
     "$clspv_gn_dir/llvm/config:write_target_def_files",
   ]
-  include_dirs = [ "//$clspv_llvm_dir/third-party/siphash/include" ]
+  include_dirs = [
+    "//$clspv_llvm_dir/third-party/siphash/include",
+    "//$clspv_llvm_dir/llvm/lib/Support/Unix",
+    "//$clspv_llvm_dir/llvm/lib/Support/Windows",
+    "//$clspv_llvm_dir/libc",
+  ]
   sources = [
+    "//$clspv_llvm_dir/llvm/lib/Support/AArch64AttributeParser.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/AArch64BuildAttributes.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ABIBreak.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/AMDGPUMetadata.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/APFixedPoint.cpp",
@@ -2177,8 +2281,11 @@ clspv_llvm_static_lib("clspv_llvm_lib_support") {
     "//$clspv_llvm_dir/llvm/lib/Support/ARMAttributeParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ARMBuildAttributes.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ARMWinEH.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/AllocToken.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/Allocator.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Atomic.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/AutoConvert.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/BalancedPartitioning.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/Base64.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/BinaryStreamError.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/BinaryStreamReader.cpp",
@@ -2187,6 +2294,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_support") {
     "//$clspv_llvm_dir/llvm/lib/Support/BlockFrequency.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/BranchProbability.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/BuryPointer.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/CHERICapabilityFormat.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/COM.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/CRC.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/CSKYAttributeParser.cpp",
@@ -2208,13 +2316,21 @@ clspv_llvm_static_lib("clspv_llvm_lib_support") {
     "//$clspv_llvm_dir/llvm/lib/Support/Debug.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/DebugCounter.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/DeltaAlgorithm.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/DeltaTree.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/DenseMap.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/DivisionByConstantInfo.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Driver.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/DynamicAPInt.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/DynamicLibrary.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ELFAttrParserCompact.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/ELFAttrParserExtended.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ELFAttributes.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Errno.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/Error.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ErrorHandling.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ExponentialBackoff.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ExtensibleRTTI.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/FPFold.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/FileCollector.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/FileOutputBuffer.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/FileUtilities.cpp",
@@ -2229,8 +2345,10 @@ clspv_llvm_static_lib("clspv_llvm_lib_support") {
     "//$clspv_llvm_dir/llvm/lib/Support/InitLLVM.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/InstructionCost.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/IntEqClasses.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/IntegerInclusiveInterval.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/IntervalMap.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/JSON.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Jobserver.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/KnownBits.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/KnownFPClass.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/LEB128.cpp",
@@ -2243,17 +2361,23 @@ clspv_llvm_static_lib("clspv_llvm_lib_support") {
     "//$clspv_llvm_dir/llvm/lib/Support/ManagedStatic.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/MathExtras.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/MemAlloc.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Memory.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/MemoryBuffer.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/MemoryBufferRef.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ModRef.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Mustache.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/NativeFormatting.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/OptimizedStructLayout.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/OptionStrCmp.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/Optional.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/PGOOptions.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/Parallel.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Path.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/PluginLoader.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/PrefixMapper.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/PrettyStackTrace.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Process.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Program.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ProgramStack.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/RISCVAttributeParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/RISCVAttributes.cpp",
@@ -2261,16 +2385,20 @@ clspv_llvm_static_lib("clspv_llvm_lib_support") {
     "//$clspv_llvm_dir/llvm/lib/Support/RWMutex.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/RandomNumberGenerator.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/Regex.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/RewriteBuffer.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/RewriteRope.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/SHA1.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/SHA256.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ScaledNumber.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ScopedPrinter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Signals.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/Signposts.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/SipHash.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/SlowDynamicAPInt.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/SmallPtrSet.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/SmallVector.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/SourceMgr.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/SourceMgrDiagnosticVerifier.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/SpecialCaseList.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/Statistic.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/StringExtras.cpp",
@@ -2281,16 +2409,29 @@ clspv_llvm_static_lib("clspv_llvm_lib_support") {
     "//$clspv_llvm_dir/llvm/lib/Support/SuffixTreeNode.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/SystemUtils.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/TarWriter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/TextEncoding.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ThreadPool.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Threading.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/TimeProfiler.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/Timer.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/ToolOutputFile.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/TrieRawHashMap.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/Twine.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/Unicode.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/UnicodeCaseFold.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/UnicodeCharSetsGenerated.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/UnicodeNameToCodepoint.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/UnicodeNameToCodepointGenerated.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Valgrind.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/VersionTuple.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/VirtualFileSystem.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/VirtualOutputBackend.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/VirtualOutputBackends.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/VirtualOutputConfig.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/VirtualOutputError.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/VirtualOutputFile.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Watchdog.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/Win64EH.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/WithColor.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/YAMLParser.cpp",
     "//$clspv_llvm_dir/llvm/lib/Support/YAMLTraits.cpp",
@@ -2306,26 +2447,7 @@ clspv_llvm_static_lib("clspv_llvm_lib_support") {
     "//$clspv_llvm_dir/llvm/lib/Support/regfree.c",
     "//$clspv_llvm_dir/llvm/lib/Support/regstrlcpy.c",
     "//$clspv_llvm_dir/llvm/lib/Support/xxhash.cpp",
-
-    #//$clspv_llvm_dir/llvm/lib/Support/ System
-    "//$clspv_llvm_dir/llvm/lib/Support/Atomic.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/DynamicLibrary.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/Errno.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/Jobserver.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/Memory.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/Path.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/Process.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/Program.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/Signals.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/Threading.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/Valgrind.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/VirtualFileSystem.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/VirtualOutputBackend.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/VirtualOutputBackends.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/VirtualOutputConfig.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/VirtualOutputError.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/VirtualOutputFile.cpp",
-    "//$clspv_llvm_dir/llvm/lib/Support/Watchdog.cpp",
+    "//$clspv_llvm_dir/llvm/lib/Support/zOSLibFunctions.cpp",
   ]
   libs = []
 
@@ -2367,6 +2489,8 @@ clspv_llvm_static_lib("clspv_llvm_lib_textapi") {
     "//$clspv_llvm_dir/llvm/lib/TextAPI/InterfaceFile.cpp",
     "//$clspv_llvm_dir/llvm/lib/TextAPI/PackedVersion.cpp",
     "//$clspv_llvm_dir/llvm/lib/TextAPI/Platform.cpp",
+    "//$clspv_llvm_dir/llvm/lib/TextAPI/RecordVisitor.cpp",
+    "//$clspv_llvm_dir/llvm/lib/TextAPI/RecordsSlice.cpp",
     "//$clspv_llvm_dir/llvm/lib/TextAPI/Symbol.cpp",
     "//$clspv_llvm_dir/llvm/lib/TextAPI/SymbolSet.cpp",
     "//$clspv_llvm_dir/llvm/lib/TextAPI/Target.cpp",
@@ -2374,31 +2498,32 @@ clspv_llvm_static_lib("clspv_llvm_lib_textapi") {
     "//$clspv_llvm_dir/llvm/lib/TextAPI/TextStub.cpp",
     "//$clspv_llvm_dir/llvm/lib/TextAPI/TextStubCommon.cpp",
     "//$clspv_llvm_dir/llvm/lib/TextAPI/TextStubV5.cpp",
+    "//$clspv_llvm_dir/llvm/lib/TextAPI/Utils.cpp",
   ]
-}
-
-clspv_llvm_static_lib("clspv_llvm_lib_windowsdriver") {
-  deps = [
-    ":clspv_llvm_lib_option",
-    ":clspv_llvm_lib_support",
-    ":clspv_llvm_lib_targetparser",
-  ]
-  sources = [ "//$clspv_llvm_dir/llvm/lib/WindowsDriver/MSVCPaths.cpp" ]
 }
 
 clspv_llvm_source_set("clspv_llvm_tool_min_tblgen_sources") {
-  deps = [ ":clspv_llvm_lib_support" ]
+  deps = [
+    ":clspv_llvm_lib_support",
+    ":clspv_llvm_lib_tblgen",
+  ]
   sources = [
+    "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/AMDGPUTargetDefEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/ARMTargetDefEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/Attributes.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/CodeGenIntrinsics.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/DirectiveEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/IntrinsicEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/OptEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/OptionParserEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/PredicateExpanderDag.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/RISCVTargetDefEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/RuntimeLibcalls.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/RuntimeLibcallsEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/SDNodeProperties.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/TableGen.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/TargetFeaturesEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/TargetLibraryInfoEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Basic/VTEmitter.cpp",
   ]
 }
@@ -2428,14 +2553,8 @@ clspv_llvm_source_set("clspv_llvm_tool_tblgen_sources") {
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/CodeGenRegisters.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/CodeGenSchedule.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/CodeGenTarget.cpp",
-    "//$clspv_llvm_dir/llvm/utils/TableGen/Common/DAGISelMatcher.cpp",
-    "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/GlobalISelMatchTable.cpp",
-    "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/GlobalISelMatchTableExecutorEmitter.cpp",
-    "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/PatternParser.cpp",
-    "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/Patterns.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/InfoByHwMode.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/InstructionEncoding.cpp",
-    "//$clspv_llvm_dir/llvm/utils/TableGen/Common/OptEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/PredicateExpander.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/SubtargetFeatureInfo.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/Types.cpp",
@@ -2443,6 +2562,7 @@ clspv_llvm_source_set("clspv_llvm_tool_tblgen_sources") {
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/VarLenCodeEmitterGen.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/CompressInstEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/DAGISelEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/DAGISelMatcher.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/DAGISelMatcherEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/DAGISelMatcherGen.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/DAGISelMatcherOpt.cpp",
@@ -2460,13 +2580,14 @@ clspv_llvm_source_set("clspv_llvm_tool_tblgen_sources") {
     "//$clspv_llvm_dir/llvm/utils/TableGen/InstrDocsEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/InstrInfoEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/MacroFusionPredicatorEmitter.cpp",
-    "//$clspv_llvm_dir/llvm/utils/TableGen/OptionParserEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/OptionRSTEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/PseudoLoweringEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/RegisterBankEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/RegisterInfoEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/SDNodeInfoEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/SearchableTableEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/SubtargetEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/SystemZInsnDirectiveEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/WebAssemblyDisassemblerEmitter.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/X86DisassemblerTables.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/X86FoldTablesEmitter.cpp",
@@ -2479,15 +2600,16 @@ clspv_llvm_source_set("clspv_llvm_tool_tblgen_sources") {
 
 clspv_llvm_static_lib("clspv_llvm_utils_lib_tablegen_globalisel") {
   include_dirs = [ "//$clspv_llvm_dir/llvm/utils/TableGen" ]
-  deps = [
-    ":clspv_llvm_lib_codegen_types",
-    ":clspv_llvm_lib_support",
-    "$clspv_gn_dir/llvm/tablegen:GenVT",
-  ]
+  deps = [ "$clspv_gn_dir/llvm/tablegen:GenVT" ]
   sources = [
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/CXXPredicates.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/CodeExpander.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/CombinerUtils.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/GlobalISelMatchTableExecutorEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/MatchTable/MatchTable.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/MatchTable/Matchers.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/MatchTable/Types.cpp",
+    "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/PatternParser.cpp",
     "//$clspv_llvm_dir/llvm/utils/TableGen/Common/GlobalISel/Patterns.cpp",
   ]
 }
@@ -2514,6 +2636,7 @@ group("clspv_llvm_components") {
 # Clang dependency libs
 clspv_clang_static_lib("clspv_clang_lib_analysis") {
   deps = [
+    ":clspv_clang_lib_analysis_lifetimesafety",
     ":clspv_clang_lib_ast",
     ":clspv_clang_lib_astmatchers",
     ":clspv_clang_lib_basic",
@@ -2523,8 +2646,10 @@ clspv_clang_static_lib("clspv_clang_lib_analysis") {
   ]
   sources = [
     "//$clspv_llvm_dir/clang/lib/Analysis/AnalysisDeclContext.cpp",
+    "//$clspv_llvm_dir/clang/lib/Analysis/AnnexKDetection.cpp",
     "//$clspv_llvm_dir/clang/lib/Analysis/BodyFarm.cpp",
     "//$clspv_llvm_dir/clang/lib/Analysis/CFG.cpp",
+    "//$clspv_llvm_dir/clang/lib/Analysis/CFGBackEdges.cpp",
     "//$clspv_llvm_dir/clang/lib/Analysis/CFGReachabilityAnalysis.cpp",
     "//$clspv_llvm_dir/clang/lib/Analysis/CFGStmtMap.cpp",
     "//$clspv_llvm_dir/clang/lib/Analysis/CallGraph.cpp",
@@ -2539,15 +2664,6 @@ clspv_clang_static_lib("clspv_clang_lib_analysis") {
     "//$clspv_llvm_dir/clang/lib/Analysis/FixitUtil.cpp",
     "//$clspv_llvm_dir/clang/lib/Analysis/IntervalPartition.cpp",
     "//$clspv_llvm_dir/clang/lib/Analysis/IssueHash.cpp",
-    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/Checker.cpp",
-    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/Facts.cpp",
-    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/FactsGenerator.cpp",
-    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/LifetimeAnnotations.cpp",
-    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/LifetimeSafety.cpp",
-    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/LiveOrigins.cpp",
-    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/LoanPropagation.cpp",
-    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/Loans.cpp",
-    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/Origins.cpp",
     "//$clspv_llvm_dir/clang/lib/Analysis/LiveVariables.cpp",
     "//$clspv_llvm_dir/clang/lib/Analysis/MacroExpansionContext.cpp",
     "//$clspv_llvm_dir/clang/lib/Analysis/ObjCNoReturn.cpp",
@@ -2584,10 +2700,13 @@ clspv_clang_static_lib("clspv_clang_lib_ast") {
     "$clspv_llvm_dir/clang/include",
     "$root_gen_dir/$clspv_llvm_dir/clang/AST",  # for gen inc files
     "$root_gen_dir/third_party/llvm/src/clang/include",
+    "//$clspv_llvm_dir/clang/lib/AST",
   ]
   deps = [
     ":clspv_clang_lib_basic",
     ":clspv_clang_lib_lex",
+    ":clspv_llvm_lib_binaryformat",
+    ":clspv_llvm_lib_frontend_hlsl",
     ":clspv_llvm_lib_frontend_openmp",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_targetparser",
@@ -2631,7 +2750,9 @@ clspv_clang_static_lib("clspv_clang_lib_ast") {
     "//$clspv_llvm_dir/clang/lib/AST/ASTTypeTraits.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/AttrDocTable.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/AttrImpl.cpp",
+    "//$clspv_llvm_dir/clang/lib/AST/Availability.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/BitcastBuffer.cpp",
+    "//$clspv_llvm_dir/clang/lib/AST/ByteCode/Block.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/ByteCodeEmitter.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/Compiler.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/Context.cpp",
@@ -2642,11 +2763,11 @@ clspv_clang_static_lib("clspv_clang_lib_ast") {
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/EvaluationResult.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/Floating.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/Function.cpp",
-    "//$clspv_llvm_dir/clang/lib/AST/ByteCode/FunctionPointer.cpp",
+    "//$clspv_llvm_dir/clang/lib/AST/ByteCode/InitMap.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/Interp.cpp",
-    "//$clspv_llvm_dir/clang/lib/AST/ByteCode/InterpBlock.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/InterpBuiltin.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/InterpBuiltinBitCast.cpp",
+    "//$clspv_llvm_dir/clang/lib/AST/ByteCode/InterpBuiltinObjectSize.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/InterpFrame.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/InterpShared.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ByteCode/InterpStack.cpp",
@@ -2689,6 +2810,9 @@ clspv_clang_static_lib("clspv_clang_lib_ast") {
     "//$clspv_llvm_dir/clang/lib/AST/ExternalASTMerger.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ExternalASTSource.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/FormatString.cpp",
+    "//$clspv_llvm_dir/clang/lib/AST/GlobalDecl.cpp",
+    "//$clspv_llvm_dir/clang/lib/AST/HLSLResource.cpp",
+    "//$clspv_llvm_dir/clang/lib/AST/InferAlloc.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/InheritViz.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ItaniumCXXABI.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/ItaniumMangle.cpp",
@@ -2730,7 +2854,6 @@ clspv_clang_static_lib("clspv_clang_lib_ast") {
     "//$clspv_llvm_dir/clang/lib/AST/TypePrinter.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/VTTBuilder.cpp",
     "//$clspv_llvm_dir/clang/lib/AST/VTableBuilder.cpp",
-    "//$clspv_llvm_dir/clang/lib/ASTMatchers/LowLevelHelpers.cpp",
   ]
 }
 
@@ -2743,6 +2866,7 @@ clspv_clang_static_lib("clspv_clang_lib_astmatchers") {
   sources = [
     "//$clspv_llvm_dir/clang/lib/ASTMatchers/ASTMatchFinder.cpp",
     "//$clspv_llvm_dir/clang/lib/ASTMatchers/ASTMatchersInternal.cpp",
+    "//$clspv_llvm_dir/clang/lib/ASTMatchers/LowLevelHelpers.cpp",
   ]
 }
 
@@ -2786,9 +2910,19 @@ clspv_clang_static_lib("clspv_clang_lib_basic") {
 
     # public_dep because public header OpenMPKinds.h includes generated
     # OMP.h.inc.
+    "$clspv_gn_dir/llvm/tablegen:BuiltinTraits",
+    "$clspv_gn_dir/llvm/tablegen:BuiltinsAArch64",
+    "$clspv_gn_dir/llvm/tablegen:BuiltinsAMDGPU",
+    "$clspv_gn_dir/llvm/tablegen:BuiltinsARM",
+    "$clspv_gn_dir/llvm/tablegen:BuiltinsAVR",
+    "$clspv_gn_dir/llvm/tablegen:BuiltinsSystemZ",
+    "$clspv_gn_dir/llvm/tablegen:BuiltinsZOS",
+    "$clspv_gn_dir/llvm/tablegen:DiagnosticStableIDs",
     "$clspv_gn_dir/llvm/tablegen:public_tablegen",
+    "$clspv_gn_dir/llvm/tablegen:riscv_andes_vector_builtins",
   ]
   deps = [
+    ":clspv_llvm_lib_option",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_targetparser",
     "$clspv_gn_dir/llvm/config:llvm-config",
@@ -2802,7 +2936,6 @@ clspv_clang_static_lib("clspv_clang_lib_basic") {
     "$clspv_gn_dir/llvm/tablegen:arm_neon",
     "$clspv_gn_dir/llvm/tablegen:riscv_andes_vector_builtin_cg",
     "$clspv_gn_dir/llvm/tablegen:riscv_andes_vector_builtin_sema",
-    "$clspv_gn_dir/llvm/tablegen:riscv_andes_vector_builtins",
   ]
   include_dirs = [
     "$root_gen_dir/third_party/llvm/src/clang/include",
@@ -2810,7 +2943,9 @@ clspv_clang_static_lib("clspv_clang_lib_basic") {
   ]
   sources = [
     "//$clspv_llvm_dir/clang/lib/Basic/ASTSourceDescriptor.cpp",
+    "//$clspv_llvm_dir/clang/lib/Basic/AtomicLineLogger.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/Attributes.cpp",
+    "//$clspv_llvm_dir/clang/lib/Basic/BuiltinTraits.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/Builtins.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/CLWarnings.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/CharInfo.cpp",
@@ -2820,10 +2955,8 @@ clspv_clang_static_lib("clspv_clang_lib_basic") {
     "//$clspv_llvm_dir/clang/lib/Basic/Diagnostic.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/DiagnosticIDs.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/DiagnosticOptions.cpp",
-    "//$clspv_llvm_dir/clang/lib/Basic/ExpressionTraits.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/FileEntry.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/FileManager.cpp",
-    "//$clspv_llvm_dir/clang/lib/Basic/FileSystemStatCache.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/IdentifierTable.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/LangOptions.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/LangStandards.cpp",
@@ -2877,7 +3010,6 @@ clspv_clang_static_lib("clspv_clang_lib_basic") {
     "//$clspv_llvm_dir/clang/lib/Basic/Targets/XCore.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/Targets/Xtensa.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/TokenKinds.cpp",
-    "//$clspv_llvm_dir/clang/lib/Basic/TypeTraits.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/Version.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/Warnings.cpp",
     "//$clspv_llvm_dir/clang/lib/Basic/XRayInstr.cpp",
@@ -2887,11 +3019,48 @@ clspv_clang_static_lib("clspv_clang_lib_basic") {
 
 clspv_llvm_source_set("clspv_clang_lib_codegen_target_builtins") {
   deps = [
+    ":clspv_clang_lib_analysis",
+    ":clspv_clang_lib_ast",
+    ":clspv_clang_lib_basic",
+    ":clspv_clang_lib_codegenutils",
+    ":clspv_clang_lib_frontend",
+    ":clspv_clang_lib_lex",
+    ":clspv_llvm_lib_abi",
+    ":clspv_llvm_lib_analysis",
+    ":clspv_llvm_lib_bitcode_reader",
+    ":clspv_llvm_lib_codegen",
+    ":clspv_llvm_lib_demangle",
+    ":clspv_llvm_lib_extensions",
+    ":clspv_llvm_lib_frontend_driver",
+    ":clspv_llvm_lib_frontend_hlsl",
+    ":clspv_llvm_lib_frontend_offloading",
+    ":clspv_llvm_lib_ir",
+    ":clspv_llvm_lib_irprinter",
+    ":clspv_llvm_lib_irreader",
+    ":clspv_llvm_lib_linker",
+    ":clspv_llvm_lib_lto",
+    ":clspv_llvm_lib_mc",
+    ":clspv_llvm_lib_object",
+    ":clspv_llvm_lib_passes",
+    ":clspv_llvm_lib_plugins",
+    ":clspv_llvm_lib_profiledata",
+    ":clspv_llvm_lib_profiledata_coverage",
+    ":clspv_llvm_lib_support",
+    ":clspv_llvm_lib_target",
+    ":clspv_llvm_lib_targetparser",
+    ":clspv_llvm_lib_transforms_coroutines",
+    ":clspv_llvm_lib_transforms_instcombine",
+    ":clspv_llvm_lib_transforms_instrumentation",
+    ":clspv_llvm_lib_transforms_ipo",
+    ":clspv_llvm_lib_transforms_objcarc",
+    ":clspv_llvm_lib_transforms_scalar",
+    ":clspv_llvm_lib_transforms_utils",
     "$clspv_gn_dir/llvm/tablegen:arm_cde_builtin_cg",
     "$clspv_gn_dir/llvm/tablegen:arm_mve_builtin_cg",
     "$clspv_gn_dir/llvm/tablegen:arm_sme_builtin_cg",
     "$clspv_gn_dir/llvm/tablegen:arm_sve_builtin_cg",
     "$clspv_gn_dir/llvm/tablegen:public_tablegen",
+    "$clspv_gn_dir/llvm/tablegen:riscv_andes_vector_builtin_cg",
     "$clspv_gn_dir/llvm/tablegen:riscv_sifive_vector_builtin_cg",
     "$clspv_gn_dir/llvm/tablegen:riscv_vector_builtin_cg",
     "//third_party/clspv/gn/llvm/tablegen:AArch64TargetParserDef",
@@ -2920,6 +3089,7 @@ clspv_llvm_source_set("clspv_clang_lib_codegen_target_builtins") {
   sources = [
     "//$clspv_llvm_dir/clang/lib/CodeGen/TargetBuiltins/AMDGPU.cpp",
     "//$clspv_llvm_dir/clang/lib/CodeGen/TargetBuiltins/ARM.cpp",
+    "//$clspv_llvm_dir/clang/lib/CodeGen/TargetBuiltins/AVR.cpp",
     "//$clspv_llvm_dir/clang/lib/CodeGen/TargetBuiltins/DirectX.cpp",
     "//$clspv_llvm_dir/clang/lib/CodeGen/TargetBuiltins/Hexagon.cpp",
     "//$clspv_llvm_dir/clang/lib/CodeGen/TargetBuiltins/NVPTX.cpp",
@@ -2939,15 +3109,18 @@ if (true) {
       ":clspv_clang_lib_ast",
       ":clspv_clang_lib_basic",
       ":clspv_clang_lib_codegen_target_builtins",
+      ":clspv_clang_lib_codegenutils",
       ":clspv_clang_lib_frontend",
       ":clspv_clang_lib_lex",
+      ":clspv_llvm_lib_abi",
       ":clspv_llvm_lib_analysis",
       ":clspv_llvm_lib_bitcode_reader",
       ":clspv_llvm_lib_codegen",
       ":clspv_llvm_lib_demangle",
-      ":clspv_llvm_lib_frontend_atomic",
+      ":clspv_llvm_lib_extensions",
       ":clspv_llvm_lib_frontend_driver",
       ":clspv_llvm_lib_frontend_hlsl",
+      ":clspv_llvm_lib_frontend_offloading",
       ":clspv_llvm_lib_ir",
       ":clspv_llvm_lib_irprinter",
       ":clspv_llvm_lib_irreader",
@@ -2956,6 +3129,7 @@ if (true) {
       ":clspv_llvm_lib_mc",
       ":clspv_llvm_lib_object",
       ":clspv_llvm_lib_passes",
+      ":clspv_llvm_lib_plugins",
       ":clspv_llvm_lib_profiledata",
       ":clspv_llvm_lib_profiledata_coverage",
       ":clspv_llvm_lib_support",
@@ -2974,6 +3148,7 @@ if (true) {
       "$clspv_gn_dir/llvm/tablegen:arm_mve_builtin_cg",
       "$clspv_gn_dir/llvm/tablegen:arm_sme_builtin_cg",
       "$clspv_gn_dir/llvm/tablegen:arm_sve_builtin_cg",
+      "$clspv_gn_dir/llvm/tablegen:riscv_andes_vector_builtin_cg",
       "$clspv_gn_dir/llvm/tablegen:riscv_sifive_vector_builtin_cg",
       "$clspv_gn_dir/llvm/tablegen:riscv_vector_builtin_cg",
     ]
@@ -3040,8 +3215,10 @@ if (true) {
       "//$clspv_llvm_dir/clang/lib/CodeGen/MacroPPCallbacks.cpp",
       "//$clspv_llvm_dir/clang/lib/CodeGen/MicrosoftCXXABI.cpp",
       "//$clspv_llvm_dir/clang/lib/CodeGen/ModuleBuilder.cpp",
+      "//$clspv_llvm_dir/clang/lib/CodeGen/ModuleLinker.cpp",
       "//$clspv_llvm_dir/clang/lib/CodeGen/ObjectFilePCHContainerWriter.cpp",
       "//$clspv_llvm_dir/clang/lib/CodeGen/PatternInit.cpp",
+      "//$clspv_llvm_dir/clang/lib/CodeGen/QualTypeMapper.cpp",
       "//$clspv_llvm_dir/clang/lib/CodeGen/SanitizerMetadata.cpp",
       "//$clspv_llvm_dir/clang/lib/CodeGen/SwiftCallingConv.cpp",
       "//$clspv_llvm_dir/clang/lib/CodeGen/TargetInfo.cpp",
@@ -3070,123 +3247,11 @@ if (true) {
       "//$clspv_llvm_dir/clang/lib/CodeGen/Targets/WebAssembly.cpp",
       "//$clspv_llvm_dir/clang/lib/CodeGen/Targets/X86.cpp",
       "//$clspv_llvm_dir/clang/lib/CodeGen/Targets/XCore.cpp",
+      "//$clspv_llvm_dir/clang/lib/CodeGen/Targets/Xtensa.cpp",
       "//$clspv_llvm_dir/clang/lib/CodeGen/TrapReasonBuilder.cpp",
       "//$clspv_llvm_dir/clang/lib/CodeGen/VarBypassDetector.cpp",
     ]
   }
-}
-
-clspv_clang_static_lib("clspv_clang_lib_driver") {
-  deps = [
-    # Driver doesn't depend on StaticAnalyzer and the other way round, but
-    # as of clang r311958 Driver does depend on StaticAnalyzer/Checkers's
-    # tablegen'd Checkers.inc.  The CMake build runs all clang tablegen steps
-    # before all lib compilations via the clang-tablegen-targets target; the
-    # GN build has this dependency instead.
-    # FIXME: Move Checkers.td somewhere else to clean up this layering mess.
-    # See the review thread of r311958 for details.
-    ":clspv_clang_lib_basic",
-    ":clspv_llvm_lib_binaryformat",
-    ":clspv_llvm_lib_option",
-    ":clspv_llvm_lib_support",
-    ":clspv_llvm_lib_targetparser",
-    ":clspv_llvm_lib_windowsdriver",
-    "$clspv_gn_dir/llvm/config:llvm-config",
-    "$clspv_gn_dir/llvm/config/clang:Config",
-    "$clspv_gn_dir/llvm/tablegen:Checkers",
-  ]
-  public_deps = [
-    # public_dep because public header Options.h includes generated Options.inc.
-    "$clspv_gn_dir/llvm/tablegen:Options",
-    "$clspv_gn_dir/llvm/tablegen:diags_tablegen",
-  ]
-  if (false) {  # FIXME
-    if (host_os == "win") {
-      # MSVCToolChain.cpp uses version.dll.
-      libs = [ "version.lib" ]
-    }
-  }
-  include_dirs = [
-    "//$clspv_llvm_dir/clang/lib/Driver",
-    "$root_gen_dir/third_party/llvm/src/clang/include",
-  ]
-  sources = [
-    "//$clspv_llvm_dir/clang/lib/Driver/Action.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/Compilation.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/Distro.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/Driver.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/DriverOptions.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/Job.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/Multilib.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/MultilibBuilder.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/OffloadBundler.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/OptionUtils.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/Phases.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/SanitizerArgs.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/Tool.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChain.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/AIX.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/AMDGPU.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/AMDGPUOpenMP.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/AVR.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Arch/AArch64.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Arch/ARM.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Arch/CSKY.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Arch/LoongArch.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Arch/M68k.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Arch/Mips.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Arch/PPC.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Arch/RISCV.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Arch/Sparc.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Arch/SystemZ.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Arch/VE.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Arch/X86.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/BareMetal.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/CSKYToolChain.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Clang.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/CommonArgs.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/CrossWindows.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Cuda.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Cygwin.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Darwin.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/DragonFly.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Flang.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/FreeBSD.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Fuchsia.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Gnu.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/HIPAMD.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/HIPSPV.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/HIPUtility.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/HLSL.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Haiku.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Hexagon.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Hurd.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/InterfaceStubs.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Linux.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/MSP430.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/MSVC.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Managarm.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/MinGW.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/MipsLinux.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/NetBSD.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/OHOS.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/OpenBSD.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/PPCFreeBSD.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/PPCLinux.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/PS4CPU.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/SPIRV.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/SPIRVOpenMP.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/SYCL.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/Solaris.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/TCE.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/UEFI.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/VEToolchain.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/WebAssembly.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/XCore.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/ToolChains/ZOS.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/Types.cpp",
-    "//$clspv_llvm_dir/clang/lib/Driver/XRayArgs.cpp",
-  ]
 }
 
 clspv_clang_static_lib("clspv_clang_lib_edit") {
@@ -3208,14 +3273,15 @@ clspv_clang_static_lib("clspv_clang_lib_frontend") {
     ":clspv_clang_lib_apinotes",
     ":clspv_clang_lib_ast",
     ":clspv_clang_lib_basic",
-    ":clspv_clang_lib_driver",
     ":clspv_clang_lib_edit",
     ":clspv_clang_lib_lex",
+    ":clspv_clang_lib_options",
     ":clspv_clang_lib_parse",
     ":clspv_clang_lib_sema",
     ":clspv_clang_lib_serialization",
     ":clspv_llvm_lib_bitcode_reader",
     ":clspv_llvm_lib_option",
+    ":clspv_llvm_lib_plugins",
     ":clspv_llvm_lib_profiledata",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_targetparser",
@@ -3230,7 +3296,6 @@ clspv_clang_static_lib("clspv_clang_lib_frontend") {
     "//$clspv_llvm_dir/clang/lib/Frontend/ChainedIncludesSource.cpp",
     "//$clspv_llvm_dir/clang/lib/Frontend/CompilerInstance.cpp",
     "//$clspv_llvm_dir/clang/lib/Frontend/CompilerInvocation.cpp",
-    "//$clspv_llvm_dir/clang/lib/Frontend/CreateInvocationFromCommandLine.cpp",
     "//$clspv_llvm_dir/clang/lib/Frontend/DependencyFile.cpp",
     "//$clspv_llvm_dir/clang/lib/Frontend/DependencyGraph.cpp",
     "//$clspv_llvm_dir/clang/lib/Frontend/DiagnosticRenderer.cpp",
@@ -3250,6 +3315,7 @@ clspv_clang_static_lib("clspv_clang_lib_frontend") {
     "//$clspv_llvm_dir/clang/lib/Frontend/SARIFDiagnosticPrinter.cpp",
     "//$clspv_llvm_dir/clang/lib/Frontend/SerializedDiagnosticPrinter.cpp",
     "//$clspv_llvm_dir/clang/lib/Frontend/SerializedDiagnosticReader.cpp",
+    "//$clspv_llvm_dir/clang/lib/Frontend/StandaloneDiagnostic.cpp",
     "//$clspv_llvm_dir/clang/lib/Frontend/TestModuleFileExtension.cpp",
     "//$clspv_llvm_dir/clang/lib/Frontend/TextDiagnostic.cpp",
     "//$clspv_llvm_dir/clang/lib/Frontend/TextDiagnosticBuffer.cpp",
@@ -3291,8 +3357,10 @@ clspv_clang_static_lib("clspv_clang_lib_lex") {
     "//$clspv_llvm_dir/clang/lib/Lex/Preprocessor.cpp",
     "//$clspv_llvm_dir/clang/lib/Lex/PreprocessorLexer.cpp",
     "//$clspv_llvm_dir/clang/lib/Lex/ScratchBuffer.cpp",
+    "//$clspv_llvm_dir/clang/lib/Lex/TextEncoding.cpp",
     "//$clspv_llvm_dir/clang/lib/Lex/TokenConcatenation.cpp",
     "//$clspv_llvm_dir/clang/lib/Lex/TokenLexer.cpp",
+    "//$clspv_llvm_dir/clang/lib/Lex/UnicodeCharSetsGenerated.cpp",
   ]
 }
 
@@ -3326,6 +3394,7 @@ clspv_clang_static_lib("clspv_clang_lib_parse") {
     "//$clspv_llvm_dir/clang/lib/Parse/ParseOpenACC.cpp",
     "//$clspv_llvm_dir/clang/lib/Parse/ParseOpenMP.cpp",
     "//$clspv_llvm_dir/clang/lib/Parse/ParsePragma.cpp",
+    "//$clspv_llvm_dir/clang/lib/Parse/ParseReflect.cpp",
     "//$clspv_llvm_dir/clang/lib/Parse/ParseStmt.cpp",
     "//$clspv_llvm_dir/clang/lib/Parse/ParseStmtAsm.cpp",
     "//$clspv_llvm_dir/clang/lib/Parse/ParseTemplate.cpp",
@@ -3343,10 +3412,12 @@ clspv_clang_static_lib("clspv_clang_lib_sema") {
     ":clspv_clang_lib_edit",
     ":clspv_clang_lib_lex",
     ":clspv_clang_lib_support",
+    ":clspv_llvm_lib_frontend_openacc",
     ":clspv_llvm_lib_frontend_openmp",
     ":clspv_llvm_lib_mc",
     ":clspv_llvm_lib_support",
     ":clspv_llvm_lib_targetparser",
+    "$clspv_gn_dir/llvm/tablegen:AttrIsTypeDependent",
     "$clspv_gn_dir/llvm/tablegen:AttrParsedAttrImpl",
     "$clspv_gn_dir/llvm/tablegen:AttrParsedAttrKinds",
     "$clspv_gn_dir/llvm/tablegen:AttrParsedAttrList",
@@ -3362,6 +3433,7 @@ clspv_clang_static_lib("clspv_clang_lib_sema") {
     "$clspv_gn_dir/llvm/tablegen:arm_sme_streaming_attrs",
     "$clspv_gn_dir/llvm/tablegen:arm_sve_sema_rangechecks",
     "$clspv_gn_dir/llvm/tablegen:arm_sve_streaming_attrs",
+    "$clspv_gn_dir/llvm/tablegen:riscv_andes_vector_builtin_sema",
     "$clspv_gn_dir/llvm/tablegen:riscv_sifive_vector_builtin_sema",
     "$clspv_gn_dir/llvm/tablegen:riscv_vector_builtin_sema",
   ]
@@ -3410,6 +3482,7 @@ clspv_clang_static_lib("clspv_clang_lib_sema") {
     "//$clspv_llvm_dir/clang/lib/Sema/SemaDeclObjC.cpp",
     "//$clspv_llvm_dir/clang/lib/Sema/SemaDirectX.cpp",
     "//$clspv_llvm_dir/clang/lib/Sema/SemaExceptionSpec.cpp",
+    "//$clspv_llvm_dir/clang/lib/Sema/SemaExpand.cpp",
     "//$clspv_llvm_dir/clang/lib/Sema/SemaExpr.cpp",
     "//$clspv_llvm_dir/clang/lib/Sema/SemaExprCXX.cpp",
     "//$clspv_llvm_dir/clang/lib/Sema/SemaExprMember.cpp",
@@ -3437,6 +3510,7 @@ clspv_clang_static_lib("clspv_clang_lib_sema") {
     "//$clspv_llvm_dir/clang/lib/Sema/SemaOpenMP.cpp",
     "//$clspv_llvm_dir/clang/lib/Sema/SemaOverload.cpp",
     "//$clspv_llvm_dir/clang/lib/Sema/SemaPPC.cpp",
+    "//$clspv_llvm_dir/clang/lib/Sema/SemaProxy.cpp",
     "//$clspv_llvm_dir/clang/lib/Sema/SemaPseudoObject.cpp",
     "//$clspv_llvm_dir/clang/lib/Sema/SemaRISCV.cpp",
     "//$clspv_llvm_dir/clang/lib/Sema/SemaSPIRV.cpp",
@@ -3491,6 +3565,7 @@ clspv_clang_static_lib("clspv_clang_lib_serialization") {
     "//$clspv_llvm_dir/clang/lib/Serialization/ModuleFile.cpp",
     "//$clspv_llvm_dir/clang/lib/Serialization/ModuleFileExtension.cpp",
     "//$clspv_llvm_dir/clang/lib/Serialization/ModuleManager.cpp",
+    "//$clspv_llvm_dir/clang/lib/Serialization/ObjectFilePCHContainerReader.cpp",
     "//$clspv_llvm_dir/clang/lib/Serialization/PCHContainerOperations.cpp",
     "//$clspv_llvm_dir/clang/lib/Serialization/TemplateArgumentHasher.cpp",
   ]
@@ -3499,4 +3574,163 @@ clspv_clang_static_lib("clspv_clang_lib_serialization") {
 clspv_clang_static_lib("clspv_clang_lib_support") {
   deps = [ ":clspv_llvm_lib_support" ]
   sources = [ "//$clspv_llvm_dir/clang/lib/Support/RISCVVIntrinsicUtils.cpp" ]
+}
+
+clspv_clang_static_lib("clspv_clang_lib_analysis_lifetimesafety") {
+  deps = [
+    ":clspv_clang_lib_ast",
+    ":clspv_clang_lib_basic",
+    ":clspv_llvm_lib_support",
+    "$clspv_gn_dir/llvm/tablegen:diags_tablegen",
+    "$clspv_gn_dir/llvm/tablegen:public_tablegen",
+  ]
+  sources = [
+    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/Checker.cpp",
+    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/Facts.cpp",
+    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/FactsGenerator.cpp",
+    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/LifetimeAnnotations.cpp",
+    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/LifetimeSafety.cpp",
+    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/LifetimeStats.cpp",
+    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/LiveOrigins.cpp",
+    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/LoanPropagation.cpp",
+    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/Loans.cpp",
+    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/MovedLoans.cpp",
+    "//$clspv_llvm_dir/clang/lib/Analysis/LifetimeSafety/Origins.cpp",
+  ]
+}
+
+clspv_clang_static_lib("clspv_clang_lib_options") {
+  deps = [
+    ":clspv_clang_lib_basic",
+    ":clspv_llvm_lib_option",
+    ":clspv_llvm_lib_support",
+    "$clspv_gn_dir/llvm/config/clang:Config",
+    "$clspv_gn_dir/llvm/tablegen:Checkers",
+    "$clspv_gn_dir/llvm/tablegen:diags_tablegen",
+    "$clspv_gn_dir/llvm/tablegen:public_tablegen",
+  ]
+  sources = [
+    "//$clspv_llvm_dir/clang/lib/Options/DriverOptions.cpp",
+    "//$clspv_llvm_dir/clang/lib/Options/OptionUtils.cpp",
+  ]
+  public_deps = [ "$clspv_gn_dir/llvm/tablegen:Options" ]
+}
+
+clspv_llvm_static_lib("clspv_llvm_lib_abi") {
+  deps = [
+    ":clspv_llvm_lib_ir",
+    ":clspv_llvm_lib_support",
+    "$clspv_gn_dir/llvm/tablegen:public_tablegen",
+  ]
+  sources = [
+    "//$clspv_llvm_dir/llvm/lib/ABI/DefaultTargetInfo.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ABI/FunctionInfo.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ABI/IRTypeMapper.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ABI/TargetInfo.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ABI/Targets/AArch64.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ABI/Targets/AMDGPU.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ABI/Targets/BPF.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ABI/Targets/SPIRV.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ABI/Targets/X86.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ABI/Types.cpp",
+  ]
+}
+
+clspv_llvm_static_lib("clspv_llvm_lib_debuginfo_dwarf_lowlevel") {
+  deps = [
+    ":clspv_llvm_lib_binaryformat",
+    ":clspv_llvm_lib_support",
+    ":clspv_llvm_lib_targetparser",
+    "$clspv_gn_dir/llvm/tablegen:public_tablegen",
+  ]
+  sources = [
+    "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/LowLevel/DWARFCFIProgram.cpp",
+    "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/LowLevel/DWARFExpression.cpp",
+    "//$clspv_llvm_dir/llvm/lib/DebugInfo/DWARF/LowLevel/DWARFUnwindTable.cpp",
+  ]
+}
+
+clspv_llvm_static_lib("clspv_llvm_lib_frontend_openacc") {
+  deps = [
+    ":clspv_llvm_lib_frontend_directive",
+    ":clspv_llvm_lib_support",
+  ]
+  sources = [ "//$clspv_llvm_dir/llvm/lib/Frontend/OpenACC/ACC.cpp" ]
+  public_deps = [ "$clspv_gn_dir/llvm/tablegen:public_tablegen" ]
+}
+
+clspv_llvm_static_lib("clspv_llvm_lib_objectyaml") {
+  deps = [
+    ":clspv_llvm_lib_debuginfo_codeview",
+    ":clspv_llvm_lib_mc",
+    ":clspv_llvm_lib_object",
+    ":clspv_llvm_lib_support",
+    ":clspv_llvm_lib_targetparser",
+    "$clspv_gn_dir/llvm/tablegen:public_tablegen",
+  ]
+  sources = [
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/ArchiveEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/ArchiveYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/BBAddrMapYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/COFFEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/COFFYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/CodeViewYAMLDebugSections.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/CodeViewYAMLSymbols.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/CodeViewYAMLTypeHashing.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/CodeViewYAMLTypes.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/ContiguousBlobAccumulator.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/DWARFEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/DWARFYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/DXContainerEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/DXContainerYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/ELFEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/ELFYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/GOFFEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/GOFFYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/MachOEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/MachOYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/MinidumpEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/MinidumpYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/ObjectYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/OffloadEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/OffloadYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/WasmEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/WasmYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/XCOFFEmitter.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/XCOFFYAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/YAML.cpp",
+    "//$clspv_llvm_dir/llvm/lib/ObjectYAML/yaml2obj.cpp",
+  ]
+}
+
+clspv_llvm_static_lib("clspv_llvm_lib_plugins") {
+  deps = [
+    ":clspv_llvm_lib_support",
+    "$clspv_gn_dir/llvm/tablegen:public_tablegen",
+  ]
+  sources = [ "//$clspv_llvm_dir/llvm/lib/Plugins/PassPlugin.cpp" ]
+}
+
+clspv_clang_static_lib("clspv_clang_lib_codegenutils") {
+  deps = [
+    ":clspv_clang_lib_ast",
+    ":clspv_clang_lib_basic",
+    ":clspv_llvm_lib_support",
+    "$clspv_gn_dir/llvm/tablegen:diags_tablegen",
+    "$clspv_gn_dir/llvm/tablegen:public_tablegen",
+  ]
+  sources = [
+    "//$clspv_llvm_dir/clang/lib/CodeGenUtils/BackendDiagnosticHandler.cpp",
+    "//$clspv_llvm_dir/clang/lib/CodeGenUtils/CallUtils.cpp",
+    "//$clspv_llvm_dir/clang/lib/CodeGenUtils/ClassUtils.cpp",
+    "//$clspv_llvm_dir/clang/lib/CodeGenUtils/EHPersonality.cpp",
+    "//$clspv_llvm_dir/clang/lib/CodeGenUtils/ExprUtils.cpp",
+    "//$clspv_llvm_dir/clang/lib/CodeGenUtils/FunctionUtils.cpp",
+    "//$clspv_llvm_dir/clang/lib/CodeGenUtils/ItaniumCXXABIUtils.cpp",
+    "//$clspv_llvm_dir/clang/lib/CodeGenUtils/LoopAttributes.cpp",
+    "//$clspv_llvm_dir/clang/lib/CodeGenUtils/ModuleUtils.cpp",
+    "//$clspv_llvm_dir/clang/lib/CodeGenUtils/RecordLayoutUtils.cpp",
+    "//$clspv_llvm_dir/clang/lib/CodeGenUtils/StmtUtils.cpp",
+    "//$clspv_llvm_dir/clang/lib/CodeGenUtils/TargetUtils.cpp",
+  ]
 }

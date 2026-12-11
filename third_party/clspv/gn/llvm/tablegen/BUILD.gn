@@ -183,6 +183,38 @@ gen_arch_intrinsics("IntrinsicsXCore") {
   intrinsic_prefix = "xcore"
 }
 
+gen_arch_intrinsics("IntrinsicsAVR") {
+  intrinsic_prefix = "avr"
+}
+
+tablegen("TargetLibraryInfo") {
+  args = [ "-gen-target-library-info" ]
+  td_file = "//$clspv_llvm_dir/llvm/include/llvm/Analysis/TargetLibraryInfo.td"
+  tblgen_target = "../tools:clspv-tool-llvm-min-tblgen"
+  output_name = "$clspv_llvm_dir/llvm/Analysis/TargetLibraryInfo.inc"
+}
+
+tablegen("ACC") {
+  args = [ "-gen-directive-decl" ]
+  td_file = "//$clspv_llvm_dir/llvm/include/llvm/Frontend/OpenACC/ACC.td"
+  tblgen_target = "../tools:clspv-tool-llvm-min-tblgen"
+  output_name = "$clspv_llvm_dir/llvm/Frontend/OpenACC/ACC.h.inc"
+}
+
+tablegen("R600TargetParserDef") {
+  args = [ "-gen-amdgpu-target-def" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/AMDGPU/R600.td"
+  tblgen_target = "../tools:clspv-tool-llvm-min-tblgen"
+  output_name = "$clspv_llvm_dir/llvm/TargetParser/R600TargetParserDef.inc"
+}
+
+tablegen("AMDGPUTargetParserDef") {
+  args = [ "-gen-amdgpu-target-def" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/AMDGPU/AMDGPU.td"
+  tblgen_target = "../tools:clspv-tool-llvm-min-tblgen"
+  output_name = "$clspv_llvm_dir/llvm/TargetParser/AMDGPUTargetParserDef.inc"
+}
+
 # Groups all tablegen() calls that create .inc files that are included in
 # IR's public headers.  //llvm/lib/IR has this as a public_dep, so targets
 # depending on //llvm/lib/IR don't need to depend on this.  This exists
@@ -225,7 +257,12 @@ group("public_tablegen") {
     ":OMPh",
 
     # Frontend/OpenACC
+    ":ACC",
     ":ACCcpp",
+    ":AMDGPUTargetParserDef",
+    ":IntrinsicsAVR",
+    ":R600TargetParserDef",
+    ":TargetLibraryInfo",
   ]
 }
 
@@ -367,17 +404,18 @@ clang_tablegen("AttrDocTable") {
 diag_groups = [
   "Analysis",
   "AST",
+  "CodeGen",
   "Comment",
   "Common",
   "CrossTU",
   "Driver",
   "Frontend",
+  "InstallAPI",
   "Lex",
   "Parse",
   "Refactoring",
   "Sema",
   "Serialization",
-  "InstallAPI",
   "Trap",
 ]
 foreach(diag_group, diag_groups) {
@@ -417,6 +455,7 @@ foreach(diag_group, diag_groups) {
     output_path = "$clspv_llvm_dir/clang/include/clang/Basic"
   }
 }
+
 group("diags_tablegen") {
   # DiagnosticGroups, DiagnosticIndexName, DiagnosticAllCompatIDs are
   # intentionally not part of this group.  Much of clang depends on the
@@ -743,8 +782,8 @@ clang_tablegen("riscv_andes_vector_builtin_sema") {
 # from clang/include/clang/Driver
 tablegen("Options") {
   args = [ "-gen-opt-parser-defs" ]
-  td_file = "//$clspv_llvm_dir/clang/include/clang/Driver/Options.td"
-  output_path = "$clspv_llvm_dir/clang/include/clang/Driver"
+  td_file = "//$clspv_llvm_dir/clang/include/clang/Options/Options.td"
+  output_path = "$clspv_llvm_dir/clang/include/clang/Options"
 }
 
 # from clang/include/clang/Sema
@@ -825,8 +864,145 @@ clang_tablegen("BuiltinTemplates") {
   td_file = "//$clspv_llvm_dir/clang/include/clang/Basic/BuiltinTemplates.td"
   output_path = "$clspv_llvm_dir/clang/include/clang/Basic"
 }
+
 clang_tablegen("CXX11AttributeInfo") {
   args = [ "-gen-cxx11-attribute-info" ]
   td_file = "//$clspv_llvm_dir/clang/include/clang/Basic/Attr.td"
   output_path = "$clspv_llvm_dir/clang/include/clang/Basic"
+}
+
+clang_tablegen("DiagnosticStableIDs") {
+  args = [ "-gen-clang-diags-stable-ids" ]
+  td_file = "//$clspv_llvm_dir/clang/include/clang/Basic/Diagnostic.td"
+  output_path = "$clspv_llvm_dir/clang/include/clang/Basic"
+}
+
+clang_tablegen("BuiltinsAArch64") {
+  args = [ "-gen-clang-builtins" ]
+  td_file = "//$clspv_llvm_dir/clang/include/clang/Basic/BuiltinsAArch64.td"
+  output_path = "$clspv_llvm_dir/clang/include/clang/Basic"
+}
+
+clang_tablegen("BuiltinsARM") {
+  args = [ "-gen-clang-builtins" ]
+  td_file = "//$clspv_llvm_dir/clang/include/clang/Basic/BuiltinsARM.td"
+  output_path = "$clspv_llvm_dir/clang/include/clang/Basic"
+}
+
+clang_tablegen("BuiltinsAMDGPU") {
+  args = [ "-gen-clang-builtins" ]
+  td_file = "//$clspv_llvm_dir/clang/include/clang/Basic/BuiltinsAMDGPU.td"
+  output_path = "$clspv_llvm_dir/clang/include/clang/Basic"
+}
+
+clang_tablegen("BuiltinsSystemZ") {
+  args = [ "-gen-clang-builtins" ]
+  td_file = "//$clspv_llvm_dir/clang/include/clang/Basic/BuiltinsSystemZ.td"
+  output_path = "$clspv_llvm_dir/clang/include/clang/Basic"
+}
+
+clang_tablegen("BuiltinsZOS") {
+  args = [ "-gen-clang-builtins" ]
+  td_file = "//$clspv_llvm_dir/clang/include/clang/Basic/BuiltinsZOS.td"
+  output_path = "$clspv_llvm_dir/clang/include/clang/Basic"
+}
+
+clang_tablegen("BuiltinTraits") {
+  args = [ "-gen-clang-builtin-traits" ]
+  td_file = "//$clspv_llvm_dir/clang/include/clang/Basic/BuiltinTraits.td"
+  output_path = "$clspv_llvm_dir/clang/include/clang/Basic"
+}
+
+clang_tablegen("AttrIsTypeDependent") {
+  args = [ "-gen-clang-attr-is-type-dependent" ]
+  td_file = "//$clspv_llvm_dir/clang/include/clang/Basic/Attr.td"
+  output_path = "$clspv_llvm_dir/clang/include/clang/Sema"
+}
+
+clang_tablegen("BuiltinsAVR") {
+  args = [ "-gen-clang-builtins" ]
+  td_file = "//$clspv_llvm_dir/clang/include/clang/Basic/BuiltinsAVR.td"
+  output_path = "$clspv_llvm_dir/clang/include/clang/Basic"
+}
+
+tablegen("AnalysisOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Analysis/AnalysisOptions.td"
+}
+
+tablegen("BitReaderOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Bitcode/Reader/BitReaderOptions.td"
+}
+
+tablegen("BitWriterOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Bitcode/Writer/BitWriterOptions.td"
+}
+
+tablegen("CGDataOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/CGData/CGDataOptions.td"
+}
+
+tablegen("CodeGenOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/CodeGen/CodeGenOptions.td"
+}
+
+tablegen("CodeGenToolOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/CodeGen/CodeGenToolOptions.td"
+}
+
+tablegen("SelectionDAGOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file =
+      "//$clspv_llvm_dir/llvm/lib/CodeGen/SelectionDAG/SelectionDAGOptions.td"
+}
+
+tablegen("IROptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/IR/IROptions.td"
+}
+
+tablegen("MCCLOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/MC/MCCLOptions.td"
+}
+
+tablegen("MCToolOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/MC/MCToolOptions.td"
+}
+
+tablegen("PassesOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Passes/PassesOptions.td"
+}
+
+tablegen("IPOOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Transforms/IPO/IPOOptions.td"
+}
+
+tablegen("InstCombineCLOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Transforms/InstCombine/InstCombineCLOptions.td"
+}
+
+tablegen("InstrumentationOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Transforms/Instrumentation/InstrumentationOptions.td"
+}
+
+tablegen("ScalarOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Transforms/Scalar/ScalarOptions.td"
+}
+
+tablegen("VectorizeOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file =
+      "//$clspv_llvm_dir/llvm/lib/Transforms/Vectorize/VectorizeOptions.td"
 }

@@ -37,6 +37,11 @@ template("write_cmake_config") {
     script = "//$clspv_llvm_dir/llvm/utils/gn/build/write_cmake_config.py"
 
     sources = [ invoker.input ]
+
+    if (defined(invoker.extra_inputs)) {
+      sources += invoker.extra_inputs
+    }
+
     outputs = [ invoker.output ]
     args = [
              "-o",
