@@ -275,6 +275,7 @@ enum class Feature
     LimitMaxVaryingVectorsTo15,
     LimitMaxVisibilityQueryOffset,
     LimitSampleCountTo2,
+    LimitShaderIdentifierLength,
     LimitShaderVariableFieldsAtCompileTime,
     LimitVaryingsAtCompileTime,
     LimitVertexAttributesAtCompileTime,

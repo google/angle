@@ -65,6 +65,10 @@ constexpr size_t kMaxTotalShaderVariableFields = 32768;
 // The 1024 character identifier limit, `-2` for the `_u`
 constexpr size_t kMaxAvailableIdentifierLength = 1022;
 
+// Experimental limit for proposed WebGL identifier length.
+// See https://github.com/KhronosGroup/WebGL/issues/3811
+constexpr size_t kExperimentalIdentifierLengthLimit = 1000;
+
 bool ShouldEnforceESSL100LoopAndIndexingLimitations(ShShaderSpec spec, int shaderVersion)
 {
     // If compiling an ESSL 1.00 shader for WebGL, validate loop and indexing as well (to verify
@@ -1790,6 +1794,16 @@ bool TParseContext::checkIsNotReserved(const TSourceLoc &line, const ImmutableSt
             return false;
         }
         mLongNames.insert(identifierStr);
+    }
+
+    if (mCompileOptions.limitIdentifierLength &&
+        identifier.length() > kExperimentalIdentifierLengthLimit)
+    {
+        // This message is intentionally both generic, and easily identifiable.  It is intended for
+        // Chrome to intercept.
+        error(line, "WebGL experiment https://github.com/KhronosGroup/WebGL/issues/3811",
+              kEmptyImmutableString);
+        return false;
     }
 
     return true;

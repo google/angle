@@ -26,7 +26,7 @@
 
 // Version number for shader translation API.
 // It is incremented every time the API changes.
-#define ANGLE_SH_VERSION 446
+#define ANGLE_SH_VERSION 447
 
 enum ShShaderSpec
 {
@@ -525,6 +525,9 @@ struct ShCompileOptions
     // Limit the number of declared vertex attribute locations in vertex shaders to work around
     // driver bugs.
     uint64_t limitVertexAttributesAtCompileTime : 1;
+
+    // Limit identifier lengths below the WebGL requirement of 1024
+    uint64_t limitIdentifierLength : 1;
 
     ShCompileOptionsMetal metal;
     ShPixelLocalStorageOptions pls;

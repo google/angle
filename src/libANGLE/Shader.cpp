@@ -670,6 +670,11 @@ void Shader::compile(const Context *context, angle::JobResultExpectancy resultEx
         options.ensureLoopForwardProgress = true;
     }
 
+    if (context->getFrontendFeatures().limitShaderIdentifierLength.enabled)
+    {
+        options.limitIdentifierLength = true;
+    }
+
 #if defined(ANGLE_ENABLE_ASSERTS)
     options.validateAST = true;
 #endif

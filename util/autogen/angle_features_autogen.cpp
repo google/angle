@@ -275,6 +275,7 @@ constexpr PackedEnumMap<Feature, const char *> kFeatureNames = {{
     {Feature::LimitMaxVaryingVectorsTo15, "limitMaxVaryingVectorsTo15"},
     {Feature::LimitMaxVisibilityQueryOffset, "limitMaxVisibilityQueryOffset"},
     {Feature::LimitSampleCountTo2, "limitSampleCountTo2"},
+    {Feature::LimitShaderIdentifierLength, "limitShaderIdentifierLength"},
     {Feature::LimitShaderVariableFieldsAtCompileTime, "limitShaderVariableFieldsAtCompileTime"},
     {Feature::LimitVaryingsAtCompileTime, "limitVaryingsAtCompileTime"},
     {Feature::LimitVertexAttributesAtCompileTime, "limitVertexAttributesAtCompileTime"},

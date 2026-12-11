@@ -425,6 +425,35 @@ void main() {
     validateSuccess(GL_FRAGMENT_SHADER, shader.c_str());
 }
 
+class GLSLValidationTest_LimitIdentifierLength : public GLSLValidationTest
+{};
+
+// Reject lengths over the experimental limit
+TEST_P(GLSLValidationTest_LimitIdentifierLength, LongIdentifierAtLimit_1001)
+{
+    std::string longName(1001, 'a');
+    std::string shader = R"(
+void main() {
+  precision mediump float;
+  float )" + longName + R"( = 1.0;
+})";
+
+    validateError(GL_FRAGMENT_SHADER, shader.c_str(),
+                  "WebGL experiment https://github.com/KhronosGroup/WebGL/issues/3811");
+}
+// Accept lengths within the experimental limit
+TEST_P(GLSLValidationTest_LimitIdentifierLength, LongIdentifierAtLimit_1000)
+{
+    std::string longName(1000, 'a');
+    std::string shader = R"(
+void main() {
+  precision mediump float;
+  float )" + longName + R"( = 1.0;
+})";
+
+    validateSuccess(GL_FRAGMENT_SHADER, shader.c_str());
+}
+
 // Test that colliding long identifiers are rejected
 TEST_P(WebGL2GLSLValidationTest, CollidingLongIdentifiersGlobalLocalShadow)
 {
@@ -14144,6 +14173,12 @@ ANGLE_INSTANTIATE_TEST_ES2_AND_ES3(GLSLValidationTestNoValidation);
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLValidationTest_ES3);
 ANGLE_INSTANTIATE_TEST_ES3(GLSLValidationTest_ES3);
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLValidationTest_LimitIdentifierLength);
+ANGLE_INSTANTIATE_TEST(GLSLValidationTest_LimitIdentifierLength,
+                       ES2_OPENGL().enable(Feature::LimitShaderIdentifierLength),
+                       ES2_OPENGLES().enable(Feature::LimitShaderIdentifierLength),
+                       ES2_VULKAN().enable(Feature::LimitShaderIdentifierLength));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLValidationTest_ES3_ValidateUniformBlocks);
 ANGLE_INSTANTIATE_TEST(
