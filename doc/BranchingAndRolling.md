@@ -70,6 +70,19 @@ directory, check out the `main` branch, and use `git log` to select the desired 
 Note: When ANGLE is AutoRolled to the Android AOSP source tree, Google-local
 changes to the VMA `BUILD.gn` file will be converted to the ANGLE `Android.bp` file.
 
+### Rolling Mesa, clspv, and LLVM
+
+ANGLE builds Mesa's Lavapipe Vulkan driver with GN. Mesa itself builds with Meson, so
+`third_party/mesa/BUILD.gn` and Mesa's generated sources under `third_party/mesa/generated/` are
+produced by a script rather than maintained by hand. After updating `third_party/mesa/src` in
+`DEPS`, follow the [Mesa GN build generator README](../third_party/mesa/gn_generator/README.md) to
+regenerate the build files and `third_party/mesa/README.chromium`.
+
+Mesa shares LLVM with ANGLE's OpenCL backend (through clspv), and LLVM must stay at the revision
+clspv's `deps.json` names. Follow the [clspv GN README](../third_party/clspv/gn/README.md) when
+rolling clspv and LLVM, then re-run `update_mesa.py` so Mesa picks up the new LLVM version and
+headers.
+
 ## Branching ANGLE
 
 Sometimes, individual changes to ANGLE are needed for a release of Chrome which

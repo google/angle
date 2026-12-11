@@ -310,6 +310,88 @@ def _CheckCodeGeneration(input_api, output_api):
     return input_api.RunTests([test_cmd])
 
 
+def _CheckMesaUpToDate(input_api, output_api):
+    """Checks that Mesa's generated GN build matches DEPS for Mesa and LLVM."""
+    import json
+
+    revisions_rel = 'third_party/mesa/gn_generator/revisions.json'
+    readme_rel = 'third_party/mesa/README.chromium'
+    compile_commands_rel = 'third_party/mesa/gn_generator/compile_commands.json'
+    relevant_files = {'DEPS', revisions_rel, readme_rel, compile_commands_rel}
+    affected_paths = {f.LocalPath().replace('\\', '/') for f in input_api.AffectedFiles()}
+    if not (affected_paths & relevant_files):
+        return []
+
+    root = input_api.PresubmitLocalPath()
+    revisions_path = input_api.os_path.join(root, revisions_rel)
+    if not os.path.exists(revisions_path):
+        return []
+
+    try:
+        with open(revisions_path, 'r', encoding='utf-8') as f:
+            recorded = json.load(f)
+    except Exception as e:
+        return [output_api.PresubmitError(f'Failed to parse {revisions_rel}: {e}')]
+
+    deps_path = input_api.os_path.join(root, 'DEPS')
+    try:
+        with open(deps_path, 'r', encoding='utf-8') as f:
+            deps_content = f.read()
+    except Exception as e:
+        return [output_api.PresubmitError(f'Failed to read DEPS: {e}')]
+
+    mismatches = []
+    deps_revisions = {}
+    for dep, recorded_rev in sorted(recorded.items()):
+        m = re.search(
+            r"'" + re.escape(dep) + r"'\s*:\s*\{[^}]*'url'\s*:\s*[^,\n]*@([0-9a-f]{40})",
+            deps_content,
+        )
+        if not m:
+            mismatches.append(f'{dep}: revision not found in DEPS')
+            continue
+        deps_rev = m.group(1)
+        deps_revisions[dep] = deps_rev
+        if deps_rev != recorded_rev:
+            mismatches.append(f'{dep}: DEPS has {deps_rev}, {revisions_rel} has {recorded_rev}')
+
+    readme_path = input_api.os_path.join(root, readme_rel)
+    if 'third_party/mesa/src' in deps_revisions and os.path.exists(readme_path):
+        with open(readme_path, 'r', encoding='utf-8') as f:
+            readme_content = f.read()
+        m = re.search(r'^Revision:\s*([0-9a-f]{40})\s*$', readme_content, re.MULTILINE)
+        mesa_deps_rev = deps_revisions['third_party/mesa/src']
+        if not m:
+            mismatches.append(f'{readme_rel}: missing 40-char Revision field')
+        elif m.group(1) != mesa_deps_rev:
+            mismatches.append(f'{readme_rel}: Revision is {m.group(1)}, DEPS has {mesa_deps_rev}')
+
+    results = []
+    if mismatches:
+        results.append(
+            output_api.PresubmitError(
+                'Mesa GN build is out of date with DEPS.',
+                items=mismatches,
+                long_text=(
+                    'Run `python3 third_party/mesa/gn_generator/update_mesa.py` on Linux x64 '
+                    'to regenerate third_party/mesa/ after updating Mesa or LLVM in DEPS.\n'
+                    'See third_party/mesa/gn_generator/README.md for details.\n'),
+            ))
+
+    if (compile_commands_rel in affected_paths and
+            'third_party/mesa/BUILD.gn' not in affected_paths):
+        results.append(
+            output_api.PresubmitPromptWarning(
+                'third_party/mesa/gn_generator/compile_commands.json changed without '
+                'updating third_party/mesa/BUILD.gn.',
+                long_text=(
+                    'Run `python3 third_party/mesa/gn_generator/generate_gn.py` to regenerate '
+                    'third_party/mesa/BUILD.gn.\n'),
+            ))
+
+    return results
+
+
 # Taken directly from Chromium's PRESUBMIT.py
 def _CheckNewHeaderWithoutGnChange(input_api, output_api):
     """Checks that newly added header files have corresponding GN changes.
@@ -936,6 +1018,7 @@ def CheckChangeOnUpload(input_api, output_api):
     results.extend(_CheckWildcardInTestExpectationFiles(input_api, output_api))
     results.extend(_CheckShaderVersionInShaderLangHeader(input_api, output_api))
     results.extend(_CheckCodeGeneration(input_api, output_api))
+    results.extend(_CheckMesaUpToDate(input_api, output_api))
     results.extend(_CheckChangeHasBugField(input_api, output_api))
     results.extend(input_api.canned_checks.CheckChangeHasDescription(input_api, output_api))
     results.extend(_CheckNewHeaderWithoutGnChange(input_api, output_api))

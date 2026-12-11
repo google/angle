@@ -925,5 +925,96 @@ class CheckBannedPatternsTest(unittest.TestCase):
         errors = PRESUBMIT._CheckNoBannedPatterns(mock_input_api, OutputAPI_mock())
         self.assertEqual(0, len(errors))
 
+
+class CheckMesaUpToDateTest(unittest.TestCase):
+
+    LLVM_REV = '741c1fea0bb12ad9f5f8b4d8de641361056675e0'
+    MESA_REV = 'fed7931e682fd5dec35f1440952cad5644dc1b9d'
+    OTHER_REV = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+
+    def _write_repo(self, tmpdir, deps_llvm, deps_mesa, rec_llvm, rec_mesa, readme_mesa):
+        os.makedirs(os.path.join(tmpdir, 'third_party', 'mesa', 'gn_generator'), exist_ok=True)
+        with open(os.path.join(tmpdir, 'DEPS'), 'w', encoding='utf-8') as f:
+            f.write("deps = {\n"
+                    "  'third_party/llvm/src': {\n"
+                    f"    'url': Var('chromium_git') + '/llvm@{deps_llvm}',\n"
+                    "  },\n"
+                    "  'third_party/mesa/src': {\n"
+                    f"    'url': Var('chromium_git') + '/mesa@{deps_mesa}',\n"
+                    "  },\n"
+                    "}\n")
+        with open(
+                os.path.join(tmpdir, 'third_party', 'mesa', 'gn_generator', 'revisions.json'),
+                'w',
+                encoding='utf-8') as f:
+            json.dump({
+                'third_party/llvm/src': rec_llvm,
+                'third_party/mesa/src': rec_mesa,
+            }, f)
+        with open(
+                os.path.join(tmpdir, 'third_party', 'mesa', 'README.chromium'), 'w',
+                encoding='utf-8') as f:
+            f.write(f'Name: Mesa\nRevision: {readme_mesa}\n')
+
+    def _run_check(self, tmpdir, affected_paths=('DEPS',)):
+        mock_input_api = InputAPI_mock(
+            '', affected_files=[AffectedFile_mock('', p) for p in affected_paths])
+        mock_input_api.cwd = tmpdir
+        return PRESUBMIT._CheckMesaUpToDate(mock_input_api, OutputAPI_mock())
+
+    def testInSync(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self._write_repo(tmpdir, self.LLVM_REV, self.MESA_REV, self.LLVM_REV, self.MESA_REV,
+                             self.MESA_REV)
+            self.assertEqual([], self._run_check(tmpdir))
+
+    def testUnrelatedFilesSkipped(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self._write_repo(tmpdir, self.OTHER_REV, self.OTHER_REV, self.LLVM_REV, self.MESA_REV,
+                             self.MESA_REV)
+            self.assertEqual([], self._run_check(tmpdir, affected_paths=('src/libANGLE/Foo.cpp',)))
+
+    def testLlvmRollWithoutMesaUpdate(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self._write_repo(tmpdir, self.OTHER_REV, self.MESA_REV, self.LLVM_REV, self.MESA_REV,
+                             self.MESA_REV)
+            results = self._run_check(tmpdir)
+            self.assertEqual(1, len(results))
+            self.assertTrue(results[0].fatal)
+            self.assertIn('third_party/llvm/src', results[0].items[0])
+
+    def testMesaRollWithoutMesaUpdate(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self._write_repo(tmpdir, self.LLVM_REV, self.OTHER_REV, self.LLVM_REV, self.MESA_REV,
+                             self.MESA_REV)
+            results = self._run_check(tmpdir)
+            self.assertEqual(1, len(results))
+            self.assertTrue(results[0].fatal)
+            self.assertEqual(2, len(results[0].items))
+
+    def testReadmeMismatch(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self._write_repo(tmpdir, self.LLVM_REV, self.MESA_REV, self.LLVM_REV, self.MESA_REV,
+                             self.OTHER_REV)
+            results = self._run_check(tmpdir, affected_paths=('third_party/mesa/README.chromium',))
+            self.assertEqual(1, len(results))
+            self.assertTrue(results[0].fatal)
+            self.assertIn('README.chromium', results[0].items[0])
+
+    def testCompileCommandsWithoutBuildGnWarns(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self._write_repo(tmpdir, self.LLVM_REV, self.MESA_REV, self.LLVM_REV, self.MESA_REV,
+                             self.MESA_REV)
+            results = self._run_check(
+                tmpdir, affected_paths=['third_party/mesa/gn_generator/compile_commands.json'])
+            self.assertEqual(1, len(results))
+            self.assertFalse(results[0].fatal)
+            self.assertTrue(results[0].should_prompt)
+
+    def testMissingRevisionsJsonNoOp(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self.assertEqual([], self._run_check(tmpdir))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -45,6 +45,9 @@ Some ANGLE dependencies are rolled in via automatically created CLs by these aut
  * [VK-GL-CTS](https://autoroll.skia.org/r/vk-gl-cts-angle-autoroll)
  * [Chromium build dependencies](https://autoroll.skia.org/r/chromium-angle-autoroll)
 
+Mesa, which provides the Lavapipe Vulkan driver, is rolled manually because its GN build is generated from Mesa's Meson build.
+See the [Mesa GN build generator README](../third_party/mesa/gn_generator/README.md) for how to roll Mesa (and the [clspv GN README](../third_party/clspv/gn/README.md) for the shared LLVM/clspv dependencies).
+
 Similarly, Chromium's copy of ANGLE is updated by the [ANGLE into Chromium auto-roller](https://autoroll.skia.org/r/angle-chromium-autoroll).
 And there also exists a [SwiftShader into Chromium auto-roller](https://autoroll.skia.org/r/swiftshader-chromium-autoroll).
 

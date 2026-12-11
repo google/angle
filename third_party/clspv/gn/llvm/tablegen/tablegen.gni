@@ -35,6 +35,7 @@ template("tablegen") {
   assert(defined(invoker.args), "must set 'args' in $target_name")
 
   config_name = "${target_name}_config"
+
   config(config_name) {
     visibility = [ ":$target_name" ]
     include_dirs = [ target_gen_dir ]
@@ -82,6 +83,23 @@ template("tablegen") {
              td_file,
            ] + invoker.args
     outputs = [ gen_output ]
+
+    # -gen-register-info also writes these files next to gen_output, which
+    # gen_output includes (see RegisterInfoEmitter.cpp; LLVM's CMake build lists
+    # them too). Declaring them lets the build know they are regenerated, so
+    # nothing compiles against a stale copy after LLVM changes.
+    if (filter_include(invoker.args, [ "-gen-register-info" ]) != []) {
+      _base = string_replace(gen_output, ".inc", "")
+      foreach(suffix,
+              [
+                "Enums",
+                "MCDesc",
+                "Header",
+                "TargetDesc",
+              ]) {
+        outputs += [ "$_base$suffix.inc" ]
+      }
+    }
 
     # Let targets depending on this find the generated file.
     public_configs = [ ":$config_name" ]

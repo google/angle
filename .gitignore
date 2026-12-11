@@ -71,6 +71,7 @@
 /third_party/llvm/src
 /third_party/lunarg-vulkantools/src
 /third_party/markupsafe
+/third_party/mesa/src
 /third_party/meson
 /third_party/ninja
 /third_party/OpenCL-CTS/src

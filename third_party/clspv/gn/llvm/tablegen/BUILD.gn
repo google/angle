@@ -919,6 +919,111 @@ clang_tablegen("AttrIsTypeDependent") {
   output_path = "$clspv_llvm_dir/clang/include/clang/Sema"
 }
 
+tablegen("X86GenAsmMatcher") {
+  args = [ "-gen-asm-matcher" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenCallingConv") {
+  args = [ "-gen-callingconv" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenDAGISel") {
+  args = [ "-gen-dag-isel" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenInstrMapping") {
+  args = [ "-gen-x86-instr-mapping" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenFastISel") {
+  args = [ "-gen-fast-isel" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenFoldTables") {
+  args = [
+    "-gen-x86-fold-tables",
+    "-asmwriternum=1",
+  ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenGlobalISel") {
+  args = [ "-gen-global-isel" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenRegisterBank") {
+  args = [ "-gen-register-bank" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenSDNodeInfo") {
+  args = [ "-gen-sd-node-info" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenPreLegalizeGICombiner") {
+  args = [
+    "-gen-global-isel-combiner",
+    "-combiners=X86PreLegalizerCombiner",
+  ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenPostLegalizeGICombiner") {
+  args = [
+    "-gen-global-isel-combiner",
+    "-combiners=X86PostLegalizerCombiner",
+  ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenDisassemblerTables") {
+  args = [ "-gen-disassembler" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenAsmWriter") {
+  args = [ "-gen-asm-writer" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenAsmWriter1") {
+  args = [
+    "-gen-asm-writer",
+    "-asmwriternum=1",
+  ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenInstrInfo") {
+  args = [ "-gen-instr-info" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenMnemonicTables") {
+  args = [
+    "-gen-x86-mnemonic-tables",
+    "-asmwriternum=1",
+  ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenRegisterInfo") {
+  args = [ "-gen-register-info" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
+tablegen("X86GenSubtargetInfo") {
+  args = [ "-gen-subtarget" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86.td"
+}
+
 clang_tablegen("BuiltinsAVR") {
   args = [ "-gen-clang-builtins" ]
   td_file = "//$clspv_llvm_dir/clang/include/clang/Basic/BuiltinsAVR.td"
@@ -979,6 +1084,16 @@ tablegen("MCToolOptions") {
 tablegen("PassesOptions") {
   args = [ "-gen-opt-parser-defs" ]
   td_file = "//$clspv_llvm_dir/llvm/lib/Passes/PassesOptions.td"
+}
+
+tablegen("X86Options") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/X86Options.td"
+}
+
+tablegen("X86MCOptions") {
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "//$clspv_llvm_dir/llvm/lib/Target/X86/MCTargetDesc/X86MCOptions.td"
 }
 
 tablegen("IPOOptions") {

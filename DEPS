@@ -48,8 +48,10 @@ vars = {
   # build ARC++ support libraries.
   'checkout_android_native_support': 'checkout_android or checkout_chromeos',
 
-  # Check out Mesa and libdrm in ANGLE's third_party folder.
-  'checkout_angle_mesa': False,
+  # Check out Mesa in ANGLE's third_party folder, for Lavapipe
+  # (angle_enable_lavapipe). This also checks out clspv and LLVM, whose LLVM
+  # Mesa uses to JIT-compile shaders.
+  'checkout_angle_mesa': 'not build_with_chromium and host_os == "linux"',
 
   # Check out PartitionAlloc in ANGLE's third_party folder.
   'checkout_angle_partition_alloc': False,
@@ -895,7 +897,7 @@ deps = {
 
   'third_party/clspv/src': {
     'url': Var('chromium_git') + '/external/github.com/google/clspv@e6ddedf9e8f82d5a53177e312b9195433b89c06e',
-    'condition': 'checkout_angle_cl_deps and not build_with_chromium',
+    'condition': '(checkout_angle_cl_deps or checkout_angle_mesa) and not build_with_chromium',
   },
 
   'third_party/cpu_features/src': {
@@ -975,7 +977,7 @@ deps = {
 
   'third_party/llvm/src': {
     'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project@741c1fea0bb12ad9f5f8b4d8de641361056675e0',
-    'condition': 'checkout_angle_cl_deps and not build_with_chromium',
+    'condition': '(checkout_angle_cl_deps or checkout_angle_mesa) and not build_with_chromium',
   },
 
   'third_party/llvm-build/Release+Asserts': {
@@ -1204,13 +1206,13 @@ deps = {
 
   # We use the upstream/main branch.
   'third_party/mesa/src': {
-    'url': Var('chromium_git') + '/external/github.com/Mesa3D/mesa@0a6aa58acae2a5b27ef783c22e976ec9b0d33ddc',
+    'url': Var('chromium_git') + '/external/gitlab.freedesktop.org/mesa/mesa@fed7931e682fd5dec35f1440952cad5644dc1b9d',
     'condition': 'checkout_angle_mesa',
   },
 
   # We use the upstream/master branch.
   'third_party/meson': {
-    'url': Var('chromium_git') + '/external/github.com/mesonbuild/meson@9fd5eb605674067ce6f8876dc27e5e116024e8a6',
+    'url': Var('chromium_git') + '/external/github.com/mesonbuild/meson@219780a59e9a4b634bc7e05529b43bf362bfd6df',
     'condition': 'checkout_angle_mesa',
   },
 
@@ -6571,14 +6573,6 @@ hooks = [
                 '--bucket', 'angle-flex-bison',
                 '-d', 'tools/flex-bison/windows/',
     ],
-  },
-
-  # Set up an input file for the Mesa setup step.
-  {
-    'name': 'mesa_input',
-    'pattern': '.',
-    'condition': 'checkout_angle_mesa',
-    'action': [ 'python3', 'third_party/mesa/mesa_build.py', 'runhook', ],
   },
 
   # Configure remote exec cfg files

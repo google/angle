@@ -1,0 +1,23 @@
+Name: Mesa
+Short Name: mesa
+URL: https://gitlab.freedesktop.org/mesa/mesa
+Version: 27.0.0-devel
+Revision: fed7931e682fd5dec35f1440952cad5644dc1b9d
+Update Mechanism: Manual
+Security Critical: no
+Shipped: no
+License: Apache-2.0, BSD-3-Clause, BSL-1.0, MIT
+License File: src/licenses/Apache-2.0, src/src/util/softfloat.c, src/licenses/BSL-1.0, src/licenses/MIT
+
+Description:
+Mesa's Lavapipe software Vulkan driver, which ANGLE can use instead of a GPU
+driver (angle_enable_lavapipe). Only the parts of Mesa that Lavapipe needs are
+built.
+
+After updating third_party/mesa/src in DEPS (and running gclient sync), run
+gn_generator/update_mesa.py to regenerate BUILD.gn, generated/, and this file.
+See gn_generator/README.md.
+
+Local Modifications:
+None to Mesa's sources. BUILD.gn and generated/ are produced by
+gn_generator/update_mesa.py from Mesa's Meson build.
