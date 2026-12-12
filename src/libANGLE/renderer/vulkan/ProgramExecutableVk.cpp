@@ -185,12 +185,7 @@ void GetPipelineCacheData(ContextVk *contextVk,
                           const vk::PipelineCache &pipelineCache,
                           angle::MemoryBuffer *cacheDataOut)
 {
-    ASSERT(pipelineCache.valid() == (contextVk->getRenderer()->allowProgramPipelineCache() &&
-                                     !contextVk->getState().isGLES1()));
-    if (!pipelineCache.valid())
-    {
-        return;
-    }
+    ASSERT(pipelineCache.valid());
 
     // Extract the pipeline data.  If failed, or empty, it's simply not stored on disk.
     size_t pipelineCacheSize = 0;
@@ -906,8 +901,8 @@ void ProgramExecutableVk::save(ContextVk *contextVk, gl::BinaryOutputStream *str
     }
     stream->writePackedEnumMap(uniformDataSize);
 
-    // Need to wait for warm up tasks to complete.
-    waitForPostLinkTasksImpl(contextVk);
+    // Separable programs don't warm up the cache, so they shouldn't have post-link tasks.
+    ASSERT(!mExecutable->isSeparable() || mExecutable->getPostLinkSubTasks().empty());
 
     // Compress and save mProgramPipelineCache.  Separable programs don't warm up the cache, while
     // program pipelines do.  However, currently ANGLE doesn't sync program pipelines to cache.
@@ -917,7 +912,18 @@ void ProgramExecutableVk::save(ContextVk *contextVk, gl::BinaryOutputStream *str
     {
         angle::MemoryBuffer cacheData;
 
-        GetPipelineCacheData(contextVk, mProgramPipelineCache, &cacheData);
+        // The warm up tasks fill mProgramPipelineCache, so they need to complete before its data is
+        // retrieved.  Without a per-program VkPipelineCache (for example, with pipeline binaries),
+        // there is nothing to wait for.  This matters because applications may query the program
+        // binary right after linking.
+        ASSERT(mProgramPipelineCache.valid() ==
+               (contextVk->getRenderer()->allowProgramPipelineCache() &&
+                !contextVk->getState().isGLES1()));
+        if (mProgramPipelineCache.valid())
+        {
+            waitForPostLinkTasksImpl(contextVk);
+            GetPipelineCacheData(contextVk, mProgramPipelineCache, &cacheData);
+        }
         stream->writeInt(cacheData.size());
         if (cacheData.size() > 0)
         {

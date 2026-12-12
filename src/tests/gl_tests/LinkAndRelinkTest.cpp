@@ -36,6 +36,34 @@ class LinkAndRelinkTestES31 : public ANGLETest<>
     LinkAndRelinkTestES31() {}
 };
 
+// Instantiated with warmUpPipelineCacheAtLink, where linking a program starts tasks that create
+// placeholder pipelines.
+class LinkAndRelinkTestWithWarmUp : public ANGLETest<>
+{
+  protected:
+    LinkAndRelinkTestWithWarmUp()
+    {
+        setWindowWidth(16);
+        setWindowHeight(16);
+    }
+
+    // Each shader is unique, so that it's not loaded from the program cache.
+    std::string makeUniqueFragmentShader(int index)
+    {
+        std::ostringstream fs;
+        fs << "// Program " << index << "\n"
+           << "#define RED " << (index & 1) << ".0\n"
+           << "#define BLUE " << ((index >> 1) & 1) << ".0\n"
+           << R"(precision mediump float;
+void main()
+{
+    gl_FragColor = vec4(RED, 1.0, BLUE, 1.0);
+}
+)";
+        return fs.str();
+    }
+};
+
 // Test destruction of a context with a pending relink of the current in-use
 // program.
 TEST_P(LinkAndRelinkTest, DestructionWithPendingRelink)
@@ -2421,9 +2449,58 @@ void main()
         ExpectedDeclaredVaryingLimitMsg("Fragment", false, maxVaryingLocations));
 }
 
+// Test getting the binary of programs right after linking them, then drawing with programs loaded
+// from these binaries.
+TEST_P(LinkAndRelinkTestWithWarmUp, GetBinaryRightAfterLink)
+{
+    GLint formatCount = 0;
+    glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formatCount);
+    ANGLE_SKIP_TEST_IF(formatCount == 0);
+
+    constexpr int kProgramCount = 16;
+    for (int index = 0; index < kProgramCount; ++index)
+    {
+        GLuint program =
+            CompileProgram(essl1_shaders::vs::Simple(), makeUniqueFragmentShader(index).c_str());
+        ASSERT_NE(program, 0u);
+
+        GLint length = 0;
+        glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &length);
+        ASSERT_GT(length, 0);
+
+        std::vector<uint8_t> binary(length);
+        GLsizei writtenLength = 0;
+        GLenum format         = GL_NONE;
+        glGetProgramBinary(program, length, &writtenLength, &format, binary.data());
+        glDeleteProgram(program);
+        ASSERT_GL_NO_ERROR();
+
+        GLuint loadedProgram = glCreateProgram();
+        glProgramBinary(loadedProgram, format, binary.data(), writtenLength);
+        GLint linkStatus = GL_FALSE;
+        glGetProgramiv(loadedProgram, GL_LINK_STATUS, &linkStatus);
+        ASSERT_EQ(linkStatus, GL_TRUE);
+
+        drawQuad(loadedProgram, essl1_shaders::PositionAttrib(), 0.5f);
+        EXPECT_PIXEL_EQ(0, 0, (index & 1) * 255, 255, ((index >> 1) & 1) * 255, 255);
+        glDeleteProgram(loadedProgram);
+    }
+    ASSERT_GL_NO_ERROR();
+}
+
 ANGLE_INSTANTIATE_TEST_ES2_AND_ES3(LinkAndRelinkTest);
 
 ANGLE_INSTANTIATE_TEST_ES3(LinkAndRelinkTestES3);
+
+ANGLE_INSTANTIATE_TEST_ES3_AND(LinkAndRelinkTestWithWarmUp,
+                               ES3_VULKAN().enable(Feature::WarmUpPipelineCacheAtLink),
+                               ES3_VULKAN()
+                                   .enable(Feature::WarmUpPipelineCacheAtLink)
+                                   .enable(Feature::AllowGraphicsPipelineLibraryForTesting),
+                               ES3_VULKAN()
+                                   .enable(Feature::WarmUpPipelineCacheAtLink)
+                                   .enable(Feature::AllowGraphicsPipelineLibraryForTesting)
+                                   .enable(Feature::AllowPipelineBinariesForTesting));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(LinkAndRelinkTestES31);
 ANGLE_INSTANTIATE_TEST_ES31(LinkAndRelinkTestES31);

@@ -2379,8 +2379,8 @@ angle::Result Program::serialize(const Context *context)
         }
     }
 
+    // Post-link tasks that don't affect the binary may still be running after save().
     mProgram->save(context, &stream);
-    ASSERT(mState.mExecutable->mPostLinkSubTasks.empty());
 
     if (context->getFrontendFeatures().compressProgramBinaryBlob.enabled)
     {
