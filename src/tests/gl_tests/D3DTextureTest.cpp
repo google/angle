@@ -34,6 +34,117 @@ T ReadFromBytes(Span<const uint8_t> bytes, size_t offset)
     byte_span_from_ref(value).copy_from(bytes.subspan(offset, sizeof(T)));
     return value;
 }
+
+// Reads sample |index| of |row| in a planar 4:2:0 texture: 8-bit for NV12, 16-bit for P010/P016.
+unsigned ReadPlanarSample(DXGI_FORMAT format, Span<const uint8_t> row, size_t index)
+{
+    if (format == DXGI_FORMAT_NV12)
+    {
+        return ReadFromBytes<uint8_t>(row, index);
+    }
+    ASSERT(format == DXGI_FORMAT_P010 || format == DXGI_FORMAT_P016);
+    return ReadFromBytes<uint16_t>(row, index * sizeof(uint16_t));
+}
+
+// Copies |texture| into a CPU-readable staging texture and keeps its subresource 0 mapped until
+// destruction, so that tests can check its contents without depending on ANGLE's readback path.
+class [[nodiscard]] ScopedStagingTextureMap : NonCopyable
+{
+  public:
+    ScopedStagingTextureMap(ID3D11Device *device, ID3D11Texture2D *texture)
+    {
+        texture->GetDesc(&mDesc);
+        D3D11_TEXTURE2D_DESC stagingDesc = mDesc;
+        stagingDesc.BindFlags            = 0;
+        stagingDesc.MiscFlags            = 0;
+        stagingDesc.Usage                = D3D11_USAGE_STAGING;
+        stagingDesc.CPUAccessFlags       = D3D11_CPU_ACCESS_READ;
+        if (FAILED(device->CreateTexture2D(&stagingDesc, nullptr, &mStagingTexture)))
+        {
+            ADD_FAILURE() << "CreateTexture2D failed";
+            return;
+        }
+
+        device->GetImmediateContext(&mContext);
+        mContext->CopyResource(mStagingTexture.Get(), texture);
+
+        D3D11_MAPPED_SUBRESOURCE mapped = {};
+        if (FAILED(mContext->Map(mStagingTexture.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
+        {
+            ADD_FAILURE() << "Map failed";
+            return;
+        }
+        mMapped   = true;
+        mRowPitch = mapped.RowPitch;
+
+        // Bytes per pixel in a row of plane 0, and whether an interleaved UV plane of Height / 2
+        // rows with the same row size follows the Height rows of plane 0.
+        size_t bytesPerPixel = 0;
+        switch (mDesc.Format)
+        {
+            case DXGI_FORMAT_R8G8B8A8_UNORM:
+            case DXGI_FORMAT_Y410:
+            case DXGI_FORMAT_Y210:  // Two pixels per 8-byte texel.
+                bytesPerPixel = 4;
+                break;
+            case DXGI_FORMAT_NV12:
+                bytesPerPixel = 1;
+                mHasUVPlane   = true;
+                break;
+            case DXGI_FORMAT_P010:
+            case DXGI_FORMAT_P016:
+                bytesPerPixel = 2;
+                mHasUVPlane   = true;
+                break;
+            default:
+                ADD_FAILURE() << "Unexpected staging format " << mDesc.Format;
+                return;
+        }
+        mRowBytes                = static_cast<size_t>(mDesc.Width) * bytesPerPixel;
+        const size_t rowCount    = mDesc.Height + (mHasUVPlane ? mDesc.Height / 2 : 0);
+        const size_t mappedBytes = (rowCount - 1) * mRowPitch + mRowBytes;
+
+        // SAFETY: ID3D11DeviceContext::Map succeeded on a 2D staging texture of `mDesc.Format`
+        // with `rowCount` rows (`Height` rows of plane 0, then `Height / 2` rows of the UV plane
+        // for the planar formats) of `Width * bytesPerPixel` bytes (from the format layout above),
+        // `mapped.RowPitch` bytes apart, so `mapped.pData` points to at least `mappedBytes` valid
+        // bytes (the last row may be only `mRowBytes` long).
+        mBytes =
+            ANGLE_UNSAFE_BUFFERS(Span(static_cast<const uint8_t *>(mapped.pData), mappedBytes));
+    }
+
+    ~ScopedStagingTextureMap()
+    {
+        if (mMapped)
+        {
+            mContext->Unmap(mStagingTexture.Get(), 0);
+        }
+    }
+
+    bool valid() const { return !mBytes.empty(); }
+    const D3D11_TEXTURE2D_DESC &desc() const { return mDesc; }
+    size_t rowBytes() const { return mRowBytes; }
+
+    // Returns row |y| of |plane|: 0 for the RGBA, packed YUV or Y plane, 1 for the interleaved UV
+    // plane of a planar 4:2:0 format.
+    Span<const uint8_t> row(UINT plane, UINT y) const
+    {
+        ASSERT(plane == 0 || (plane == 1 && mHasUVPlane));
+        ASSERT(y < (plane == 0 ? mDesc.Height : mDesc.Height / 2));
+        const size_t firstRow = (plane == 0 ? 0 : mDesc.Height) + static_cast<size_t>(y);
+        return mBytes.subspan(firstRow * mRowPitch, mRowBytes);
+    }
+
+  private:
+    D3D11_TEXTURE2D_DESC mDesc = {};
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> mStagingTexture;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> mContext;
+    bool mMapped     = false;
+    bool mHasUVPlane = false;
+    size_t mRowPitch = 0;
+    size_t mRowBytes = 0;
+    Span<const uint8_t> mBytes;
+};
 }  // namespace
 
 class D3DTextureTest : public ANGLETest<>
@@ -1546,7 +1657,7 @@ TEST_P(D3DTextureTest, TextureArray)
     EXPECT_TRUE(SUCCEEDED(mD3D11Device->CreateTexture2D(&desc, nullptr, &d3d11Texture)));
 
     constexpr GLColor kFillColor(0x12, 0x23, 0x34, 0x45);
-    std::vector<GLColor> imageData(bufferSize * bufferSize, kFillColor);
+    const std::vector<GLColor> imageData(bufferSize * bufferSize, kFillColor);
 
     ID3D11DeviceContext *context = nullptr;
     mD3D11Device->GetImmediateContext(&context);
@@ -2108,27 +2219,9 @@ void main()
     EXPECT_GL_ERROR(GL_CONTEXT_LOST);
 
     // Read back the victim D3D11 texture directly via a staging texture to prove it stayed green.
-    CD3D11_TEXTURE2D_DESC stagingDesc = desc;
-    stagingDesc.BindFlags             = 0;
-    stagingDesc.Usage                 = D3D11_USAGE_STAGING;
-    stagingDesc.CPUAccessFlags        = D3D11_CPU_ACCESS_READ;
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> stagingTexture;
-    ASSERT_TRUE(SUCCEEDED(mD3D11Device->CreateTexture2D(&stagingDesc, nullptr, &stagingTexture)));
-
-    Microsoft::WRL::ComPtr<ID3D11DeviceContext> d3d11Context;
-    mD3D11Device->GetImmediateContext(&d3d11Context);
-    d3d11Context->CopyResource(stagingTexture.Get(), victimD3DTexture.Get());
-
-    D3D11_MAPPED_SUBRESOURCE mapped = {};
-    ASSERT_TRUE(SUCCEEDED(d3d11Context->Map(stagingTexture.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
-
-    // SAFETY: ID3D11DeviceContext::Map succeeded on a DXGI_FORMAT_R8G8B8A8_UNORM (4 bytes per
-    // pixel) 2D staging texture of dimensions (kSize, kSize), so `mapped.pData` points to at least
-    // 4 valid bytes for pixel (0, 0).
-    Span<const uint8_t> pixel =
-        ANGLE_UNSAFE_BUFFERS(Span(static_cast<const uint8_t *>(mapped.pData), 4u));
-    EXPECT_EQ(GLColor::green, GLColor(pixel[0], pixel[1], pixel[2], pixel[3]));
-    d3d11Context->Unmap(stagingTexture.Get(), 0);
+    const ScopedStagingTextureMap staging(mD3D11Device, victimD3DTexture.Get());
+    ASSERT_TRUE(staging.valid());
+    EXPECT_EQ(GLColor::green, ReadFromBytes<GLColor>(staging.row(0, 0), 0));
 
     eglDestroyImageKHR(display, image1);
     eglDestroyImageKHR(display, image0);
@@ -2145,7 +2238,7 @@ class D3DTextureYUVTestES3 : public D3DTextureTest
         const size_t yCount  = static_cast<size_t>(desc.Width) * desc.Height;
         const size_t uvPairs = yCount / 4;
         std::vector<T> imageData(yCount + uvPairs * 2);
-        auto [yPlane, uvPlane] = Span(imageData).split_at(yCount);
+        const auto [yPlane, uvPlane] = Span(imageData).split_at(yCount);
         std::ranges::fill(yPlane, yFill);
         for (size_t i = 0; i < uvPlane.size(); ++i)
         {
@@ -2161,57 +2254,25 @@ class D3DTextureYUVTestES3 : public D3DTextureTest
         return d3d11Texture;
     }
 
-    template <typename T>
+    // Expects the planar 4:2:0 |d3d11Texture| (NV12, P010 or P016) to hold |yFill| in its Y plane
+    // and |uFill|, |vFill| in its UV plane, read through D3D11.
     void VerifyPlanarYUVStagingPixels(ID3D11Texture2D *d3d11Texture,
-                                      const CD3D11_TEXTURE2D_DESC &desc,
-                                      T yFill,
-                                      T uFill,
-                                      T vFill)
+                                      unsigned yFill,
+                                      unsigned uFill,
+                                      unsigned vFill)
     {
+        ASSERT_GL_NO_ERROR();
+        const ScopedStagingTextureMap staging(mD3D11Device, d3d11Texture);
+        ASSERT_TRUE(staging.valid());
+        const D3D11_TEXTURE2D_DESC &desc = staging.desc();
         ASSERT_EQ(desc.Width % 2, 0u);
         ASSERT_EQ(desc.Height % 2, 0u);
 
-        Microsoft::WRL::ComPtr<ID3D11Texture2D> stagingTexture;
-        CD3D11_TEXTURE2D_DESC stagingDesc = desc;
-        stagingDesc.BindFlags             = 0;
-        stagingDesc.Usage                 = D3D11_USAGE_STAGING;
-        stagingDesc.CPUAccessFlags        = D3D11_CPU_ACCESS_READ;
-
-        ASSERT_TRUE(
-            SUCCEEDED(mD3D11Device->CreateTexture2D(&stagingDesc, nullptr, &stagingTexture)));
-
-        Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
-        mD3D11Device->GetImmediateContext(&context);
-
-        context->CopyResource(stagingTexture.Get(), d3d11Texture);
-        ASSERT_GL_NO_ERROR();
-
-        D3D11_MAPPED_SUBRESOURCE mapped = {};
-        ASSERT_TRUE(SUCCEEDED(context->Map(stagingTexture.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
-
-        const size_t yRows       = desc.Height;
-        const size_t uvRows      = desc.Height / 2;
-        const size_t rowBytes    = static_cast<size_t>(desc.Width) * sizeof(T);
-        const size_t yPlaneBytes = yRows * mapped.RowPitch;
-        const size_t mappedBytes = yPlaneBytes + (uvRows - 1) * mapped.RowPitch + rowBytes;
-
-        // SAFETY: ID3D11DeviceContext::Map succeeded on a planar 4:2:0 (NV12/P010/P016) staging
-        // texture: `yRows` rows of the Y plane followed by `uvRows` rows of the interleaved UV
-        // plane, `mapped.RowPitch` bytes apart, so `mapped.pData` points to at least `mappedBytes`
-        // valid bytes (the last row may be only `rowBytes` long).
-        Span<const uint8_t> mappedSpan =
-            ANGLE_UNSAFE_BUFFERS(Span(static_cast<const uint8_t *>(mapped.pData), mappedBytes));
-        auto [yPlane, uvPlane] = mappedSpan.split_at(yPlaneBytes);
-
-        const Span<const uint8_t> yRow =
-            yPlane.subspan((desc.Height / 2) * static_cast<size_t>(mapped.RowPitch), rowBytes);
-        const Span<const uint8_t> uvRow =
-            uvPlane.subspan((desc.Height / 4) * static_cast<size_t>(mapped.RowPitch), rowBytes);
-        EXPECT_EQ(ReadFromBytes<T>(yRow, 0), yFill);
-        EXPECT_EQ(ReadFromBytes<T>(uvRow, 0), uFill);
-        EXPECT_EQ(ReadFromBytes<T>(uvRow, sizeof(T)), vFill);
-
-        context->Unmap(stagingTexture.Get(), 0);
+        const Span<const uint8_t> yRow  = staging.row(0, desc.Height / 2);
+        const Span<const uint8_t> uvRow = staging.row(1, desc.Height / 4);
+        EXPECT_EQ(ReadPlanarSample(desc.Format, yRow, 0), yFill);
+        EXPECT_EQ(ReadPlanarSample(desc.Format, uvRow, 0), uFill);
+        EXPECT_EQ(ReadPlanarSample(desc.Format, uvRow, 1), vFill);
     }
 
     void CreateAndBindImageToTexture(EGLDisplay display,
@@ -2741,45 +2802,13 @@ class D3DTextureYUVTestES3 : public D3DTextureTest
     // so that it doesn't depend on ANGLE's readback path.
     uint32_t ReadY410Word(ID3D11Texture2D *texture, UINT x, UINT y)
     {
-        D3D11_TEXTURE2D_DESC stagingDesc;
-        texture->GetDesc(&stagingDesc);
-        stagingDesc.BindFlags      = 0;
-        stagingDesc.MiscFlags      = 0;
-        stagingDesc.Usage          = D3D11_USAGE_STAGING;
-        stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-        Microsoft::WRL::ComPtr<ID3D11Texture2D> stagingTexture;
-        if (FAILED(mD3D11Device->CreateTexture2D(&stagingDesc, nullptr, &stagingTexture)))
+        const ScopedStagingTextureMap staging(mD3D11Device, texture);
+        if (!staging.valid())
         {
-            ADD_FAILURE() << "CreateTexture2D failed";
             return 0;
         }
-
-        Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
-        mD3D11Device->GetImmediateContext(&context);
-        context->CopyResource(stagingTexture.Get(), texture);
-
-        D3D11_MAPPED_SUBRESOURCE mapped = {};
-        if (FAILED(context->Map(stagingTexture.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
-        {
-            ADD_FAILURE() << "Map failed";
-            return 0;
-        }
-
-        const size_t rowBytes = static_cast<size_t>(stagingDesc.Width) * sizeof(uint32_t);
-        const size_t mappedBytes =
-            static_cast<size_t>(mapped.RowPitch) * (stagingDesc.Height - 1) + rowBytes;
-
-        // SAFETY: ID3D11DeviceContext::Map succeeded on a DXGI_FORMAT_Y410 (4-byte texel) 2D
-        // staging texture of dimensions (Width, Height) with byte stride `mapped.RowPitch`, so
-        // `mapped.pData` points to at least `(Height - 1) * RowPitch + Width * 4` valid bytes.
-        Span<const uint8_t> mappedSpan =
-            ANGLE_UNSAFE_BUFFERS(Span(static_cast<const uint8_t *>(mapped.pData), mappedBytes));
-        Span<const uint8_t> row =
-            mappedSpan.subspan(static_cast<size_t>(y) * mapped.RowPitch, rowBytes);
-        const uint32_t word =
-            ReadFromBytes<uint32_t>(row, static_cast<size_t>(x) * sizeof(uint32_t));
-        context->Unmap(stagingTexture.Get(), 0);
-        return word;
+        return ReadFromBytes<uint32_t>(staging.row(0, y),
+                                       static_cast<size_t>(x) * sizeof(uint32_t));
     }
 
     static constexpr uint32_t PackRGB10A2(uint32_t r, uint32_t g, uint32_t b, uint32_t a)
@@ -2873,49 +2902,20 @@ class D3DTextureYUVTestES3 : public D3DTextureTest
     // texels, so that it doesn't depend on ANGLE's readback path.
     std::vector<uint16_t> ReadY210Texels(ID3D11Texture2D *texture)
     {
-        D3D11_TEXTURE2D_DESC stagingDesc;
-        texture->GetDesc(&stagingDesc);
-        stagingDesc.BindFlags      = 0;
-        stagingDesc.MiscFlags      = 0;
-        stagingDesc.Usage          = D3D11_USAGE_STAGING;
-        stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-        Microsoft::WRL::ComPtr<ID3D11Texture2D> stagingTexture;
-        if (FAILED(mD3D11Device->CreateTexture2D(&stagingDesc, nullptr, &stagingTexture)))
+        const ScopedStagingTextureMap staging(mD3D11Device, texture);
+        if (!staging.valid())
         {
-            ADD_FAILURE() << "CreateTexture2D failed";
             return {};
         }
 
-        Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
-        mD3D11Device->GetImmediateContext(&context);
-        context->CopyResource(stagingTexture.Get(), texture);
-
-        D3D11_MAPPED_SUBRESOURCE mapped = {};
-        if (FAILED(context->Map(stagingTexture.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
+        const UINT height     = staging.desc().Height;
+        const size_t rowBytes = staging.rowBytes();
+        std::vector<uint16_t> texels(rowBytes / sizeof(uint16_t) * height);
+        const Span<uint8_t> texelBytes = as_writable_byte_span(texels);
+        for (UINT y = 0; y < height; ++y)
         {
-            ADD_FAILURE() << "Map failed";
-            return {};
+            texelBytes.subspan(y * rowBytes, rowBytes).copy_from(staging.row(0, y));
         }
-
-        // Y210 packs two pixels into one 8-byte texel, so a row holds 4 bytes per pixel.
-        const size_t rowBytes = static_cast<size_t>(stagingDesc.Width) * 4;
-        const size_t mappedBytes =
-            static_cast<size_t>(mapped.RowPitch) * (stagingDesc.Height - 1) + rowBytes;
-
-        // SAFETY: ID3D11DeviceContext::Map succeeded on a DXGI_FORMAT_Y210 (4 bytes per pixel) 2D
-        // staging texture of dimensions (Width, Height) with byte stride `mapped.RowPitch`, so
-        // `mapped.pData` points to at least `(Height - 1) * RowPitch + Width * 4` valid bytes.
-        Span<const uint8_t> mappedSpan =
-            ANGLE_UNSAFE_BUFFERS(Span(static_cast<const uint8_t *>(mapped.pData), mappedBytes));
-        std::vector<uint16_t> texels(rowBytes / sizeof(uint16_t) * stagingDesc.Height);
-        Span<uint8_t> texelBytes = as_writable_byte_span(texels);
-        for (UINT y = 0; y < stagingDesc.Height; ++y)
-        {
-            Span<const uint8_t> row =
-                mappedSpan.subspan(static_cast<size_t>(y) * mapped.RowPitch, rowBytes);
-            texelBytes.subspan(y * rowBytes, rowBytes).copy_from(row);
-        }
-        context->Unmap(stagingTexture.Get(), 0);
         return texels;
     }
 
@@ -3116,18 +3116,7 @@ class D3DTextureYUVTestES3 : public D3DTextureTest
         drawQuad(program, "position", 1.0f);
         ASSERT_GL_NO_ERROR();
 
-        if (isNV12)
-        {
-            VerifyPlanarYUVStagingPixels(
-                d3d11Texture.Get(), desc, static_cast<uint8_t>(kYFillValue),
-                static_cast<uint8_t>(kUFillValue), static_cast<uint8_t>(kVFillValue));
-        }
-        else
-        {
-            VerifyPlanarYUVStagingPixels(
-                d3d11Texture.Get(), desc, static_cast<uint16_t>(kYFillValue),
-                static_cast<uint16_t>(kUFillValue), static_cast<uint16_t>(kVFillValue));
-        }
+        VerifyPlanarYUVStagingPixels(d3d11Texture.Get(), kYFillValue, kUFillValue, kVFillValue);
 
         glDeleteProgram(program);
         glDeleteTextures(1, &yTexture);
@@ -3272,18 +3261,7 @@ class D3DTextureYUVTestES3 : public D3DTextureTest
             EXPECT_EQ(uvPixel.G, kVFillValue);
         }
 
-        if (isNV12)
-        {
-            VerifyPlanarYUVStagingPixels(
-                d3d11Texture.Get(), desc, static_cast<uint8_t>(kYFillValue),
-                static_cast<uint8_t>(kUFillValue), static_cast<uint8_t>(kVFillValue));
-        }
-        else
-        {
-            VerifyPlanarYUVStagingPixels(
-                d3d11Texture.Get(), desc, static_cast<uint16_t>(kYFillValue),
-                static_cast<uint16_t>(kUFillValue), static_cast<uint16_t>(kVFillValue));
-        }
+        VerifyPlanarYUVStagingPixels(d3d11Texture.Get(), kYFillValue, kUFillValue, kVFillValue);
 
         glDeleteProgram(program);
         glDeleteTextures(1, &yTexture);
@@ -3433,47 +3411,19 @@ class D3DTextureYUVTestES3 : public D3DTextureTest
         EXPECT_EQ(uvPixelsOffset[3].R, kUFillValueOffset);
         EXPECT_EQ(uvPixelsOffset[3].G, kVFillValueOffset);
 
-        Microsoft::WRL::ComPtr<ID3D11Texture2D> stagingTexture;
-        CD3D11_TEXTURE2D_DESC stagingDesc = desc;
-        stagingDesc.BindFlags             = 0;
-        stagingDesc.Usage                 = D3D11_USAGE_STAGING;
-        stagingDesc.CPUAccessFlags        = D3D11_CPU_ACCESS_READ;
-
-        ASSERT_TRUE(
-            SUCCEEDED(mD3D11Device->CreateTexture2D(&stagingDesc, nullptr, &stagingTexture)));
-
-        Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
-        mD3D11Device->GetImmediateContext(&context);
-
-        context->CopyResource(stagingTexture.Get(), d3d11Texture.Get());
         ASSERT_GL_NO_ERROR();
-
-        D3D11_MAPPED_SUBRESOURCE mapped = {};
-        ASSERT_TRUE(SUCCEEDED(context->Map(stagingTexture.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
-
-        const size_t yRows       = bufferSize;
-        const size_t uvRows      = bufferSize / 2;
-        const size_t rowBytes    = static_cast<size_t>(bufferSize) * sizeof(T);
-        const size_t yPlaneBytes = yRows * mapped.RowPitch;
-        const size_t mappedBytes = yPlaneBytes + (uvRows - 1) * mapped.RowPitch + rowBytes;
-
-        // SAFETY: ID3D11DeviceContext::Map succeeded on a planar 4:2:0 (NV12/P010/P016) staging
-        // texture: `yRows` rows of the Y plane followed by `uvRows` rows of the interleaved UV
-        // plane, `mapped.RowPitch` bytes apart, so `mapped.pData` points to at least `mappedBytes`
-        // valid bytes (the last row may be only `rowBytes` long).
-        Span<const uint8_t> mappedSpan =
-            ANGLE_UNSAFE_BUFFERS(Span(static_cast<const uint8_t *>(mapped.pData), mappedBytes));
-        const Span<const uint8_t> yPlane  = mappedSpan.first(yPlaneBytes);
-        const Span<const uint8_t> uvPlane = mappedSpan.subspan(yPlaneBytes);
-
-        auto readSample = [&](Span<const uint8_t> plane, size_t sampleIndex, UINT y) {
-            Span<const uint8_t> row =
-                plane.subspan(static_cast<size_t>(y) * mapped.RowPitch, rowBytes);
-            return ReadFromBytes<T>(row, sampleIndex * sizeof(T));
+        const ScopedStagingTextureMap staging(mD3D11Device, d3d11Texture.Get());
+        ASSERT_TRUE(staging.valid());
+        const DXGI_FORMAT stagingFormat = staging.desc().Format;
+        const auto getYValue            = [&](UINT x, UINT y) {
+            return ReadPlanarSample(stagingFormat, staging.row(0, y), x);
         };
-        auto getYValue = [&](UINT x, UINT y) { return readSample(yPlane, x, y); };
-        auto getUValue = [&](UINT x, UINT y) { return readSample(uvPlane, x * 2 + 0, y); };
-        auto getVValue = [&](UINT x, UINT y) { return readSample(uvPlane, x * 2 + 1, y); };
+        const auto getUValue = [&](UINT x, UINT y) {
+            return ReadPlanarSample(stagingFormat, staging.row(1, y), x * 2 + 0);
+        };
+        const auto getVValue = [&](UINT x, UINT y) {
+            return ReadPlanarSample(stagingFormat, staging.row(1, y), x * 2 + 1);
+        };
         // Compare first y pixel with full write values.
         EXPECT_EQ(getYValue(0, 0), kYFillValueFull);
         // Compare last y pixel with overwritten subregion values.
@@ -3484,8 +3434,6 @@ class D3DTextureYUVTestES3 : public D3DTextureTest
         // Compare last uv pixel with overwritten subregion values.
         EXPECT_EQ(getUValue(bufferSize / 2 - 1, bufferSize / 2 - 1), kUFillValueOffset);
         EXPECT_EQ(getVValue(bufferSize / 2 - 1, bufferSize / 2 - 1), kVFillValueOffset);
-
-        context->Unmap(stagingTexture.Get(), 0);
 
         glDeleteTextures(1, &yTexture);
         glDeleteTextures(1, &uvTexture);
@@ -3963,7 +3911,7 @@ TEST_P(D3DTextureYUVTestES3, Y210TextureImageReadPixelsToBuffer)
     auto expectRect = [&](UINT x0, UINT y0, UINT width, UINT height) {
         glReadPixels(x0, y0, width, height, GL_RGBA, GL_UNSIGNED_SHORT, nullptr);
         ASSERT_GL_NO_ERROR();
-        Span<const uint16_t> mapped = MapBufferRange<const uint16_t>(
+        const Span<const uint16_t> mapped = MapBufferRange<const uint16_t>(
             GL_PIXEL_PACK_BUFFER, 0, width * height * 4 * sizeof(uint16_t), GL_MAP_READ_BIT);
         ASSERT_GL_NO_ERROR();
         ASSERT_FALSE(mapped.empty());
