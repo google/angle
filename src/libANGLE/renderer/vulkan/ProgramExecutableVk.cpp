@@ -821,7 +821,6 @@ angle::Result ProgramExecutableVk::ensurePipelineCacheInitialized(vk::ErrorConte
 }
 
 angle::Result ProgramExecutableVk::load(ContextVk *contextVk,
-                                        bool isSeparable,
                                         gl::BinaryInputStream *stream,
                                         egl::CacheGetResult *resultOut)
 {
@@ -838,7 +837,7 @@ angle::Result ProgramExecutableVk::load(ContextVk *contextVk,
     gl::ShaderMap<size_t> requiredBufferSize;
     stream->readPackedEnumMap(&requiredBufferSize);
 
-    if (!isSeparable)
+    if (!mExecutable->isSeparable())
     {
         // Since we skip cache warm up for GLES1, there will be no data to load and it is better to
         // use global cache instead of empty program's cache later at draw time.
@@ -888,9 +887,7 @@ angle::Result ProgramExecutableVk::load(ContextVk *contextVk,
     return angle::Result::Continue;
 }
 
-void ProgramExecutableVk::save(ContextVk *contextVk,
-                               bool isSeparable,
-                               gl::BinaryOutputStream *stream)
+void ProgramExecutableVk::save(ContextVk *contextVk, gl::BinaryOutputStream *stream)
 {
     mVariableInfoMap.save(stream);
     mOriginalShaderInfo.save(stream);
@@ -916,7 +913,7 @@ void ProgramExecutableVk::save(ContextVk *contextVk,
     // program pipelines do.  However, currently ANGLE doesn't sync program pipelines to cache.
     // ANGLE could potentially use VK_EXT_graphics_pipeline_library to create separate pipelines for
     // pre-rasterization and fragment subsets, but currently those subsets are bundled together.
-    if (!isSeparable)
+    if (!mExecutable->isSeparable())
     {
         angle::MemoryBuffer cacheData;
 

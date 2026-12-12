@@ -382,13 +382,13 @@ angle::Result ProgramVk::load(const gl::Context *context,
     // TODO: parallelize program load.  http://anglebug.com/41488637
     *loadTaskOut = {};
 
-    return getExecutable()->load(contextVk, mState.isSeparable(), stream, resultOut);
+    return getExecutable()->load(contextVk, stream, resultOut);
 }
 
 void ProgramVk::save(const gl::Context *context, gl::BinaryOutputStream *stream)
 {
     ContextVk *contextVk = vk::GetImpl(context);
-    getExecutable()->save(contextVk, mState.isSeparable(), stream);
+    getExecutable()->save(contextVk, stream);
 }
 
 void ProgramVk::setBinaryRetrievableHint(bool retrievable)

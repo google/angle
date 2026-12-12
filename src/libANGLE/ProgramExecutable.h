@@ -404,6 +404,7 @@ class ProgramExecutable final : public angle::Subject
         return mLinkedTransformFeedbackVaryings;
     }
     GLint getTransformFeedbackBufferMode() const { return mPod.transformFeedbackBufferMode; }
+    bool isSeparable() const { return mPod.isSeparable; }
     const sh::WorkGroupSize &getComputeShaderLocalSize() const
     {
         return mPod.computeShaderLocalSize;

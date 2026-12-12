@@ -1340,6 +1340,79 @@ void main() {
     ASSERT_GL_NO_ERROR();
 }
 
+// Tests saving and loading a program when GL_PROGRAM_SEPARABLE is changed after linking without
+// relinking.  Both directions are covered: separable -> non-separable and non-separable ->
+// separable.
+TEST_P(ProgramBinaryES31Test, SaveAndLoadAfterSeparableChange)
+{
+    ANGLE_SKIP_TEST_IF(getAvailableProgramBinaryFormatCount() == 0);
+
+    constexpr char kComputeShader[] = R"(#version 310 es
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+layout(std430, binding = 0) buffer OutputBuffer
+{
+    uint value;
+};
+uniform uint uValue;
+void main()
+{
+    value = uValue;
+})";
+
+    GLBuffer ssbo;
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, ssbo);
+    GLuint initialValue = 0;
+    glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof(initialValue), &initialValue, GL_STATIC_DRAW);
+
+    for (GLint initialSeparable : {GL_TRUE, GL_FALSE})
+    {
+        GLuint cs = CompileShader(GL_COMPUTE_SHADER, kComputeShader);
+        ASSERT_NE(cs, 0u);
+
+        GLProgram program;
+        glProgramParameteri(program, GL_PROGRAM_SEPARABLE, initialSeparable);
+        glAttachShader(program, cs);
+        glDeleteShader(cs);
+        glLinkProgram(program);
+
+        GLint linkStatus = GL_FALSE;
+        glGetProgramiv(program, GL_LINK_STATUS, &linkStatus);
+        ASSERT_EQ(linkStatus, GL_TRUE);
+
+        // Toggle GL_PROGRAM_SEPARABLE after linking without relinking.  Per spec this does not
+        // change the linked executable's separability until the next link.
+        glProgramParameteri(program, GL_PROGRAM_SEPARABLE,
+                            initialSeparable == GL_TRUE ? GL_FALSE : GL_TRUE);
+
+        GLint programLength = 0;
+        glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &programLength);
+        ASSERT_GT(programLength, 0);
+
+        GLsizei readLength  = 0;
+        GLenum binaryFormat = GL_NONE;
+        std::vector<uint8_t> binary(programLength);
+        glGetProgramBinary(program, programLength, &readLength, &binaryFormat, binary.data());
+        ASSERT_GL_NO_ERROR();
+        EXPECT_EQ(static_cast<GLsizei>(programLength), readLength);
+
+        ANGLE_GL_BINARY_ES3_PROGRAM(binaryProgram, binary, binaryFormat);
+        ASSERT_GL_NO_ERROR();
+
+        glUseProgram(binaryProgram);
+        GLuint expected = initialSeparable == GL_TRUE ? 11u : 22u;
+        glUniform1ui(glGetUniformLocation(binaryProgram, "uValue"), expected);
+        glDispatchCompute(1, 1, 1);
+        glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+
+        Span<const GLuint> mapped = MapBufferRange<const GLuint>(GL_SHADER_STORAGE_BUFFER, 0,
+                                                                 sizeof(GLuint), GL_MAP_READ_BIT);
+        ASSERT_FALSE(mapped.empty());
+        EXPECT_EQ(mapped[0], expected);
+        glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
+        ASSERT_GL_NO_ERROR();
+    }
+}
+
 // Tests that saving and loading a program attached with computer shader.
 TEST_P(ProgramBinaryES31Test, ProgramBinaryWithAtomicCounterComputeShader)
 {
@@ -1459,7 +1532,10 @@ TEST_P(ProgramBinaryES31Test, ImageTextureBinding)
 }
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(ProgramBinaryES31Test);
-ANGLE_INSTANTIATE_TEST_ES31(ProgramBinaryES31Test);
+ANGLE_INSTANTIATE_TEST_ES31_AND(ProgramBinaryES31Test,
+                                ES31_VULKAN_SWIFTSHADER()
+                                    .enable(Feature::WarmUpPipelineCacheAtLink)
+                                    .disable(Feature::SkipPipelineCacheSerialization));
 
 class ProgramBinaryTransformFeedbackTest : public ANGLETest<>
 {

@@ -107,9 +107,8 @@ class ProgramExecutableVk : public ProgramExecutableImpl
 
     void destroy(const gl::Context *context) override;
 
-    void save(ContextVk *contextVk, bool isSeparable, gl::BinaryOutputStream *stream);
+    void save(ContextVk *contextVk, gl::BinaryOutputStream *stream);
     angle::Result load(ContextVk *contextVk,
-                       bool isSeparable,
                        gl::BinaryInputStream *stream,
                        egl::CacheGetResult *resultOut);
 
