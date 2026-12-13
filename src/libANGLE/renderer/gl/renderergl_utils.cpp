@@ -2480,7 +2480,16 @@ void InitializeFeatures(const FunctionsGL *functions, angle::FeaturesGL *feature
     ANGLE_FEATURE_CONDITION(features, resetTexImage2DBaseLevel,
                             IsApple() && isIntel && GetMacOSVersion() >= OSVersion(10, 12, 4));
 
-    ANGLE_FEATURE_CONDITION(features, virtualizeBaseLevelAndMipchain, isPowerVR);
+    // Bugs in PowerVR's GLES driver in the handling of GL_TEXTURE_BASE_LEVEL and of mis-sized
+    // mutable mip levels (especially when level N+1 is larger than level N) necessitated this
+    // workaround (https://crbug.com/550607402).  Qualcomm's proprietary GLES driver can keep a
+    // stale packed-mip backing allocation when a mutable texture level is redefined
+    // (https://crbug.com/592516051); Mesa's freedreno driver does not share this driver code.
+    // Virtualizing the mipchain never changes the native GL_TEXTURE_BASE_LEVEL or redefines a
+    // native level in place: levels live in companion textures with immutable (or emulated
+    // immutable) storage, and consistent mipchains are consolidated into newly allocated textures.
+    ANGLE_FEATURE_CONDITION(features, virtualizeBaseLevelAndMipchain,
+                            isPowerVR || (!isMesa && isQualcomm));
 
     // Related to virtualizeBaseLevelAndMipchain workaround
     ANGLE_FEATURE_CONDITION(features, copyImageSubData3DFailsOnTailMipLevels, isPowerVR);

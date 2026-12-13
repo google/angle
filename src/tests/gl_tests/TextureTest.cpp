@@ -12008,6 +12008,168 @@ TEST_P(Texture2DArrayIncreaseLayersTestES3, GenerateMipmapIncreasesLayerCountWit
     }
 }
 
+class Texture2DArrayLevelRedefinitionTestES3 : public Texture2DArrayTestES3
+{
+  protected:
+    // Draws the base level of the bound texture 1:1 into a |width| x |height| render target and
+    // checks that every pixel is |expected|, except for the last column if |expectedLastColumn| is
+    // given.
+    void expectBaseLevelColor(GLsizei width,
+                              GLsizei height,
+                              const GLColor &expected,
+                              const GLColor *expectedLastColumn = nullptr)
+    {
+        GLRenderbuffer renderbuffer;
+        glBindRenderbuffer(GL_RENDERBUFFER, renderbuffer);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+        GLFramebuffer framebuffer;
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
+                                  renderbuffer);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+
+        glViewport(0, 0, width, height);
+        drawQuad(mProgram, "position", 0.5f);
+        ASSERT_GL_NO_ERROR();
+        if (expectedLastColumn == nullptr)
+        {
+            EXPECT_PIXEL_RECT_EQ(0, 0, width, height, expected);
+            return;
+        }
+        EXPECT_PIXEL_RECT_EQ(0, 0, width - 1, height, expected);
+        EXPECT_PIXEL_RECT_EQ(width - 1, 0, 1, height, *expectedLastColumn);
+    }
+};
+
+struct CompressedPackedMipCase
+{
+    GLenum format;
+    GLsizei blockW;
+    GLsizei blockH;
+    std::array<uint8_t, 16> redBlock;
+    std::array<uint8_t, 16> greenBlock;
+    std::array<uint8_t, 16> blueBlock;
+    GLColor expectedRed;
+    GLColor expectedGreen;
+    GLColor expectedBlue;
+};
+
+std::vector<CompressedPackedMipCase> GetCompressedPackedMipCases()
+{
+    std::vector<CompressedPackedMipCase> cases;
+    cases.push_back({
+        GL_COMPRESSED_RGBA8_ETC2_EAC,
+        4,
+        4,
+        {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+         0x00},
+        {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00,
+         0x00},
+        {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00,
+         0x00},
+        GLColor(255, 2, 2, 255),
+        GLColor(2, 255, 2, 255),
+        GLColor(2, 2, 255, 255),
+    });
+
+    if (IsGLExtensionEnabled("GL_KHR_texture_compression_astc_ldr") ||
+        IsGLExtensionEnabled("GL_OES_texture_compression_astc"))
+    {
+        cases.push_back({
+            GL_COMPRESSED_RGBA_ASTC_8x5_KHR,
+            8,
+            5,
+            {0xFC, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00,
+             0xFF, 0xFF},
+            {0xFC, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00,
+             0xFF, 0xFF},
+            {0xFC, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF,
+             0xFF, 0xFF},
+            GLColor::red,
+            GLColor::green,
+            GLColor::blue,
+        });
+    }
+    return cases;
+}
+
+// Use a compressed 2D array texture with levels 0 to 6, redefine level 0 at constant depth and
+// across a block boundary (256x7x16 -> 257x6x16), upload into the block column that the
+// redefinition adds, and verify the levels.  Some drivers mishandle such redefinitions, which
+// VirtualizeBaseLevelAndMipchain avoids by never redefining native levels in place.
+// https://crbug.com/592516051
+TEST_P(Texture2DArrayLevelRedefinitionTestES3, CompressedPackedMipRedefineConstantDepth)
+{
+    glActiveTexture(GL_TEXTURE0);
+    glUseProgram(mProgram);
+    glUniform1i(mTextureArrayLocation, 0);
+
+    for (const CompressedPackedMipCase &testCase : GetCompressedPackedMipCases())
+    {
+        constexpr GLsizei kLayers = 16;
+        GLTexture tex;
+        glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+        // Establish a packed mip chain: levels 0..6 from 256x7x16 down to 4x1x16.
+        for (GLint level = 0; level <= 6; ++level)
+        {
+            const GLsizei w     = std::max(1, 256 >> level);
+            const GLsizei h     = std::max(1, 7 >> level);
+            const size_t blocks = static_cast<size_t>((w + testCase.blockW - 1) / testCase.blockW) *
+                                  ((h + testCase.blockH - 1) / testCase.blockH) * kLayers;
+            std::vector<uint8_t> data(blocks * 16);
+            FillWithCompressedBlock(data, level == 0 ? testCase.redBlock : testCase.greenBlock);
+            glCompressedTexImage3D(GL_TEXTURE_2D_ARRAY, level, testCase.format, w, h, kLayers, 0,
+                                   static_cast<GLsizei>(data.size()), data.data());
+            ASSERT_GL_NO_ERROR();
+        }
+
+        // Use the texture before the redefinition, so that the driver allocates the mipchain.
+        glUniform1i(mTextureArraySliceUniformLocation, 0);
+        expectBaseLevelColor(256, 7, testCase.expectedRed);
+
+        // Redefine level 0 in place at constant depth 16, crossing a block boundary.
+        const GLsizei kNewW = 257;
+        const GLsizei kNewH = 6;
+        const size_t newBlocks =
+            static_cast<size_t>((kNewW + testCase.blockW - 1) / testCase.blockW) *
+            ((kNewH + testCase.blockH - 1) / testCase.blockH) * kLayers;
+        std::vector<uint8_t> newLevel0(newBlocks * 16);
+        FillWithCompressedBlock(newLevel0, testCase.blueBlock);
+        glCompressedTexImage3D(GL_TEXTURE_2D_ARRAY, 0, testCase.format, kNewW, kNewH, kLayers, 0,
+                               static_cast<GLsizei>(newLevel0.size()), newLevel0.data());
+        ASSERT_GL_NO_ERROR();
+
+        // Upload into the block column that the redefinition adds.
+        std::vector<uint8_t> newColumn(
+            static_cast<size_t>((kNewH + testCase.blockH - 1) / testCase.blockH) * kLayers * 16);
+        FillWithCompressedBlock(newColumn, testCase.greenBlock);
+        glCompressedTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, kNewW - 1, 0, 0, 1, kNewH, kLayers,
+                                  testCase.format, static_cast<GLsizei>(newColumn.size()),
+                                  newColumn.data());
+        ASSERT_GL_NO_ERROR();
+
+        // Verify redefined level 0 and preserved levels 1 and 6 in the first, a middle and the last
+        // layer.  Every texel is checked, including the uploaded column of level 0.
+        for (GLint level : {0, 1, 6})
+        {
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BASE_LEVEL, level);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, level);
+            const GLsizei w        = (level == 0) ? kNewW : std::max(1, 256 >> level);
+            const GLsizei h        = (level == 0) ? kNewH : std::max(1, 7 >> level);
+            const GLColor expected = (level == 0) ? testCase.expectedBlue : testCase.expectedGreen;
+            for (GLint layer : {0, kLayers / 2, kLayers - 1})
+            {
+                glUniform1i(mTextureArraySliceUniformLocation, layer);
+                expectBaseLevelColor(w, h, expected,
+                                     level == 0 ? &testCase.expectedGreen : nullptr);
+            }
+        }
+    }
+}
+
 class TextureCubeMapArrayIncreaseLayersTestES31 : public ANGLETest<>
 {};
 
@@ -33365,6 +33527,10 @@ ANGLE_INSTANTIATE_TEST_ES31_AND(
     TextureCubeMapArrayIncreaseLayersTestES31,
     ES31_OPENGL().enable(Feature::RecreateTextureOnTexImage3dDepthIncrease),
     ES31_OPENGLES().enable(Feature::RecreateTextureOnTexImage3dDepthIncrease));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(Texture2DArrayLevelRedefinitionTestES3);
+ANGLE_INSTANTIATE_TEST_ES3_AND(Texture2DArrayLevelRedefinitionTestES3,
+                               ES3_OPENGL().enable(Feature::VirtualizeBaseLevelAndMipchain));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(Texture2DArrayTestES3_OversizedMipLevels);
 ANGLE_INSTANTIATE_TEST_ES3_AND(Texture2DArrayTestES3_OversizedMipLevels,

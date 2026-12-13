@@ -281,9 +281,10 @@ class TextureGL : public TextureImpl
     // Under this workaround, individual glTexImage* calls initially allocate standalone 1-level
     // native textures in virtualLevels[idx].texID. When the texture is synchronized for use
     // (in syncVirtualMipchain) or allocated via glTexStorage* / eglBindTexImage / EGLImage,
-    // mTextureID is allocated with immutable storage (glTexStorage*) holding the contiguous range
-    // of mipmap-compatible virtual levels [baseLevel, baseLevel + levels), where virtual level
-    // (baseLevel + k) resides at native level k of mTextureID.
+    // mTextureID is allocated with immutable storage (glTexStorage*, or mutable levels that emulate
+    // it; see allocateTexStorage()) holding the contiguous range of mipmap-compatible virtual
+    // levels [baseLevel, baseLevel + levels), where virtual level (baseLevel + k) resides at native
+    // level k of mTextureID.
     struct VirtualMipChain
     {
         explicit VirtualMipChain(size_t maxLevelInfoCount) : virtualLevels(maxLevelInfoCount) {}
@@ -329,6 +330,15 @@ class TextureGL : public TextureImpl
                                      size_t levels,
                                      GLenum internalFormat,
                                      const gl::Extents &size);
+    // Clamps a native GL_TEXTURE_MAX_LEVEL for mTextureID to its levels if it is a mutable texture
+    // that emulates immutable storage.
+    GLuint clampNativeMaxLevelToEmulatedStorage(const gl::Context *context,
+                                                GLuint nativeMaxLevel) const;
+    // Raises the native GL_TEXTURE_MAX_LEVEL of mTextureID if texID is mTextureID and level is
+    // above it, so that glCopyImageSubData can access the level.
+    angle::Result ensureNativeMaxLevelIncludes(const gl::Context *context,
+                                               GLuint texID,
+                                               GLint level);
     angle::Result copyBetweenNativeLevels(const gl::Context *context,
                                           GLuint srcTexID,
                                           gl::TextureTarget srcTarget,

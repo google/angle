@@ -314,11 +314,6 @@
 587981555 WIN INTEL OPENGL : Texture2DBaseMaxTestES3.GenerateMipmapAfterRedefiningNonZeroBase/* = SKIP
 599512664 WIN INTEL OPENGL : CopyTexImageTestES3.CopyAfterRedefiningAllocatedBaseLevelToZeroPreservesMipLevel/* = SKIP
 599512664 WIN INTEL OPENGL : CopyTexImageTestES3.CopyToUndefinedBaseLevelPreservesAllocatedLevel/* = SKIP
-// Adreno's glCopyImageSubData has no effect unless both textures define level 0, so the
-// recreateTextureOnTexImage3dDepthIncrease workaround loses the contents of the other levels.
-587000743 QUALCOMM GLES : Texture2DArrayTestES3.IncreaseLayersWithStagedUpdates/* = SKIP
-587000743 QUALCOMM GLES : Texture2DArrayIncreaseLayersTestES3.CompressedDescendingMipRespecification/* = SKIP
-587000743 QUALCOMM GLES : Texture3DIncreaseDepthTestES3.CompressedDescendingMipRespecification/* = SKIP
 535213600 WIN NVIDIA OPENGL : PbufferTest.BindTexImageAndCopyTexImageSrc/* = SKIP
 535213600 WIN NVIDIA GLES : PbufferTest.BindTexImageAndCopyTexImageSrc/* = SKIP
 535213600 WIN NVIDIA OPENGL : PbufferTestES3.BindTexImageAndCopyTextureSrc/* = SKIP
@@ -688,6 +683,7 @@
 549916890 NVIDIA OPENGL : Texture3DIncreaseDepthTestES3.TexImage3DDepthIncreaseOutsideRangeDrawnVerifyByReadPixels/* = SKIP
 549916890 NVIDIA OPENGL : Texture3DIncreaseDepthTestES3.TexImage3DDepthIncreaseOutsideRangeStagedVerifyByDraw/* = SKIP
 549916890 NVIDIA OPENGL : Texture3DIncreaseDepthTestES3.TexImage3DDepthIncreaseOutsideRangeStagedVerifyByReadPixels/* = SKIP
+592516051 NVIDIA OPENGL : Texture2DArrayLevelRedefinitionTestES3.CompressedPackedMipRedefineConstantDepth/* = SKIP
 
 // Failing on NVidia GLES
 549916890 NVIDIA GLES : Texture2DArrayIncreaseLayersTestES3.CompressedDescendingMipRespecification/* = SKIP
@@ -696,6 +692,7 @@
 549916890 NVIDIA GLES : Texture3DIncreaseDepthTestES3.TexImage3DDepthIncreaseOutsideRangeDrawnVerifyByReadPixels/* = SKIP
 549916890 NVIDIA GLES : Texture3DIncreaseDepthTestES3.TexImage3DDepthIncreaseOutsideRangeStagedVerifyByDraw/* = SKIP
 549916890 NVIDIA GLES : Texture3DIncreaseDepthTestES3.TexImage3DDepthIncreaseOutsideRangeStagedVerifyByReadPixels/* = SKIP
+592516051 NVIDIA GLES : Texture2DArrayLevelRedefinitionTestES3.CompressedPackedMipRedefineConstantDepth/* = SKIP
 
 
 // Although this test passes on its own, it may cause other tests to fail.
@@ -831,9 +828,25 @@
 569162690 MAC INTEL METAL : RobustInitSplitPBOTest.Depth2DArray/* = SKIP
 594125119 MAC INTEL METAL : Texture2DArrayTestES3.RedefineDepthOnly/* = SKIP
 
-// The workaround is not intended to be enabled in this configuration so
-// skip it as the failure is likely a driver bug.
-40096747 PIXEL4ORXL GLES : CopyTexImageTest.CopyTexImageFromTexture3D/*_EmulateCopyTexImage2D = SKIP
+// Regressions from enabling the VirtualizeBaseLevelAndMipchain workaround on Qualcomm, seen on
+// Adreno 640 (Pixel 4) and Adreno 830:
+// - Copying a 3D texture layer into previously allocated storage with glCopyTexSubImage2D, as
+//   the workaround and EmulateCopyTexImage2D (http://crbug.com/40096747) do, returns the
+//   contents of another layer.
+// - Reallocating the native texture of a framebuffer attachment ends tiled rendering in the
+//   driver, while the front-end still considers it active.
+// - eglBindTexImage on a texture with a virtual mipchain binds the surface to a native texture
+//   that is then replaced.
+// - glCopyTexSubImage2D into the sized storage that the workaround allocates for an unsized level
+//   fails, and the driver logs an error before ANGLE falls back to a shader copy.
+596647621 QUALCOMM GLES : CopyTexImageTest.CopyTexImageFromTexture3D/* = SKIP
+596647915 QUALCOMM GLES : TiledRenderingTest.ImplicitEnd/* = SKIP
+599447520 QUALCOMM GLES : PbufferTestES3.ImportImageThenBindTexImageShouldOrphan/* = SKIP
+599453505 QUALCOMM GLES : CopyTextureTest.NonBaseLevelDifferentFormatPreservesBaseLevelRGB5A1/* = SKIP
+599453505 QUALCOMM GLES : CopyTextureTest.NonBaseLevelDifferentFormatPreservesBaseLevelSubRGB5A1/* = SKIP
+// Same, but only on Pixel 4: generating mipmaps with a non-zero base level loses the contents of a
+// level above GL_TEXTURE_MAX_LEVEL.
+596646169 PIXEL4ORXL GLES : Texture2DTestES3_NonZeroBaseLevelGenMipmaps.VerifyMipmapContents/* = SKIP
 
 // Confirmed driver bug
 352496176 PIXEL4ORXL GLES : CopyTexImageTestES3.CopyTexSubImage3DFromTexture3D/* = SKIP
@@ -3707,11 +3720,7 @@
 // Platform-specific failures of new tests for the
 // VirtualizeBaseLevelAndMipchain workaround, and workarounds it
 // subsumed. These won't be fixed.
-567613573 PIXEL4ORXL GLES : Texture2DArrayTestES3_OversizedMipLevels.ProperlySizedLevel1/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
 550607402 PIXEL4ORXL GLES : Texture2DTestES3_MultiSizeBaseLevelChange.FillLevel0ThenRaiseBaseLevelAndModify/* = SKIP
-550607402 PIXEL4ORXL GLES : Texture2DTestES3_NonZeroBaseLevelGenMipmaps.VerifyMipmapContents/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
-550607402 PIXEL4ORXL GLES : Texture2DTestES3_RecreateImmutableOnBaseLevelIncrease.ImmutableNPOTTextureBaseLevelIncrease/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
-550607402 PIXEL4ORXL GLES : Texture2DTestES3_RecreateImmutableOnBaseLevelIncrease.ImmutableNPOTTextureBaseLevelIncreaseMaxLevel/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
 550607402 MAC AMD METAL : Texture3DTestES3.NPOTGenerateMipmapDrawThenRaiseBaseLevelAndSubImage/* = SKIP
 550607402 LINUX INTEL OPENGL : Texture2DTestES3_ResetTexStorage2DBaseLevel.MutableBaseLevelSyncThenImmutableNPOTStorage/* = SKIP
 550607402 WIN INTEL OPENGL : ASTCCompressedWithBaseLevelRobustInitTest.DrawWithoutUpload4x4/ES3_OpenGL_VirtualizeBaseLevelAndMipchain = SKIP
@@ -3723,16 +3732,6 @@
 // Platform-specific failures from enabling the
 // VirtualizeBaseLevelAndMipchain workaround throughout TextureTest.cpp.
 // These won't be fixed.
-550607402 PIXEL4ORXL GLES : ETC1CompressedTextureTest.ETC1CompressedImageDraws/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
-550607402 PIXEL4ORXL GLES : Texture2DBaseMaxTestES3.GenerateMipmapAfterRebase/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
-550607402 PIXEL4ORXL GLES : Texture2DBaseMaxTestES3.GenerateMipmapAfterRebaseImmutable/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
-550607402 PIXEL4ORXL GLES : Texture2DTestES3.TextureBaseLevelGreaterThanMaxLevel3Levels/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
-550607402 PIXEL4ORXL GLES : Texture3DIncreaseDepthTestES3.TexImage3DDepthIncreaseOutsideRangeDrawnVerifyByDraw/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
-550607402 PIXEL4ORXL GLES : Texture3DIncreaseDepthTestES3.TexImage3DDepthIncreaseOutsideRangeDrawnVerifyByReadPixels/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
-550607402 PIXEL4ORXL GLES : Texture3DIncreaseDepthTestES3.TexImage3DDepthIncreaseOutsideRangeStagedVerifyByDraw/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
-550607402 PIXEL4ORXL GLES : Texture3DIncreaseDepthTestES3.TexImage3DDepthIncreaseOutsideRangeStagedVerifyByReadPixels/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
-550607402 QUALCOMM GLES : Texture3DIncreaseDepthTestES3.CompressedTexImage3DDepthIncrease/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
-550607402 QUALCOMM GLES : Texture3DIncreaseDepthTestES3.GenerateMipmapDepthIncreaseWithCompressedLevels/ES3_OpenGLES_VirtualizeBaseLevelAndMipchain = SKIP
 550607402 WIN INTEL OPENGL : ETC1CompressedTextureTest.ETC1CompressedImageNPOT/ES3_OpenGL_VirtualizeBaseLevelAndMipchain = SKIP
 550607402 WIN INTEL OPENGL : Texture2DTestES3.TextureCOMPRESSEDRGB8ETC2ImplicitAlpha1/ES3_OpenGL_VirtualizeBaseLevelAndMipchain = SKIP
 550607402 WIN INTEL OPENGL : Texture2DTestES3.TextureCOMPRESSEDSRGB8ETC2ImplicitAlpha1/ES3_OpenGL_VirtualizeBaseLevelAndMipchain = SKIP

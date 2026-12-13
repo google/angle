@@ -322,11 +322,12 @@
             "name": "virtualize_base_level_and_mipchain",
             "category": "Workarounds",
             "description": [
-                "Virtualize GL_TEXTURE_BASE_LEVEL and per-level texture storage using immutable ",
-                "companion textures so native GL_TEXTURE_BASE_LEVEL is never modified and ",
-                "oversized mip levels are never allocated on a native mipchain."
+                "Virtualize GL_TEXTURE_BASE_LEVEL and per-level texture storage using companion ",
+                "textures with immutable (or emulated immutable) storage so native ",
+                "GL_TEXTURE_BASE_LEVEL is never modified, oversized mip levels are never allocated ",
+                "on a native mipchain, and mutable texture levels are never redefined in place."
             ],
-            "issue": "https://crbug.com/550607402"
+            "issue": "https://crbug.com/550607402 https://crbug.com/592516051"
         },
         {
             "name": "copy_image_sub_data_3D_fails_on_tail_mip_levels",

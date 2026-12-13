@@ -222,6 +222,22 @@ GLenum GetTexSubImageSRGBFormat(const FunctionsGL *functions, GLenum format)
     return format;
 }
 
+// Whether TextureGL::allocateTexStorage() allocates storage of this type and format with mutable
+// glTexImage3D / glCompressedTexImage3D calls instead of glTexStorage3D.
+bool EmulatesImmutableTexStorage(const FunctionsGL *functions,
+                                 const angle::FeaturesGL &features,
+                                 gl::TextureType type,
+                                 const gl::InternalFormat &internalFormatInfo)
+{
+    if (!nativegl::UseTexImage3D(type))
+    {
+        return false;
+    }
+    const bool bypassTexStorage3D = type == gl::TextureType::_3D && internalFormatInfo.compressed &&
+                                    features.emulateImmutableCompressedTexture3D.enabled;
+    return functions->texStorage3D == nullptr || bypassTexStorage3D;
+}
+
 bool NeedsShaderCopyForVirtualMipchain(const gl::FramebufferAttachment *readBuffer,
                                        GLenum dstSizedInternalFormat)
 {
@@ -361,9 +377,9 @@ TextureGL::NativeLevelTarget TextureGL::getNativeLevelTarget(gl::TextureTarget t
     }
     // If the requested virtual level has not been defined (or was defined with empty 0x0 size),
     // fall back to native level 0 of mTextureID. We must return 0 rather than
-    // mVirtualMipChain->levels because mTextureID is allocated with glTexStorage* (making it an
-    // immutable-format texture in the native driver), and in OpenGL ES 3.1+ calling native
-    // glFramebufferTexture2D with level >= GL_TEXTURE_IMMUTABLE_LEVELS generates GL_INVALID_VALUE.
+    // mVirtualMipChain->levels because mTextureID usually has immutable storage (glTexStorage*),
+    // and in OpenGL ES 3.1+ calling native glFramebufferTexture2D with level >=
+    // GL_TEXTURE_IMMUTABLE_LEVELS generates GL_INVALID_VALUE.
     // Frontend framebuffer completeness checking (Framebuffer::checkStatusWithGLFrontEnd) inspects
     // gl::TextureState and marks the FBO incomplete while the virtual level is undefined,
     // preventing any rendering to native level 0. If the application later defines this virtual
@@ -439,10 +455,7 @@ angle::Result TextureGL::allocateTexStorage(const gl::Context *context,
     else
     {
         ASSERT(nativegl::UseTexImage3D(type));
-        const bool bypassTexStorage3D = type == gl::TextureType::_3D &&
-                                        internalFormatInfo.compressed &&
-                                        features.emulateImmutableCompressedTexture3D.enabled;
-        if (functions->texStorage3D && !bypassTexStorage3D)
+        if (!EmulatesImmutableTexStorage(functions, features, type, internalFormatInfo))
         {
             ANGLE_GL_TRY_ALWAYS_CHECK(
                 context,
@@ -477,8 +490,57 @@ angle::Result TextureGL::allocateTexStorage(const gl::Context *context,
                                      internalFormatInfo.format, internalFormatInfo.type, nullptr));
                 }
             }
+
+            // Make this mutable texture complete, as an immutable texture with these levels would
+            // be.  glCopyImageSubData requires complete textures, which Qualcomm drivers enforce.
+            ANGLE_GL_TRY(context, functions->texParameteri(ToGLenum(type), GL_TEXTURE_MAX_LEVEL,
+                                                           static_cast<GLint>(levels - 1)));
         }
     }
+    return angle::Result::Continue;
+}
+
+GLuint TextureGL::clampNativeMaxLevelToEmulatedStorage(const gl::Context *context,
+                                                       GLuint nativeMaxLevel) const
+{
+    // A mutable texture that emulates immutable storage is incomplete if its max level is past its
+    // levels, unlike an immutable texture.
+    if (mVirtualMipChain.has_value() && mVirtualMipChain->levels > 0 &&
+        EmulatesImmutableTexStorage(
+            GetFunctionsGL(context), GetFeaturesGL(context), getType(),
+            gl::GetSizedInternalFormatInfo(mVirtualMipChain->internalFormat)))
+    {
+        return std::min(nativeMaxLevel, static_cast<GLuint>(mVirtualMipChain->levels - 1));
+    }
+    return nativeMaxLevel;
+}
+
+angle::Result TextureGL::ensureNativeMaxLevelIncludes(const gl::Context *context,
+                                                      GLuint texID,
+                                                      GLint level)
+{
+    // Only mTextureID needs this.  The standalone level textures only have level 0, and the
+    // textures that syncVirtualMipchain() allocates to consolidate the mipchain keep the max level
+    // that allocateTexStorage() gives them, which includes all of their levels.
+    if (texID != mTextureID || static_cast<GLuint>(level) <= mAppliedMaxLevel)
+    {
+        return angle::Result::Continue;
+    }
+    ASSERT(mVirtualMipChain.has_value() && static_cast<size_t>(level) < mVirtualMipChain->levels);
+
+    const FunctionsGL *functions = GetFunctionsGL(context);
+    StateManagerGL *stateManager = GetStateManagerGL(context);
+    stateManager->bindTexture(getType(), mTextureID);
+    // Raise it to the last native level of mTextureID, which also keeps a mutable texture that
+    // emulates immutable storage complete.
+    const GLuint newMaxLevel = static_cast<GLuint>(mVirtualMipChain->levels - 1);
+    ANGLE_GL_TRY(context, functions->texParameteri(nativegl::GetTextureBindingTarget(getType()),
+                                                   GL_TEXTURE_MAX_LEVEL, newMaxLevel));
+
+    // Flag the max level so that syncState() restores the application's value.
+    mAppliedMaxLevel = newMaxLevel;
+    mLocalDirtyBits.set(gl::Texture::DIRTY_BIT_MAX_LEVEL);
+    onStateChange(angle::SubjectMessage::DirtyBitsFlagged);
     return angle::Result::Continue;
 }
 
@@ -500,6 +562,18 @@ angle::Result TextureGL::copyBetweenNativeLevels(const gl::Context *context,
     {
         return angle::Result::Continue;
     }
+
+    // Make sure that ContextGL::flush() submits the copy.
+    GetImplAs<ContextGL>(context)->markWorkSubmitted();
+
+    // glCopyImageSubData only requires the copied level to exist and the texture to be complete,
+    // but Qualcomm drivers also reject a level outside of the [GL_TEXTURE_BASE_LEVEL,
+    // GL_TEXTURE_MAX_LEVEL] range of its texture.  The native base level of mTextureID is always 0
+    // with this workaround, but its native max level follows the application's max level, so it
+    // can be below a level that is copied in or out of mTextureID.  Raising it is harmless on other
+    // drivers, so it is done unconditionally.
+    ANGLE_TRY(ensureNativeMaxLevelIncludes(context, srcTexID, srcLevel));
+    ANGLE_TRY(ensureNativeMaxLevelIncludes(context, dstTexID, dstLevel));
 
     // PowerVR's glCopyImageSubDataEXT validates the source/destination mipmap level count of
     // GL_TEXTURE_3D textures using only 2D (width, height) dimensions (floor(log2(max(w, h))) + 1)
@@ -1077,6 +1151,28 @@ angle::Result TextureGL::syncVirtualMipchain(const gl::Context *context)
 
     bool anyLevelMoved = false;
 
+    // Level textures can be natively attached to framebuffers (see getNativeLevelTarget()), like
+    // mTextureID.  Delete the merged level textures and the replaced mTextureID only after all
+    // copies out of them, behind a single flush for flushBeforeFboAttachmentReallocation.  Until
+    // then, they also keep the level contents in case a copy fails.
+    std::vector<size_t> mergedLevelIndices;
+    auto deleteMergedTextures = [&](GLuint replacedTextureID) {
+        if ((!mergedLevelIndices.empty() || replacedTextureID != 0) &&
+            mState.hasBeenBoundAsAttachment())
+        {
+            stateManager->flushBeforeAttachmentReallocation();
+        }
+        for (size_t idx : mergedLevelIndices)
+        {
+            stateManager->deleteTexture(virtualLevels[idx].texID);
+            virtualLevels[idx].texID = 0;
+        }
+        if (replacedTextureID != 0)
+        {
+            stateManager->deleteTexture(replacedTextureID);
+        }
+    };
+
     if (mipchainShapeMatches)
     {
         // mTextureID already has the exact storage needed. Just merge any per-level textures in
@@ -1094,8 +1190,7 @@ angle::Result TextureGL::syncVirtualMipchain(const gl::Context *context)
                         gl::IsCubeMapFaceTarget(target) ? gl::TextureTarget::_2D : target;
                     ANGLE_TRY(copyBetweenNativeLevels(context, vLevel.texID, srcTarget, 0,
                                                       mTextureID, target, dstLevel, vLevel));
-                    stateManager->deleteTexture(vLevel.texID);
-                    vLevel.texID = 0;
+                    mergedLevelIndices.push_back(idx);
                     if (!gl::IsCubeMapFaceTarget(target) &&
                         features.copyImageSubData3DFailsOnTailMipLevels.enabled &&
                         (mState.hasBeenBoundAsAttachment() || mState.hasBeenBoundAsImage()))
@@ -1119,6 +1214,7 @@ angle::Result TextureGL::syncVirtualMipchain(const gl::Context *context)
                 ANGLE_TRY(mergeLevel(NonCubeTextureTypeToTarget(getType())));
             }
         }
+        deleteMergedTextures(0);
     }
     else
     {
@@ -1170,10 +1266,11 @@ angle::Result TextureGL::syncVirtualMipchain(const gl::Context *context)
             }
         }
 
-        // 2. Always allocate a fresh newTex.id with immutable glTexStorage* for [baseLevel,
-        // baseLevel + validLevels). Never allocate glTexStorage* in-place on mTextureID even when
-        // oldMipchainLevels == 0, because mTextureID may already be natively attached to an FBO via
-        // the undefined-level fallback in getNativeLevelTarget (https://crbug.com/577360319).
+        // 2. Always allocate a fresh newTex.id with immutable (or emulated immutable, see
+        // allocateTexStorage()) storage for [baseLevel, baseLevel + validLevels). Never allocate
+        // storage in-place on mTextureID even when oldMipchainLevels == 0, because mTextureID may
+        // already be natively attached to an FBO via the undefined-level fallback in
+        // getNativeLevelTarget (https://crbug.com/577360319).
         ScopedTextureGL newTex(stateManager);
         ANGLE_GL_TRY(context, functions->genTextures(1, &newTex.id));
         ANGLE_TRY(
@@ -1193,8 +1290,7 @@ angle::Result TextureGL::syncVirtualMipchain(const gl::Context *context)
                         gl::IsCubeMapFaceTarget(target) ? gl::TextureTarget::_2D : target;
                     ANGLE_TRY(copyBetweenNativeLevels(context, vLevel.texID, srcTarget, 0,
                                                       newTex.id, target, dstLevel, vLevel));
-                    stateManager->deleteTexture(vLevel.texID);
-                    vLevel.texID = 0;
+                    mergedLevelIndices.push_back(idx);
                     if (!gl::IsCubeMapFaceTarget(target) &&
                         features.copyImageSubData3DFailsOnTailMipLevels.enabled &&
                         (mState.hasBeenBoundAsAttachment() || mState.hasBeenBoundAsImage()))
@@ -1225,16 +1321,15 @@ angle::Result TextureGL::syncVirtualMipchain(const gl::Context *context)
             }
         }
 
-        if (mState.hasBeenBoundAsAttachment())
-        {
-            stateManager->flushBeforeAttachmentReallocation();
-        }
-        stateManager->deleteTexture(oldTextureID);
+        deleteMergedTextures(oldTextureID);
         mTextureID = newTex.release();
 
-        mAppliedSwizzle                 = gl::SwizzleState();
-        mAppliedSampler                 = gl::SamplerState::CreateDefaultForTarget(getType());
-        mAppliedMaxLevel                = gl::kInitialMaxLevel;
+        mAppliedSwizzle  = gl::SwizzleState();
+        mAppliedSampler  = gl::SamplerState::CreateDefaultForTarget(getType());
+        mAppliedMaxLevel = EmulatesImmutableTexStorage(functions, features, getType(),
+                                                       gl::GetSizedInternalFormatInfo(baseFormat))
+                               ? static_cast<GLuint>(validLevels - 1)
+                               : gl::kInitialMaxLevel;
         mAppliedDepthStencilTextureMode = GL_DEPTH_COMPONENT;
         mLocalDirtyBits |= mAllModifiedDirtyBits;
         if (mLocalDirtyBits.any())
@@ -3384,6 +3479,13 @@ angle::Result TextureGL::setStorage(const gl::Context *context,
 
         ANGLE_TRY(allocateTexStorage(context, mTextureID, type, levels,
                                      texStorageFormat.internalFormat, size));
+        if (EmulatesImmutableTexStorage(
+                functions, features, type,
+                gl::GetSizedInternalFormatInfo(texStorageFormat.internalFormat)))
+        {
+            // allocateTexStorage() limited the max level to the allocated levels.
+            mAppliedMaxLevel = static_cast<GLuint>(levels - 1);
+        }
 
         VirtualMipChain &mipChain = mVirtualMipChain.emplace(mLevelInfo.size());
         mipChain.baseLevel        = 0;
@@ -3713,6 +3815,9 @@ angle::Result TextureGL::setStorageExternalMemory(const gl::Context *context,
     ASSERT(createFlags == std::numeric_limits<uint32_t>::max());
     ASSERT(usageFlags == std::numeric_limits<uint32_t>::max());
     ASSERT(imageCreateInfoPNext == nullptr);
+
+    // TODO(crbug.com/599490439): Handle a virtual mipchain of virtualizeBaseLevelAndMipchain, as
+    // setStorage() does.
 
     const FunctionsGL *functions      = GetFunctionsGL(context);
     StateManagerGL *stateManager      = GetStateManagerGL(context);
@@ -4676,7 +4781,7 @@ angle::Result TextureGL::syncState(const gl::Context *context,
                 {
                     clampedMaxLevel = mState.getLastConsistentMipLevel(clampedMaxLevel);
                 }
-                const GLuint targetMaxLevel =
+                const GLuint nativeMaxLevel =
                     mVirtualMipChain.has_value()
                         ? ((mState.getEffectiveMaxLevel() == gl::kInitialMaxLevel)
                                ? gl::kInitialMaxLevel
@@ -4685,6 +4790,8 @@ angle::Result TextureGL::syncState(const gl::Context *context,
                                                             mVirtualMipChain->baseLevel)
                                       : 0))
                         : clampedMaxLevel;
+                const GLuint targetMaxLevel =
+                    clampNativeMaxLevelToEmulatedStorage(context, nativeMaxLevel);
                 if (mAppliedMaxLevel != targetMaxLevel)
                 {
                     mAppliedMaxLevel = targetMaxLevel;
