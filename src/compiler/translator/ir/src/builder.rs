@@ -1068,43 +1068,9 @@ impl Builder {
             || decorations.has(Decoration::Shared))
     }
 
-    fn built_in_is_output(&self, built_in: BuiltIn) -> bool {
-        // gl_PrimitiveID is an output in geometry shaders, but input in tessellation and fragment
-        // shaders.  gl_Layer is an output in geometry shaders, but input in vertex shaders (for
-        // multiview).
-        //
-        // gl_ClipDistance and gl_CullDistance are inputs in fragment shader, output otherwise.
-        //
-        // gl_TessLevelOuter and gl_TessLevelInner are outputs in tessellation control shaders, but
-        // input in tessellation evaluation shaders.
-        match built_in {
-            BuiltIn::FragColor
-            | BuiltIn::FragData
-            | BuiltIn::FragDepth
-            | BuiltIn::SecondaryFragColorEXT
-            | BuiltIn::SecondaryFragDataEXT
-            | BuiltIn::SampleMask
-            | BuiltIn::Position
-            | BuiltIn::PointSize
-            | BuiltIn::PrimitiveShadingRateEXT
-            | BuiltIn::BoundingBoxOES
-            | BuiltIn::PerVertexOut => true,
-            BuiltIn::PrimitiveID | BuiltIn::LayerOut => {
-                self.ir.meta.get_shader_type() == ShaderType::Geometry
-            }
-            BuiltIn::ClipDistance | BuiltIn::CullDistance => {
-                self.ir.meta.get_shader_type() != ShaderType::Fragment
-            }
-            BuiltIn::TessLevelOuter | BuiltIn::TessLevelInner => {
-                self.ir.meta.get_shader_type() == ShaderType::TessellationControl
-            }
-            _ => false,
-        }
-    }
-
     fn variable_is_output(&self, decorations: &Decorations, built_in: Option<BuiltIn>) -> bool {
         decorations.has(Decoration::Output)
-            || built_in.is_some_and(|built_in| self.built_in_is_output(built_in))
+            || built_in.is_some_and(|built_in| built_in.is_output(self.ir.meta.get_shader_type()))
     }
 
     // Internal helper to declare a new variable.

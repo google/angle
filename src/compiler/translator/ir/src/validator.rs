@@ -99,6 +99,8 @@
 //     validate_glsl_result_precision_and_propagation_rules()
 //   - Check for invalid texture* combinations, like non-shadow samplers with TextureCompare ops, or
 //     is_proj is false for cubemaps: validate_sampler_operand_is_compatable_with_textureop()
+//   - Validate that read-only built-ins are never written to:
+//     validate_no_writes_to_read_only_built_ins()
 //
 // Functions:
 //   - Check that function parameter variables don't have an initializer:
@@ -112,7 +114,6 @@
 //   - Validate built-ins that accept an out or inout parameter, that the corresponding parameter is
 //     passed a Pointer at the call site.  For that matter, do the same for user function calls too.
 //   - Field names must not be empty, unless for built-ins for which it they must be empty.
-//   - Validate that read-only built-ins are never written to.
 
 use crate::ir::*;
 use crate::traverser::BlockKind;
@@ -2898,6 +2899,7 @@ impl<'a> Validator<'a> {
                 self.validate_no_identity_swizzles(opcode);
                 self.validate_sampler_operand_is_compatible_with_textureop(opcode);
                 self.validate_instruction_operand_and_result_type(opcode, result);
+                self.validate_no_writes_to_read_only_built_ins(opcode);
             },
         );
     }
@@ -6041,5 +6043,36 @@ impl<'a> Validator<'a> {
                 ));
             }
         }
+    }
+
+    fn validate_no_writes_to_read_only_built_ins(&self, opcode: &OpCode) {
+        util::inspect_pointer_access(&self.ir.meta, &mut (), opcode, &|_, pointer, access| {
+            // only check instructions that write to a variable
+            if access == util::PointerAccess::Read {
+                return;
+            }
+
+            // trace pointer id back to its base variable
+            // if it's a register we need to trace back to the instruction that produced it
+            let Some(variable_id) = util::trace_back_to_variable(&self.ir.meta, pointer.id) else {
+                self.on_error(format_args!(
+                    "invalid instruction {:?}: cannot trace pointer {:?} to a variable",
+                    opcode, pointer
+                ));
+            };
+
+            let variable = self.ir.meta.get_variable(variable_id);
+            let Some(built_in) = variable.built_in else {
+                return;
+            };
+
+            // check built-in is read-only
+            if !built_in.is_output(self.ir.meta.get_shader_type()) {
+                self.on_error(format_args!(
+                    "invalid instruction {:?}: invalid write to read-only built-in {:?}",
+                    opcode, built_in
+                ));
+            }
+        });
     }
 }

@@ -1881,6 +1881,38 @@ pub enum BuiltIn {
     BoundingBoxOES,
 }
 
+impl BuiltIn {
+    pub fn is_output(self, shader_type: ShaderType) -> bool {
+        // gl_PrimitiveID is an output in geometry shaders, but input in tessellation and fragment
+        // shaders.
+        //
+        // gl_ClipDistance and gl_CullDistance are inputs in fragment shader, output otherwise.
+        //
+        // gl_TessLevelOuter and gl_TessLevelInner are outputs in tessellation control shaders, but
+        // input in tessellation evaluation shaders.
+        match self {
+            BuiltIn::FragColor
+            | BuiltIn::FragData
+            | BuiltIn::FragDepth
+            | BuiltIn::SecondaryFragColorEXT
+            | BuiltIn::SecondaryFragDataEXT
+            | BuiltIn::SampleMask
+            | BuiltIn::Position
+            | BuiltIn::PointSize
+            | BuiltIn::PrimitiveShadingRateEXT
+            | BuiltIn::LayerOut
+            | BuiltIn::BoundingBoxOES
+            | BuiltIn::PerVertexOut => true,
+            BuiltIn::PrimitiveID => shader_type == ShaderType::Geometry,
+            BuiltIn::ClipDistance | BuiltIn::CullDistance => shader_type != ShaderType::Fragment,
+            BuiltIn::TessLevelOuter | BuiltIn::TessLevelInner => {
+                shader_type == ShaderType::TessellationControl
+            }
+            _ => false,
+        }
+    }
+}
+
 // Whether a function parameter is `in`, `out` or `inout`.
 #[derive(Copy, Clone, PartialEq)]
 #[cfg_attr(debug_assertions, derive(Debug))]
