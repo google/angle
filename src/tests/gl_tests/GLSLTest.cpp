@@ -26267,6 +26267,58 @@ void main()
     ASSERT_GL_NO_ERROR();
 }
 
+// Make sure `out` parameters and local variables are still zero-initialized in functions that are
+// monomorphized (such as functions taking pixel local storage arguments).
+TEST_P(GLSLTest_ES3_InitShaderVariables, OutParamAndLocalInMonomorphizedFunction)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_ANGLE_shader_pixel_local_storage"));
+
+    constexpr char kFS[] = R"(#version 300 es
+#extension GL_ANGLE_shader_pixel_local_storage : require
+precision highp float;
+uniform int zero;
+layout(binding=0, rgba8) uniform highp pixelLocalANGLE pls;
+out vec4 color;
+void f(highp pixelLocalANGLE p, out float r, out float g)
+{
+    r += 0.25;
+    float x;
+    x += 0.25;
+    g = x;
+    pixelLocalStoreANGLE(p, vec4(0.0));
+}
+void main()
+{
+    color = vec4(0.5);
+    for (int i = 0; i < 3 + zero; ++i)
+    {
+        f(pls, color.r, color.g);
+    }
+}
+)";
+
+    GLTexture colorTexture;
+    glBindTexture(GL_TEXTURE_2D, colorTexture);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, getWindowWidth(), getWindowHeight());
+
+    GLFramebuffer fbo;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTexture, 0);
+    glFramebufferMemorylessPixelLocalStorageANGLE(0, GL_RGBA8, GL_NONE);
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+
+    glDisable(GL_DITHER);
+    const GLenum loadOp  = GL_LOAD_OP_ZERO_ANGLE;
+    const GLenum storeOp = GL_DONT_CARE;
+    glBeginPixelLocalStorageANGLE(1, &loadOp);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    glEndPixelLocalStorageANGLE(1, &storeOp);
+
+    EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(64, 64, 128, 128), 1);
+    ASSERT_GL_NO_ERROR();
+}
+
 // Variable declared in switch case that is never executed should be initialized
 TEST_P(GLSLTest_ES3_InitShaderVariables, UninitializedVariableInCase)
 {

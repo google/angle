@@ -129,8 +129,9 @@ struct DuplicateBlockContext<'a, 'b, 'c> {
     register_map: &'c mut HashMap<RegisterId, RegisterId>,
 }
 
-// Duplicate a variable, helper for monomorphization and block duplication.
+// Duplicate a variable, preserving its attributes and zero-initialization requirement.
 pub fn duplicate_variable(ir_meta: &mut IRMeta, variable_id: VariableId) -> VariableId {
+    let needs_zero_init = ir_meta.variable_needs_zero_initialization(variable_id);
     let variable = ir_meta.get_variable(variable_id);
     let replacement = Variable::new(
         variable.name.clone(),
@@ -142,7 +143,11 @@ pub fn duplicate_variable(ir_meta: &mut IRMeta, variable_id: VariableId) -> Vari
         variable.initializer,
         variable.scope,
     );
-    ir_meta.add_variable(replacement)
+    let replacement_id = ir_meta.add_variable(replacement);
+    if needs_zero_init {
+        ir_meta.require_variable_zero_initialization(replacement_id);
+    }
+    replacement_id
 }
 
 // Duplicate a block (including its sub-blocks) with new temp ids.  This is useful for example

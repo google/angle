@@ -191,10 +191,12 @@ impl DeclaredVarTracker {
         self.declared_vars_in_current_scope.push(HashSet::new());
     }
 
-    fn declare_vars(&mut self, declared_vars: &[VariableId]) {
-        let current_scope = self.declared_vars_in_current_scope.last_mut().unwrap();
+    fn declare_vars<'a>(&mut self, declared_vars: &[VariableId], validator: &Validator<'a>) {
         for var in declared_vars {
-            current_scope.insert(var.id);
+            if self.is_variable_declared(*var) {
+                validator.on_error(format_args!("duplicate variable declaration {:?}", var));
+            }
+            self.declared_vars_in_current_scope.last_mut().unwrap().insert(var.id);
         }
     }
 
@@ -1182,7 +1184,7 @@ impl<'a> Validator<'a> {
         block: &Block,
     ) {
         // push the block variable to vars_declared
-        vars_declared_map.declare_vars(&block.variables);
+        vars_declared_map.declare_vars(&block.variables, self);
 
         // Validate variable used in each instructions
         for instruction in &block.instructions {
@@ -3149,15 +3151,12 @@ impl<'a> Validator<'a> {
             }
 
             &OpCode::Call(function_id, ref args) => {
-                let param_directions = self
-                    .ir
-                    .meta
-                    .get_function(function_id)
-                    .params
-                    .iter()
-                    .map(|param| param.direction);
-                args.iter().zip(param_directions).for_each(|(&arg, direction)| {
-                    match direction {
+                let params = &self.ir.meta.get_function(function_id).params;
+                if args.len() != params.len() {
+                    self.on_error(format_args!("invalid Call arg count"));
+                }
+                for (&arg, param) in args.iter().zip(params.iter()) {
+                    match param.direction {
                         FunctionParamDirection::InputOutput | FunctionParamDirection::Output => {
                             // `out` and `in out` parameters are always pointers.
                             validate_operand_is_pointer(arg);
@@ -3165,8 +3164,8 @@ impl<'a> Validator<'a> {
                         FunctionParamDirection::Input => {
                             // `in` parameter could be pointer or value.
                         }
-                    };
-                });
+                    }
+                }
             }
 
             // Texture instructions take value operands only.
