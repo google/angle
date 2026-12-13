@@ -11,6 +11,7 @@
 #include "common/utilities.h"
 #include "libANGLE/Context.h"
 #include "libANGLE/Display.h"
+#include "libANGLE/renderer/gl/ContextGL.h"
 #include "libANGLE/renderer/gl/FunctionsGL.h"
 #include "libANGLE/renderer/gl/RenderbufferGL.h"
 #include "libANGLE/renderer/gl/StateManagerGL.h"
@@ -18,6 +19,7 @@
 #include "libANGLE/renderer/gl/egl/ContextEGL.h"
 #include "libANGLE/renderer/gl/egl/ExternalImageSiblingEGL.h"
 #include "libANGLE/renderer/gl/egl/FunctionsEGL.h"
+#include "libANGLE/renderer/gl/renderergl_utils.h"
 
 namespace rx
 {
@@ -62,9 +64,19 @@ egl::Error ImageEGL::initialize(const egl::Display *display)
         TextureGL *textureGL = GetImplAs<TextureGL>(texture);
         if (mGLContext != nullptr)
         {
+            // TODO(crbug.com/599490924): mGLContext may not be current.
             // Ensure any pending base level change or virtual mipchain sync is applied before
             // querying the native texture ID and level for the EGLImage source.
             (void)textureGL->setBaseLevel(mGLContext, texture->getState().getEffectiveBaseLevel());
+
+            // Syncing the virtual mipchain can copy levels into a new native texture.  Submit that
+            // work before the EGLImage is created: other contexts only see it once it is flushed,
+            // and the image can be used or destroyed on threads where this context is not current,
+            // where some drivers (such as Qualcomm's) refuse to flush it implicitly.
+            if (GetFeaturesGL(mGLContext).virtualizeBaseLevelAndMipchain.enabled)
+            {
+                (void)GetImplAs<ContextGL>(mGLContext)->flush(mGLContext);
+            }
         }
 
         TextureGL::NativeLevelTarget nlt = textureGL->getNativeLevelTarget(
