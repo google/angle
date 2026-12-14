@@ -51,6 +51,7 @@ angle_unittests_sources = [
   "../libANGLE/Program_unittest.cpp",
   "../libANGLE/ResourceManager_unittest.cpp",
   "../libANGLE/ResourceMap_unittest.cpp",
+  "../libANGLE/ShareGroup_unittest.cpp",
   "../libANGLE/SizedMRUCache_unittest.cpp",
   "../libANGLE/Stream_unittest.cpp",
   "../libANGLE/Surface_unittest.cpp",

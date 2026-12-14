@@ -402,6 +402,14 @@ class ThreadSafeDisplay : public LabeledObject, public angle::NonCopyable
 
     bool isValidContext(gl::ContextID contextID) const;
 
+    // Looks up a context without taking a reference.  Callers (such as GL_ANGLE_explicit_context
+    // *ContextANGLE entry points) must ensure the context stays alive for the duration of the call;
+    // EGL entry points must use getContextRef() instead.
+    ANGLE_INLINE gl::Context *getContextNoRef(gl::ContextID contextID) const
+    {
+        return mState.contextMap.find(contextID);
+    }
+
     // Looks up a context and references it, so that it stays alive, and in the context map, even
     // if another thread destroys it, while the returned ScopedContextRef does.  The EGL entry
     // points that take a context handle hold one until they return, and pass the context on

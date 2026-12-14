@@ -146,7 +146,7 @@ ANGLE_INLINE Context *GetContext(GLeglDisplayANGLE dpy, GLeglContextANGLE ctx)
     egl::Display *dpyPacked = egl::PackParam<egl::Display *>(static_cast<EGLDisplay>(dpy));
     ASSERT(dpyPacked);
     ContextID ctxPacked = egl::PackParam<ContextID>(static_cast<EGLContext>(ctx));
-    return dpyPacked->getContextRef(ctxPacked).get();
+    return dpyPacked->getContextNoRef(ctxPacked);
 }
 
 ANGLE_INLINE Context *GetValidContext(GLeglDisplayANGLE dpy, GLeglContextANGLE ctx)

@@ -10,12 +10,14 @@
 #ifndef LIBANGLE_SHAREGROUP_H_
 #define LIBANGLE_SHAREGROUP_H_
 
+#include <array>
+#include <atomic>
 #include <mutex>
 #include <type_traits>
 #include <vector>
 
-#include "common/FastVector.h"
 #include "common/SimpleMutex.h"
+#include "common/hash_containers.h"
 #include "libANGLE/Context.h"
 #include "libANGLE/ObjectMap.h"
 
@@ -90,9 +92,51 @@ class [[nodiscard]] ScopedContextRef final
 // valid, e.g. while it is still current on a thread.  The map's mutex makes looking up and
 // referencing a Context, marking it destroyed, and dropping the last reference to it, atomic with
 // respect to each other.
-class ContextMap final : public priv::ObjectMap<gl::Context, angle::SimpleMutex>
+class ContextMap final : angle::NonCopyable
 {
   public:
+    static constexpr GLuint kFastContextCount = 256;
+
+    bool empty() const
+    {
+        std::lock_guard<angle::SimpleMutex> lock(mMutex);
+        return mObjects.empty();
+    }
+
+    ANGLE_INLINE gl::Context *find(gl::ContextID handle) const
+    {
+        if (ANGLE_LIKELY(handle.value < kFastContextCount))
+        {
+            return mFastLookup[handle.value].load(std::memory_order_acquire);
+        }
+        std::lock_guard<angle::SimpleMutex> lock(mMutex);
+        auto iter = mObjects.find(handle.value);
+        return iter != mObjects.end() ? iter->second : nullptr;
+    }
+
+    void insert(gl::ContextID handle, gl::Context *context)
+    {
+        std::lock_guard<angle::SimpleMutex> lock(mMutex);
+        ASSERT(handle.value != 0);
+        const auto [iter, inserted] = mObjects.emplace(handle.value, context);
+        ASSERT(inserted);
+        if (inserted)
+        {
+            setFastLookupLocked(handle.value, context);
+        }
+    }
+
+    bool erase(gl::ContextID handle)
+    {
+        std::lock_guard<angle::SimpleMutex> lock(mMutex);
+        if (mObjects.erase(handle.value) == 0)
+        {
+            return false;
+        }
+        setFastLookupLocked(handle.value, nullptr);
+        return true;
+    }
+
     ScopedContextRef getContextRef(ThreadSafeDisplay *display, gl::ContextID handle) const
     {
         std::lock_guard<angle::SimpleMutex> lock(mMutex);
@@ -134,7 +178,9 @@ class ContextMap final : public priv::ObjectMap<gl::Context, angle::SimpleMutex>
         {
             return false;
         }
-        mObjects.erase(context->id().value);
+        const GLuint id = context->id().value;
+        setFastLookupLocked(id, nullptr);
+        mObjects.erase(id);
         return true;
     }
 
@@ -150,6 +196,7 @@ class ContextMap final : public priv::ObjectMap<gl::Context, angle::SimpleMutex>
             if (iter != mObjects.end())
             {
                 mInvalidContexts.push_back(iter->second);
+                setFastLookupLocked(iter->first, nullptr);
                 mObjects.erase(iter);
             }
         }
@@ -165,6 +212,7 @@ class ContextMap final : public priv::ObjectMap<gl::Context, angle::SimpleMutex>
             if (iter->second->getRefCount() == 0)
             {
                 mInvalidContexts.push_back(iter->second);
+                setFastLookupLocked(iter->first, nullptr);
                 mObjects.erase(iter++);
             }
             else
@@ -215,6 +263,21 @@ class ContextMap final : public priv::ObjectMap<gl::Context, angle::SimpleMutex>
     }
 
   private:
+    void setFastLookupLocked(GLuint id, gl::Context *context)
+    {
+        if (id < kFastContextCount)
+        {
+            mFastLookup[id].store(context, std::memory_order_release);
+        }
+    }
+
+    mutable angle::SimpleMutex mMutex;
+    angle::HashMap<GLuint, gl::Context *> mObjects;
+
+    // Lock-free fast-path mirror of |mObjects| for the first |kFastContextCount| context IDs.
+    // Avoids locking |mMutex| and hashing on every explicit-context (*ContextANGLE) GL call
+    // (~8-9% CPU on tough_webgl).
+    std::array<std::atomic<gl::Context *>, kFastContextCount> mFastLookup = {};
     std::vector<gl::Context *> mInvalidContexts;
 };
 
