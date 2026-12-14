@@ -6,12 +6,13 @@
 
 // SystemInfo_macos.mm: implementation of the macOS-specific parts of SystemInfo.h
 
-#include "common/unsafe_buffers.h"
 #include "gpu_info_util/SystemInfo_internal.h"
 
 #import <Cocoa/Cocoa.h>
 #import <IOKit/IOKitLib.h>
 #import <Metal/Metal.h>
+
+#include <array>
 
 #include "common/apple_platform_utils.h"
 
@@ -55,14 +56,19 @@ bool GetEntryProperty(io_registry_entry_t entry, CFStringRef name, uint32_t *val
 // Gathers the vendor and device IDs for GPUs listed in the IORegistry.
 void GetIORegistryDevices(std::vector<GPUDeviceInfo> *devices)
 {
-    constexpr uint32_t kNumServices         = 2;
-    const char *kServiceNames[kNumServices] = {"IOGraphicsAccelerator2", "AGXAccelerator"};
-    const bool kServiceIsGraphicsAccelerator2[kNumServices] = {true, false};
-    for (uint32_t i = 0; i < kNumServices; ++i)
+    struct Service
+    {
+        const char *name;
+        bool isGraphicsAccelerator2;
+    };
+    constexpr std::array kServices = {
+        Service{"IOGraphicsAccelerator2", true},
+        Service{"AGXAccelerator", false},
+    };
+    for (const Service &service : kServices)
     {
         // matchDictionary will be consumed by IOServiceGetMatchingServices, no need to release it.
-        CFMutableDictionaryRef matchDictionary =
-            ANGLE_UNSAFE_TODO(IOServiceMatching(kServiceNames[i]));
+        CFMutableDictionaryRef matchDictionary = IOServiceMatching(service.name);
 
         io_iterator_t entryIterator;
         if (IOServiceGetMatchingServices(kIOMainPortDefault, matchDictionary, &entryIterator) !=
@@ -86,7 +92,7 @@ void GetIORegistryDevices(std::vector<GPUDeviceInfo> *devices)
             }
 
             io_registry_entry_t queryEntry = entry;
-            if (ANGLE_UNSAFE_TODO(kServiceIsGraphicsAccelerator2[i]))
+            if (service.isGraphicsAccelerator2)
             {
                 // If the matching entry is an IOGraphicsAccelerator2, get the parent entry that
                 // will be the IOPCIDevice which holds vendor-id and device-id
@@ -108,7 +114,7 @@ void GetIORegistryDevices(std::vector<GPUDeviceInfo> *devices)
                 continue;
             }
             // AGXAccelerator entries only provide a vendor ID.
-            if (ANGLE_UNSAFE_TODO(kServiceIsGraphicsAccelerator2[i]))
+            if (service.isGraphicsAccelerator2)
             {
                 if (!GetEntryProperty(queryEntry, CFSTR("class-code"), &classCode))
                 {

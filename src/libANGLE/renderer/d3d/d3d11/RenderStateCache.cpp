@@ -8,12 +8,12 @@
 // state objects.
 
 #include "libANGLE/renderer/d3d/d3d11/RenderStateCache.h"
-#include "common/unsafe_buffers.h"
 
 #include <float.h>
 
 #include "common/Color.h"
 #include "common/debug.h"
+#include "common/span.h"
 #include "libANGLE/Context.h"
 #include "libANGLE/Framebuffer.h"
 #include "libANGLE/FramebufferAttachment.h"
@@ -156,9 +156,10 @@ angle::Result RenderStateCache::getBlendState(const gl::Context *context,
     // feature level. Given that we do not expose GL entrypoints that set per-buffer blend states on
     // systems lower than FL10_1, this array will be always valid.
 
+    const angle::Span renderTargets(blendDesc.RenderTarget);
     for (size_t i = 0; i < blendStateExt.getDrawBufferCount(); i++)
     {
-        D3D11_RENDER_TARGET_BLEND_DESC &rtDesc = ANGLE_UNSAFE_TODO(blendDesc.RenderTarget[i]);
+        D3D11_RENDER_TARGET_BLEND_DESC &rtDesc = renderTargets[i];
 
         if (blendStateExt.getEnabledMask().test(i))
         {

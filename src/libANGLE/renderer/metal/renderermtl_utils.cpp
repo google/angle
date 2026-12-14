@@ -9,6 +9,9 @@
 
 #include "libANGLE/renderer/metal/renderermtl_utils.h"
 #include "common/unsafe_buffers.h"
+
+#include <array>
+
 #include "libANGLE/renderer/renderer_utils.h"
 
 namespace rx
@@ -41,8 +44,7 @@ void ExpandMatrix(T *target, const GLfloat *value)
 {
     static_assert(colsSrc <= colsDst && rowsSrc <= rowsDst, "Can only expand!");
 
-    constexpr int kDstFlatSize = colsDst * rowsDst;
-    T staging[kDstFlatSize]    = {0};
+    std::array<T, colsDst * rowsDst> staging = {};
 
     for (int r = 0; r < rowsSrc; r++)
     {
@@ -51,11 +53,11 @@ void ExpandMatrix(T *target, const GLfloat *value)
             int srcIndex = GetFlattenedIndex<colsSrc, rowsSrc, IsSrcColumnMajor>(c, r);
             int dstIndex = GetFlattenedIndex<colsDst, rowsDst, IsDstColumnMajor>(c, r);
 
-            ANGLE_UNSAFE_TODO(staging[dstIndex] = static_cast<T>(value[srcIndex]));
+            staging[dstIndex] = static_cast<T>(ANGLE_UNSAFE_TODO(value[srcIndex]));
         }
     }
 
-    ANGLE_UNSAFE_TODO(memcpy(target, staging, kDstFlatSize * sizeof(T)));
+    ANGLE_UNSAFE_TODO(memcpy(target, staging.data(), sizeof(staging)));
 }
 
 template <bool IsSrcColumMajor,

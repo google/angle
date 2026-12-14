@@ -12,6 +12,7 @@
 #include <cstring>
 
 #include "common/debug.h"
+#include "common/span.h"
 
 namespace
 {
@@ -45,9 +46,10 @@ bool ANGLE_APIENTRY ANGLEGetDisplayPlatform(angle::EGLDisplayType display,
         return false;
     }
 
+    const angle::Span expectedNames(angle::g_PlatformMethodNames);
     for (unsigned int nameIndex = 0; nameIndex < methodNameCount; ++nameIndex)
     {
-        const char *expectedName = ANGLE_UNSAFE_TODO(angle::g_PlatformMethodNames[nameIndex]);
+        const char *expectedName = expectedNames[nameIndex];
         const char *actualName   = ANGLE_UNSAFE_TODO(methodNames[nameIndex]);
 
         // Skip deprecated methods.  The names of these methods start with |placeholder|.

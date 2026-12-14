@@ -13,10 +13,10 @@
 
 #import <Metal/Metal.h>
 
+#include <array>
 #include <unordered_map>
 
 #include "common/hash_utils.h"
-#include "common/unsafe_buffers.h"
 #include "libANGLE/State.h"
 #include "libANGLE/angletypes.h"
 #include "libANGLE/renderer/metal/mtl_common.h"
@@ -320,8 +320,8 @@ struct VertexDesc
     constexpr bool operator==(const VertexDesc &rhs) const;
     size_t hash() const;
 
-    VertexAttributeDesc attributes[kMaxVertexAttribs];
-    VertexBufferLayoutDesc layouts[kMaxVertexAttribs];
+    std::array<VertexAttributeDesc, kMaxVertexAttribs> attributes;
+    std::array<VertexBufferLayoutDesc, kMaxVertexAttribs> layouts;
 
     uint16_t numAttribs       = 0;
     uint16_t numBufferLayouts = 0;
@@ -338,14 +338,14 @@ constexpr inline bool VertexDesc::operator==(const VertexDesc &rhs) const
     }
     for (uint8_t i = 0; i < numAttribs; ++i)
     {
-        if (ANGLE_UNSAFE_TODO(attributes[i] != rhs.attributes[i]))
+        if (attributes[i] != rhs.attributes[i])
         {
             return false;
         }
     }
     for (uint8_t i = 0; i < numBufferLayouts; ++i)
     {
-        if (ANGLE_UNSAFE_TODO(layouts[i] != rhs.layouts[i]))
+        if (layouts[i] != rhs.layouts[i])
         {
             return false;
         }
@@ -360,11 +360,11 @@ inline size_t VertexDesc::hash() const
     angle::HashCombine(hash, numBufferLayouts);
     for (uint8_t i = 0; i < numAttribs; ++i)
     {
-        angle::HashCombine(hash, ANGLE_UNSAFE_TODO(attributes[i]));
+        angle::HashCombine(hash, attributes[i]);
     }
     for (uint8_t i = 0; i < numBufferLayouts; ++i)
     {
-        angle::HashCombine(hash, ANGLE_UNSAFE_TODO(layouts[i]));
+        angle::HashCombine(hash, layouts[i]);
     }
     return hash;
 }

@@ -14,7 +14,6 @@
 
 #import "common/debug.h"
 #import "common/gl/cgl/FunctionsCGL.h"
-#include "common/unsafe_buffers.h"
 #import "libANGLE/Context.h"
 #import "libANGLE/renderer/gl/FramebufferGL.h"
 #import "libANGLE/renderer/gl/RendererGL.h"
@@ -192,12 +191,12 @@ WindowSurfaceCGL::~WindowSurfaceCGL()
         mSwapLayer = nil;
     }
 
-    for (size_t i = 0; i < ArraySize(mSwapState.textures); ++i)
+    for (SharedSwapState::SwapTexture &swapTexture : mSwapState.textures)
     {
-        if (ANGLE_UNSAFE_TODO(mSwapState.textures[i].texture) != 0)
+        if (swapTexture.texture != 0)
         {
-            mStateManager->deleteTexture(ANGLE_UNSAFE_TODO(mSwapState.textures[i].texture));
-            ANGLE_UNSAFE_TODO(mSwapState.textures[i].texture) = 0;
+            mStateManager->deleteTexture(swapTexture.texture);
+            swapTexture.texture = 0;
         }
     }
 }
@@ -210,16 +209,15 @@ egl::Error WindowSurfaceCGL::initialize(const egl::ThreadSafeDisplay *display)
     unsigned width   = size.width;
     unsigned height  = size.height;
 
-    for (size_t i = 0; i < ArraySize(mSwapState.textures); ++i)
+    for (SharedSwapState::SwapTexture &swapTexture : mSwapState.textures)
     {
-        mFunctions->genTextures(1, ANGLE_UNSAFE_TODO(&mSwapState.textures[i].texture));
-        mStateManager->bindTexture(gl::TextureType::_2D,
-                                   ANGLE_UNSAFE_TODO(mSwapState.textures[i].texture));
+        mFunctions->genTextures(1, &swapTexture.texture);
+        mStateManager->bindTexture(gl::TextureType::_2D, swapTexture.texture);
         mFunctions->texImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
                                GL_UNSIGNED_BYTE, nullptr);
-        ANGLE_UNSAFE_TODO(mSwapState.textures[i].width)  = width;
-        ANGLE_UNSAFE_TODO(mSwapState.textures[i].height) = height;
-        ANGLE_UNSAFE_TODO(mSwapState.textures[i].swapId) = 0;
+        swapTexture.width  = width;
+        swapTexture.height = height;
+        swapTexture.swapId = 0;
     }
     mSwapState.beingRendered  = &mSwapState.textures[0];
     mSwapState.lastRendered   = &mSwapState.textures[1];

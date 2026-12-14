@@ -13,6 +13,7 @@
 #include "libANGLE/queryutils.h"
 
 #include <algorithm>
+#include <array>
 
 #include "common/utilities.h"
 
@@ -639,7 +640,7 @@ template <typename ParamType, typename CurrentDataType, size_t CurrentValueCount
 void QueryVertexAttribBase(const VertexAttribute &attrib,
                            const VertexBinding &binding,
                            const Buffer *buffer,
-                           const CurrentDataType (&currentValueData)[CurrentValueCount],
+                           const std::array<CurrentDataType, CurrentValueCount> &currentValueData,
                            GLenum pname,
                            ParamType *params)
 {

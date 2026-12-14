@@ -9,6 +9,8 @@
 #ifndef LIBANGLE_VERTEXATTRIBUTE_H_
 #define LIBANGLE_VERTEXATTRIBUTE_H_
 
+#include <array>
+
 #include "libANGLE/Buffer.h"
 #include "libANGLE/angletypes.h"
 #include "libANGLE/renderer/Format.h"
@@ -109,9 +111,9 @@ struct VertexAttribCurrentValueData
 {
     union
     {
-        GLfloat FloatValues[4];
-        GLint IntValues[4];
-        GLuint UnsignedIntValues[4];
+        std::array<GLfloat, 4> FloatValues;
+        std::array<GLint, 4> IntValues;
+        std::array<GLuint, 4> UnsignedIntValues;
     } Values;
     VertexAttribType Type;
 

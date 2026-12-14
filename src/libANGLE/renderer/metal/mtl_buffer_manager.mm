@@ -54,8 +54,7 @@ void BufferManager::addBufferRefToFreeLists(mtl::BufferRef &bufferRef)
 {
     int cacheIndex = storageModeToCacheIndex(bufferRef->storageMode());
     ASSERT(cacheIndex < kNumCachedStorageModes);
-    ANGLE_UNSAFE_TODO(
-        mFreeBuffers[cacheIndex].insert(BufferMap::value_type(bufferRef->size(), bufferRef)));
+    mFreeBuffers[cacheIndex].insert(BufferMap::value_type(bufferRef->size(), bufferRef));
 }
 
 void BufferManager::returnBuffer(ContextMtl *contextMtl, BufferRef &bufferRef)
@@ -195,7 +194,7 @@ angle::Result BufferManager::getBuffer(ContextMtl *contextMtl,
     if (cacheIndex < kNumCachedStorageModes)
     {
         // Buffer has a storage mode that have a cache for.
-        BufferMap &freeBuffers = ANGLE_UNSAFE_TODO(mFreeBuffers[cacheIndex]);
+        BufferMap &freeBuffers = mFreeBuffers[cacheIndex];
         auto iter              = freeBuffers.find(size);
         if (iter != freeBuffers.end())
         {

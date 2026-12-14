@@ -349,7 +349,7 @@ angle::Result VertexArrayMtl::setupDraw(const gl::Context *glContext,
         {
             if (!programActiveAttribsMask.test(v))
             {
-                ANGLE_UNSAFE_TODO(desc.attributes[v]) = {MTLVertexFormatInvalid, 0, 0};
+                desc.attributes[v] = {MTLVertexFormatInvalid, 0, 0};
                 continue;
             }
 
@@ -378,10 +378,9 @@ angle::Result VertexArrayMtl::setupDraw(const gl::Context *glContext,
             if (!attribEnabled)
             {
                 // Use default attribute
-                ANGLE_UNSAFE_TODO(desc.attributes[v]) = {
-                    currentAttribFormat,
-                    /*offset*/ v * mtl::kDefaultAttributeSize,
-                    /*bufferIndex*/ mtl::kDefaultAttribsBindingIndex};
+                desc.attributes[v] = {currentAttribFormat,
+                                      /*offset*/ v * mtl::kDefaultAttributeSize,
+                                      /*bufferIndex*/ mtl::kDefaultAttribsBindingIndex};
             }
             else
             {
@@ -389,8 +388,8 @@ angle::Result VertexArrayMtl::setupDraw(const gl::Context *glContext,
                 ASSERT(bufferIdx < mtl::kMaxVertexAttribs);
                 uint32_t bufferOffset = static_cast<uint32_t>(mCurrentArrayBufferOffsets[v]);
                 ASSERT((bufferOffset % mtl::kVertexAttribBufferStrideAlignment) == 0);
-                ANGLE_UNSAFE_TODO(desc.attributes[v]) = {mCurrentArrayBufferFormats[v]->metalFormat,
-                                                         /*offset*/ 0, bufferIdx};
+                desc.attributes[v]                 = {mCurrentArrayBufferFormats[v]->metalFormat,
+                                                      /*offset*/ 0, bufferIdx};
                 MTLVertexStepFunction stepFunction = MTLVertexStepFunctionPerVertex;
                 uint32_t stepRate                  = 1;
                 if (binding.getDivisor() != 0)
@@ -416,7 +415,7 @@ angle::Result VertexArrayMtl::setupDraw(const gl::Context *glContext,
                         ASSERT(stride % mtl::kVertexAttribBufferStrideAlignment == 0);
                     }
                 }
-                ANGLE_UNSAFE_TODO(desc.layouts[bufferIdx]) = {stepRate, stride, stepFunction};
+                desc.layouts[bufferIdx] = {stepRate, stride, stepFunction};
             }
         }  // for (v)
     }

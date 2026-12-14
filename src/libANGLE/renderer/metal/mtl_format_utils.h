@@ -13,6 +13,7 @@
 
 #import <Metal/Metal.h>
 
+#include <array>
 #include <unordered_map>
 
 #include "common/angleutils.h"
@@ -198,7 +199,7 @@ class FormatTable final : angle::NonCopyable
     std::array<Format, angle::kNumANGLEFormats> mPixelFormatTable;
     angle::HashMap<MTLPixelFormat, FormatCaps> mNativePixelFormatCapsTable;
     // One for tightly packed buffers, one for general cases.
-    std::array<VertexFormat, angle::kNumANGLEFormats> mVertexFormatTables[2];
+    std::array<std::array<VertexFormat, angle::kNumANGLEFormats>, 2> mVertexFormatTables;
 
     uint32_t mMaxSamples;
 };

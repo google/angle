@@ -13,6 +13,7 @@
 #include "common/FixedVector.h"
 #include "libANGLE/renderer/metal/mtl_resources.h"
 
+#include <array>
 #include <map>
 #include <vector>
 
@@ -100,7 +101,7 @@ class BufferManager
 
     BufferList mInUseBuffers;
 
-    BufferMap mFreeBuffers[kNumCachedStorageModes];
+    std::array<BufferMap, kNumCachedStorageModes> mFreeBuffers;
 
     // For garbage collecting expired buffer shadow copies
     size_t mContextSwitches              = 0;

@@ -453,16 +453,17 @@ void QueryContextStateGL(const FunctionsGL *functions,
             case gl::VertexAttribType::Float:
                 functions->getVertexAttribfv(
                     i, GL_CURRENT_VERTEX_ATTRIB,
-                    state->vertexAttribCurrentValues[i].Values.FloatValues);
+                    state->vertexAttribCurrentValues[i].Values.FloatValues.data());
                 break;
             case gl::VertexAttribType::Int:
-                functions->getVertexAttribIiv(i, GL_CURRENT_VERTEX_ATTRIB,
-                                              state->vertexAttribCurrentValues[i].Values.IntValues);
+                functions->getVertexAttribIiv(
+                    i, GL_CURRENT_VERTEX_ATTRIB,
+                    state->vertexAttribCurrentValues[i].Values.IntValues.data());
                 break;
             case gl::VertexAttribType::UnsignedInt:
                 functions->getVertexAttribIuiv(
                     i, GL_CURRENT_VERTEX_ATTRIB,
-                    state->vertexAttribCurrentValues[i].Values.UnsignedIntValues);
+                    state->vertexAttribCurrentValues[i].Values.UnsignedIntValues.data());
                 break;
             default:
                 UNREACHABLE();
@@ -2784,14 +2785,16 @@ void StateManagerGL::setAttributeCurrentData(size_t index,
         switch (data.Type)
         {
             case gl::VertexAttribType::Float:
-                mFunctions->vertexAttrib4fv(static_cast<GLuint>(index), data.Values.FloatValues);
+                mFunctions->vertexAttrib4fv(static_cast<GLuint>(index),
+                                            data.Values.FloatValues.data());
                 break;
             case gl::VertexAttribType::Int:
-                mFunctions->vertexAttribI4iv(static_cast<GLuint>(index), data.Values.IntValues);
+                mFunctions->vertexAttribI4iv(static_cast<GLuint>(index),
+                                             data.Values.IntValues.data());
                 break;
             case gl::VertexAttribType::UnsignedInt:
                 mFunctions->vertexAttribI4uiv(static_cast<GLuint>(index),
-                                              data.Values.UnsignedIntValues);
+                                              data.Values.UnsignedIntValues.data());
                 break;
             default:
                 UNREACHABLE();

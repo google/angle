@@ -619,7 +619,7 @@ angle::Result VertexDataManager::storeCurrentValue(
         ANGLE_TRY(buffer.reserveVertexSpace(context, attrib, binding, 1, 0, 0));
 
         const uint8_t *sourceData =
-            reinterpret_cast<const uint8_t *>(currentValue.Values.FloatValues);
+            reinterpret_cast<const uint8_t *>(currentValue.Values.FloatValues.data());
         unsigned int streamOffset;
         ANGLE_TRY(buffer.storeDynamicAttribute(context, attrib, binding, currentValue.Type, 0, 1, 0,
                                                0, &streamOffset, sourceData));

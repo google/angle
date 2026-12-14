@@ -9,6 +9,8 @@
 #ifndef LIBANGLE_RENDERER_GL_CGL_WINDOWSURFACECGL_H_
 #define LIBANGLE_RENDERER_GL_CGL_WINDOWSURFACECGL_H_
 
+#include <array>
+
 #include "libANGLE/renderer/gl/SurfaceGL.h"
 
 struct _CGLContextObject;
@@ -44,7 +46,7 @@ struct SharedSwapState
         uint64_t swapId;
     };
 
-    SwapTexture textures[3];
+    std::array<SwapTexture, 3> textures;
 
     // This code path is not going to be used by Chrome so we take the liberty
     // to use pthreads directly instead of using mutexes and condition variables

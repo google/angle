@@ -14,7 +14,7 @@
 
 #include "GLSLANG/ShaderLang.h"
 #include "common/debug.h"
-#include "common/unsafe_buffers.h"
+#include "common/span.h"
 #include "image_util/loadimage.h"
 #include "libANGLE/Display.h"
 #include "libANGLE/Query.h"
@@ -2389,8 +2389,8 @@ angle::Result ContextMtl::updateDefaultAttribute(size_t attribIndex)
 
     static_assert(kDefaultGLAttributeValueSize == mtl::kDefaultAttributeSize,
                   "Unexpected default attribute size");
-    ANGLE_UNSAFE_TODO(memcpy(mDefaultAttributes[attribIndex].values, &defaultValue.Values,
-                             mtl::kDefaultAttributeSize));
+    angle::Span(mDefaultAttributes[attribIndex].values)
+        .copy_from(angle::byte_span_from_ref(defaultValue.Values));
 
     return angle::Result::Continue;
 }

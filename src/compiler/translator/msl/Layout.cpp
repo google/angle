@@ -5,6 +5,7 @@
 //
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstring>
 #include <limits>
@@ -97,8 +98,8 @@ static Layout ScalarLayoutOf(const TType &type, Language language)
     }
 }
 
-static const size_t innerScalesPacked[]   = {0, 1, 2, 3, 4};
-static const size_t innerScalesUnpacked[] = {0, 1, 2, 4, 4};
+static constexpr std::array<size_t, 5> innerScalesPacked   = {0, 1, 2, 3, 4};
+static constexpr std::array<size_t, 5> innerScalesUnpacked = {0, 1, 2, 4, 4};
 
 Layout sh::MetalLayoutOf(const TType &type, MetalLayoutOfConfig config)
 {
@@ -156,13 +157,13 @@ Layout sh::MetalLayoutOf(const TType &type, MetalLayoutOfConfig config)
     {
         if (isPacked)
         {
-            const size_t innerScale = ANGLE_UNSAFE_TODO(innerScalesPacked[type.getNominalSize()]);
+            const size_t innerScale = innerScalesPacked[type.getNominalSize()];
             auto layout = Layout{scalarLayout.sizeOf * innerScale, scalarLayout.alignOf};
             return layout;
         }
         else
         {
-            const size_t innerScale = ANGLE_UNSAFE_TODO(innerScalesUnpacked[type.getNominalSize()]);
+            const size_t innerScale = innerScalesUnpacked[type.getNominalSize()];
             auto layout             = Layout::Both(scalarLayout.sizeOf * innerScale);
             return layout;
         }
@@ -172,7 +173,7 @@ Layout sh::MetalLayoutOf(const TType &type, MetalLayoutOfConfig config)
         ASSERT(type.isMatrix());
         ASSERT(type.getBasicType() == TBasicType::EbtFloat);
         // typeCxR <=> typeR[C]
-        const size_t innerScale = ANGLE_UNSAFE_TODO(innerScalesUnpacked[type.getRows()]);
+        const size_t innerScale = innerScalesUnpacked[type.getRows()];
         const size_t outerScale = static_cast<size_t>(type.getCols());
         const size_t n          = scalarLayout.sizeOf * innerScale;
         return {n * outerScale, n};
@@ -304,15 +305,15 @@ static Layout CommonGlslLayoutOf(const TType &type,
     {
         if (isPacked)
         {
-            const size_t sizeScale  = ANGLE_UNSAFE_TODO(innerScalesPacked[type.getNominalSize()]);
-            const size_t alignScale = ANGLE_UNSAFE_TODO(innerScalesUnpacked[type.getNominalSize()]);
+            const size_t sizeScale  = innerScalesPacked[type.getNominalSize()];
+            const size_t alignScale = innerScalesUnpacked[type.getNominalSize()];
             auto layout =
                 Layout{scalarLayout.sizeOf * sizeScale, scalarLayout.alignOf * alignScale};
             return layout;
         }
         else
         {
-            const size_t innerScale = ANGLE_UNSAFE_TODO(innerScalesUnpacked[type.getNominalSize()]);
+            const size_t innerScale = innerScalesUnpacked[type.getNominalSize()];
             auto layout             = Layout::Both(scalarLayout.sizeOf * innerScale);
             return layout;
         }
@@ -342,7 +343,7 @@ static Layout CommonGlslLayoutOf(const TType &type,
 
         outerDim *= type.getArraySizeProduct();
 
-        const size_t innerScale = ANGLE_UNSAFE_TODO(innerScalesUnpacked[innerDim]);
+        const size_t innerScale = innerScalesUnpacked[innerDim];
         const size_t n          = innerScale * scalarLayout.sizeOf;
         Layout layout           = {outerDim * n, n};
         layout.requireAlignment(baseAlignment, true);

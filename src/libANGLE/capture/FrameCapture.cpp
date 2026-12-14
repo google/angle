@@ -3859,7 +3859,7 @@ void CaptureDefaultVertexAttribs(const gl::State &replayState,
         if (!IsDefaultCurrentValue(defaultValue))
         {
             Capture(setupCalls, CaptureVertexAttrib4fv(replayState, true, attribIndex,
-                                                       defaultValue.Values.FloatValues));
+                                                       defaultValue.Values.FloatValues.data()));
         }
     }
 }

@@ -13,6 +13,8 @@
 #import <Metal/Metal.h>
 #import <mach/mach_types.h>
 
+#include <array>
+
 #include "common/Optional.h"
 #include "image_util/loadimage.h"
 #include "libANGLE/Context.h"
@@ -644,7 +646,7 @@ class ContextMtl : public ContextImpl, public mtl::Context
 
     DriverUniforms mDriverUniforms;
 
-    DefaultAttribute mDefaultAttributes[mtl::kMaxVertexAttribs];
+    std::array<DefaultAttribute, mtl::kMaxVertexAttribs> mDefaultAttributes;
 
     IncompleteTextureSet mIncompleteTextures;
     ProvokingVertexHelper mProvokingVertexHelper;
