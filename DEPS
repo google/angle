@@ -1346,17 +1346,17 @@ deps = {
   },
 
   'third_party/vulkan-deps': {
-    'url': Var('chromium_git') + '/vulkan-deps@e7ab9790adc2b16d25cdec5297e7d85dcbdb5730',
+    'url': Var('chromium_git') + '/vulkan-deps@ab2be52f15e010e2983b3c2a1403f727636c8757',
     'condition': 'not build_with_chromium',
   },
 
   'third_party/glslang/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/glslang@b55394ed24dd3777debe889e6d891b170d188697',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/glslang@235879694ac7301d493c65a14fffa07bc4eb8b02',
     'condition': 'not build_with_chromium',
   },
 
   'third_party/lunarg-vulkantools/src': {
-    'url': '{chromium_git}/external/github.com/LunarG/VulkanTools@ea3d107ed203b15e0389e26d46f9c4cbd7fded8b',
+    'url': '{chromium_git}/external/github.com/LunarG/VulkanTools@02efd19688966c7ca369a9e520fea769b9b252b2',
     'condition': 'not build_with_chromium',
   },
 
@@ -1371,7 +1371,7 @@ deps = {
   },
 
   'third_party/spirv-tools/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/SPIRV-Tools@9c5bc9d91a93e80d07d5c175b2a69ebbe8d43db0',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/SPIRV-Tools@5a794526a640cab5c77b8fd5af34a2d8768635a5',
     'condition': 'not build_with_chromium',
   },
 
@@ -1386,7 +1386,7 @@ deps = {
   },
 
   'third_party/vulkan-tools/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Tools@47610480b82aa3f15ad42029dbc6571bcfaa653d',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Tools@38b67334fdec800f76680d365c9dfc4595f1f78b',
     'condition': 'not build_with_chromium',
   },
 
@@ -1396,7 +1396,7 @@ deps = {
   },
 
   'third_party/vulkan-validation-layers/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-ValidationLayers@0c94381e612daf594fe6ac9ce418cd59080f7094',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-ValidationLayers@8f746234a8b4db6e0f1f2c24124b9135d7a4b81f',
     'condition': 'not build_with_chromium',
   },
 
