@@ -1,0 +1,16 @@
+Name: Khronos WGL Extension Header
+URL: https://github.com/KhronosGroup/OpenGL-Registry
+Version: N/A
+Date: 2014-08-11
+Update Mechanism: Static (https://crbug.com/595817563)
+License: MIT
+License File: LICENSE
+Security Critical: no
+Shipped: yes
+
+Description:
+Khronos OpenGL API Registry WGL extension header (wglext.h, WGL_WGLEXT_VERSION
+20140810) for ANGLE's WGL backend.
+
+Local Modifications:
+None

@@ -1,0 +1,17 @@
+Name: Khronos OpenCL Conformance Test Suite
+Short Name: OpenCL-CTS
+URL: https://github.com/KhronosGroup/OpenCL-CTS
+Version: N/A
+Revision: 9fc0d23b4cfccd84be8927363a77107dc554de30
+Update Mechanism: Manual (https://crbug.com/597165373)
+License: Apache-2.0
+License File: src/LICENSE.txt
+Security Critical: no
+Shipped: no
+
+Description:
+Khronos OpenCL Conformance Test Suite (CTS), used by ANGLE standalone OpenCL
+test bots.
+
+Local Modifications:
+None
