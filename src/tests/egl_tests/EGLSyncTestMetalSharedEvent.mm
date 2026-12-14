@@ -7,9 +7,10 @@
 //   Tests pertaining to EGL_ANGLE_sync_mtl_shared_event extension.
 //
 
+#include <array>
+
 #include <gtest/gtest.h>
 
-#include "common/unsafe_buffers.h"
 #include "test_utils/ANGLETest.h"
 #include "util/EGLWindow.h"
 
@@ -168,24 +169,39 @@ TEST_P(EGLSyncTestMetalSharedEvent, GetSyncAttrib_ExplicitSyncCondition)
     id<MTLSharedEvent> sharedEvent = createMetalSharedEvent();
     EXPECT_EQ(sharedEvent.signaledValue, 0u);
 
-    EGLDisplay display          = getEGLWindow()->getDisplay();
-    EGLAttrib syncAttribs[3][5] = {
-        {EGL_SYNC_METAL_SHARED_EVENT_OBJECT_ANGLE, sharedEventAsAttrib(sharedEvent), EGL_NONE},
-        {EGL_SYNC_METAL_SHARED_EVENT_OBJECT_ANGLE, sharedEventAsAttrib(sharedEvent),
-         EGL_SYNC_CONDITION, EGL_SYNC_PRIOR_COMMANDS_COMPLETE, EGL_NONE},
-        {EGL_SYNC_METAL_SHARED_EVENT_OBJECT_ANGLE, sharedEventAsAttrib(sharedEvent),
-         EGL_SYNC_CONDITION, EGL_SYNC_METAL_SHARED_EVENT_SIGNALED_ANGLE, EGL_NONE}};
+    EGLDisplay display = getEGLWindow()->getDisplay();
+    struct SyncCase
+    {
+        std::array<EGLAttrib, 5> attribs;
+        EGLAttrib expectedCondition;
+        bool requiresExternalSignal;
+    };
+    const std::array syncCases = {
+        SyncCase{
+            {EGL_SYNC_METAL_SHARED_EVENT_OBJECT_ANGLE, sharedEventAsAttrib(sharedEvent), EGL_NONE},
+            EGL_SYNC_PRIOR_COMMANDS_COMPLETE,
+            false,
+        },
+        SyncCase{
+            {EGL_SYNC_METAL_SHARED_EVENT_OBJECT_ANGLE, sharedEventAsAttrib(sharedEvent),
+             EGL_SYNC_CONDITION, EGL_SYNC_PRIOR_COMMANDS_COMPLETE, EGL_NONE},
+            EGL_SYNC_PRIOR_COMMANDS_COMPLETE,
+            false,
+        },
+        SyncCase{
+            {EGL_SYNC_METAL_SHARED_EVENT_OBJECT_ANGLE, sharedEventAsAttrib(sharedEvent),
+             EGL_SYNC_CONDITION, EGL_SYNC_METAL_SHARED_EVENT_SIGNALED_ANGLE, EGL_NONE},
+            EGL_SYNC_METAL_SHARED_EVENT_SIGNALED_ANGLE,
+            true,
+        },
+    };
 
-    EGLAttrib expectedSyncCondition[3] = {EGL_SYNC_PRIOR_COMMANDS_COMPLETE,
-                                          EGL_SYNC_PRIOR_COMMANDS_COMPLETE,
-                                          EGL_SYNC_METAL_SHARED_EVENT_SIGNALED_ANGLE};
-
-    for (int i = 0; i < 3; ++i)
+    for (const SyncCase &syncCase : syncCases)
     {
         uint64_t initialSignalValue = sharedEvent.signaledValue;
 
-        EGLSync sync = eglCreateSync(display, EGL_SYNC_METAL_SHARED_EVENT_ANGLE,
-                                     ANGLE_UNSAFE_TODO(syncAttribs[i]));
+        EGLSync sync =
+            eglCreateSync(display, EGL_SYNC_METAL_SHARED_EVENT_ANGLE, syncCase.attribs.data());
         EXPECT_NE(sync, EGL_NO_SYNC);
 
         constexpr EGLAttrib kSentinelAttribValue = 123456789;
@@ -195,7 +211,7 @@ TEST_P(EGLSyncTestMetalSharedEvent, GetSyncAttrib_ExplicitSyncCondition)
 
         attribValue = kSentinelAttribValue;
         EXPECT_EGL_TRUE(eglGetSyncAttrib(display, sync, EGL_SYNC_CONDITION, &attribValue));
-        EXPECT_EQ(attribValue, ANGLE_UNSAFE_TODO(expectedSyncCondition[i]));
+        EXPECT_EQ(attribValue, syncCase.expectedCondition);
 
         attribValue = kSentinelAttribValue;
         EXPECT_EGL_TRUE(eglGetSyncAttrib(display, sync, EGL_SYNC_STATUS, &attribValue));
@@ -203,7 +219,7 @@ TEST_P(EGLSyncTestMetalSharedEvent, GetSyncAttrib_ExplicitSyncCondition)
 
         glFinish();
 
-        if (i == 2)
+        if (syncCase.requiresExternalSignal)
         {
             sharedEvent.signaledValue += 1;
         }

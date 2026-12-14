@@ -13,6 +13,7 @@
 
 #include "common/bitset_utils.h"
 #include "common/debug.h"
+#include "common/span.h"
 #include "common/system_utils.h"
 #include "common/vulkan/vulkan_icd.h"
 #include "util/util_gl.h"
@@ -106,12 +107,14 @@ uint32_t FindMemoryType(const VkPhysicalDeviceMemoryProperties &memoryProperties
                         uint32_t memoryTypeBits,
                         VkMemoryPropertyFlags requiredMemoryPropertyFlags)
 {
+    const Span<const VkMemoryType> memoryTypes =
+        Span(memoryProperties.memoryTypes).first(memoryProperties.memoryTypeCount);
     for (size_t memoryIndex : angle::BitSet32<32>(memoryTypeBits))
     {
-        ASSERT(memoryIndex < memoryProperties.memoryTypeCount);
+        ASSERT(memoryIndex < memoryTypes.size());
 
-        if ((ANGLE_UNSAFE_TODO(memoryProperties.memoryTypes[memoryIndex]).propertyFlags &
-             requiredMemoryPropertyFlags) == requiredMemoryPropertyFlags)
+        if ((memoryTypes[memoryIndex].propertyFlags & requiredMemoryPropertyFlags) ==
+            requiredMemoryPropertyFlags)
         {
             return static_cast<uint32_t>(memoryIndex);
         }

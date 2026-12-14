@@ -9,7 +9,7 @@
 
 #include "matrix_utils.h"
 #include <array>
-#include "common/unsafe_buffers.h"
+#include "common/span.h"
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
@@ -61,21 +61,12 @@ void CheckMat4ExactlyEq(const Mat4 &a, const Mat4 &b)
 }
 
 // TODO(lfy): Spec out requirements for matrix precision
-void CheckMatrixCloseToGolden(float *golden, const Mat4 &m)
+void CheckMatrixCloseToGolden(Span<const float> golden, const Mat4 &m)
 {
     const float floatFaultTolarance = 0.000001f;
     const auto &checkElts           = m.elements();
+    ASSERT_EQ(golden.size(), checkElts.size());
     for (size_t i = 0; i < checkElts.size(); i++)
-    {
-        ANGLE_UNSAFE_TODO(EXPECT_NEAR(golden[i], checkElts[i], floatFaultTolarance));
-    }
-}
-
-void CheckMatrixCloseToGolden(const std::vector<float> &golden, const Mat4 &m)
-{
-    const float floatFaultTolarance = 0.000001f;
-    const auto &checkElts           = m.elements();
-    for (size_t i = 0; i < golden.size(); i++)
     {
         EXPECT_NEAR(golden[i], checkElts[i], floatFaultTolarance);
     }
@@ -225,19 +216,15 @@ TEST(MatrixUtilsTest, 4x4MatrixInverseTest)
 // and Matrix<float>.
 TEST(MatrixUtilsTest, Mat4Construction)
 {
-    float elements[] = {
+    constexpr std::array elements = {
         0.0f, 1.0f, 2.0f,  3.0f,  4.0f,  5.0f,  6.0f,  7.0f,
         8.0f, 9.0f, 10.0f, 11.0f, 12.0f, 13.0f, 14.0f, 15.0f,
     };
 
-    std::vector<float> elementsVector(16, 0);
-    for (int i = 0; i < 16; i++)
-    {
-        elementsVector[i] = ANGLE_UNSAFE_TODO(elements[i]);
-    }
+    const std::vector<float> elementsVector(elements.begin(), elements.end());
 
     Matrix<float> a(elements, 4);
-    Mat4 b(elements);
+    Mat4 b(elements.data());
     Mat4 bVec(elementsVector);
 
     CheckMat4ExactlyEq(a, b);
@@ -250,7 +237,7 @@ TEST(MatrixUtilsTest, Mat4Construction)
 
     Mat4 c(0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f, 13.0f,
            14.0f, 15.0f);
-    Mat4 d(elements);
+    const Mat4 d(elements.data());
     Mat4 e(Matrix<float>(elements, 4));
 
     CheckMat4ExactlyEq(c, d);
@@ -261,21 +248,14 @@ TEST(MatrixUtilsTest, Mat4Construction)
 TEST(MatrixUtilsTest, Mat4Rotate)
 {
     // Confidence check.
-    float elementsExpected[] = {
+    constexpr std::array elementsExpected = {
         1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
         0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f,
     };
 
-    std::vector<float> elementsExpectedVector(16, 0);
-    for (int i = 0; i < 16; i++)
-    {
-        elementsExpectedVector[i] = ANGLE_UNSAFE_TODO(elementsExpected[i]);
-    }
-
     Mat4 r = Mat4::Rotate(0.f, Vector3(0.f, 0.f, 1.f));
-    Mat4 golden(elementsExpected);
+    const Mat4 golden(elementsExpected.data());
     CheckMatrixCloseToGolden(elementsExpected, r);
-    CheckMatrixCloseToGolden(elementsExpectedVector, r);
     CheckMat4ExactlyEq(r, golden);
 
     // Randomly-generated inputs, outputs using GLM.
@@ -715,21 +695,14 @@ TEST(MatrixUtilsTest, Mat4Rotate)
 // Tests mat4 translation.
 TEST(MatrixUtilsTest, Mat4Translate)
 {
-    float elementsExpected[] = {
+    constexpr std::array elementsExpected = {
         1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
         0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f,
     };
 
-    std::vector<float> elementsExpectedVector(16, 0);
-    for (int i = 0; i < 16; i++)
-    {
-        elementsExpectedVector[i] = ANGLE_UNSAFE_TODO(elementsExpected[i]);
-    }
-
     Mat4 r = Mat4::Translate(Vector3(0.f, 0.f, 0.f));
-    Mat4 golden(elementsExpected);
+    const Mat4 golden(elementsExpected.data());
     CheckMatrixCloseToGolden(elementsExpected, r);
-    CheckMatrixCloseToGolden(elementsExpectedVector, r);
     CheckMat4ExactlyEq(r, golden);
 
     float elementsExpected1[] = {
@@ -759,21 +732,14 @@ TEST(MatrixUtilsTest, Mat4Scale)
 {
 
     // Confidence check.
-    float elementsExpected[] = {
+    constexpr std::array elementsExpected = {
         1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
         0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f,
     };
 
-    std::vector<float> elementsExpectedVector(16, 0);
-    for (int i = 0; i < 16; i++)
-    {
-        elementsExpectedVector[i] = ANGLE_UNSAFE_TODO(elementsExpected[i]);
-    }
-
     Mat4 r = Mat4::Scale(Vector3(1.f, 1.f, 1.f));
-    Mat4 golden(elementsExpected);
+    const Mat4 golden(elementsExpected.data());
     CheckMatrixCloseToGolden(elementsExpected, r);
-    CheckMatrixCloseToGolden(elementsExpectedVector, r);
     CheckMat4ExactlyEq(r, golden);
 
     float elementsExpected2[] = {
@@ -2397,14 +2363,14 @@ TEST(MatrixUtilsTest, Mat4InvTr)
 TEST(MatrixUtilsTest, Mat4Mult)
 {
     Mat4 a, b;
-    CheckMatrixCloseToGolden(a.data(), a.product(b));
+    CheckMatrixCloseToGolden(a.elements(), a.product(b));
 
     Mat4 r = Mat4::Translate(Vector3(1.f, 1.f, 1.f));
-    CheckMatrixCloseToGolden(r.data(), a.product(r));
+    CheckMatrixCloseToGolden(r.elements(), a.product(r));
 
     Mat4 s = Mat4::Translate(Vector3(2.f, 2.f, 2.f));
     Mat4 t = r.product(r);
-    CheckMatrixCloseToGolden(s.data(), t);
+    CheckMatrixCloseToGolden(s.elements(), t);
 }
 
 // Tests exact equality.
@@ -2422,22 +2388,12 @@ TEST(MatrixUtilsTest, ExactEquality)
 TEST(MatrixUtilsTest, NearEquality)
 {
     Matrix<float> a(std::vector<float>(16), 4, 4);
-    Matrix<float> b(std::vector<float>(16), 4, 4);
 
-    float *bData = b.data();
-    for (int i = 0; i < 16; i++)
-    {
-        ANGLE_UNSAFE_TODO(bData[i]) += 0.09f;
-    }
-
+    const Matrix<float> b(std::vector<float>(16, 0.09f), 4, 4);
     EXPECT_TRUE(a.nearlyEqual(0.1f, b));
 
-    for (int i = 0; i < 16; i++)
-    {
-        ANGLE_UNSAFE_TODO(bData[i]) -= 2 * 0.09f;
-    }
-
-    EXPECT_TRUE(a.nearlyEqual(0.1f, b));
+    const Matrix<float> c(std::vector<float>(16, -0.09f), 4, 4);
+    EXPECT_TRUE(a.nearlyEqual(0.1f, c));
 }
 
 }  // namespace

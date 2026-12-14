@@ -7,6 +7,7 @@
 //
 
 #include <jni.h>
+#include <array>
 #include <vector>
 
 #include <android/log.h>
@@ -29,9 +30,9 @@ const char kLogTag[]        = "chromium";
 const char kCrashedMarker[] = "[ CRASHED      ]\n";
 
 // The list of signals which are considered to be crashes.
-const int kExceptionSignals[] = {SIGSEGV, SIGABRT, SIGFPE, SIGILL, SIGBUS, -1};
+constexpr std::array kExceptionSignals = {SIGSEGV, SIGABRT, SIGFPE, SIGILL, SIGBUS};
 
-struct sigaction g_old_sa[NSIG];
+std::array<struct sigaction, NSIG> g_old_sa;
 
 class [[nodiscard]] ScopedMainEntryLogger
 {
@@ -51,7 +52,7 @@ void SignalHandler(int sig, siginfo_t *info, void *reserved)
 {
     // Output the crash marker.
     write(STDOUT_FILENO, kCrashedMarker, sizeof(kCrashedMarker) - 1);
-    ANGLE_UNSAFE_TODO(g_old_sa[sig].sa_sigaction(sig, info, reserved));
+    g_old_sa[sig].sa_sigaction(sig, info, reserved);
 }
 
 std::string ASCIIJavaStringToUTF8(JNIEnv *env, jstring str)
@@ -100,9 +101,9 @@ void InstallExceptionHandlers()
     sa.sa_sigaction = SignalHandler;
     sa.sa_flags     = SA_SIGINFO;
 
-    for (unsigned int i = 0; ANGLE_UNSAFE_TODO(kExceptionSignals[i]) != -1; ++i)
+    for (int sig : kExceptionSignals)
     {
-        ANGLE_UNSAFE_TODO(sigaction(kExceptionSignals[i], &sa, &g_old_sa[kExceptionSignals[i]]));
+        sigaction(sig, &sa, &g_old_sa[sig]);
     }
 }
 

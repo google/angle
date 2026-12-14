@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <time.h>
 
+#include <array>
 #include <format>
 #include <fstream>
 #include <unordered_map>
@@ -79,7 +80,7 @@ constexpr int kDefaultMaxProcesses   = 16;
 constexpr int kDefaultMaxFailures    = 100;
 
 #if defined(ANGLE_PLATFORM_ANDROID)
-struct sigaction g_originalSigaction[NSIG];
+std::array<struct sigaction, NSIG> g_originalSigaction;
 TestSuite *g_ThisTestSuite = nullptr;
 
 // This function runs in a compromised context. It should not allocate memory.
@@ -98,7 +99,7 @@ void SignalHandler(int sig, siginfo_t *info, void *reserved)
         std::cerr << "SignalHandler: TestSuite not initialized!" << std::endl;
     }
 
-    ANGLE_UNSAFE_TODO(g_originalSigaction[sig].sa_sigaction(sig, info, reserved));
+    g_originalSigaction[sig].sa_sigaction(sig, info, reserved);
 }
 
 void InstallExceptionHandlers()
@@ -110,12 +111,11 @@ void InstallExceptionHandlers()
     sa.sa_flags     = SA_SIGINFO;
 
     // The list of signals which are considered to be crashes.
-    const int exceptionSignals[] = {SIGSEGV, SIGABRT, SIGFPE, SIGILL, SIGBUS, -1};
+    constexpr std::array kExceptionSignals = {SIGSEGV, SIGABRT, SIGFPE, SIGILL, SIGBUS};
 
-    for (unsigned int i = 0; ANGLE_UNSAFE_TODO(exceptionSignals[i]) != -1; ++i)
+    for (int sig : kExceptionSignals)
     {
-        ANGLE_UNSAFE_TODO(
-            sigaction(exceptionSignals[i], &sa, &g_originalSigaction[exceptionSignals[i]]));
+        sigaction(sig, &sa, &g_originalSigaction[sig]);
     }
 }
 #endif  // ANGLE_PLATFORM_ANDROID
