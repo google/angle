@@ -26,7 +26,7 @@
 
 // Version number for shader translation API.
 // It is incremented every time the API changes.
-#define ANGLE_SH_VERSION 447
+#define ANGLE_SH_VERSION 448
 
 enum ShShaderSpec
 {
@@ -621,10 +621,7 @@ struct ShBuiltInResources
     int ANDROID_extension_pack_es31a;
     int KHR_blend_equation_advanced;
 
-    // Set to 1 to enable replacing GL_EXT_draw_buffers #extension directives
-    // with GL_NV_draw_buffers in ESSL output. This flag can be used to emulate
-    // EXT_draw_buffers by using it in combination with GLES3.0 glDrawBuffers
-    // function. This applies to Tegra K1 devices.
+    // Unused, kept temporarily while Chromium's gles2_cmd_decoder still sets it.
     int NV_draw_buffers;
 
     // Unused, highp support is always assumed.

@@ -315,12 +315,7 @@ void TranslatorESSL::writeExtensionBehavior(const ShCompileOptions &compileOptio
         {
             const bool isMultiview = (iter->first == TExtension::OVR_multiview) ||
                                      (iter->first == TExtension::OVR_multiview2);
-            if (getResources().NV_draw_buffers && iter->first == TExtension::EXT_draw_buffers)
-            {
-                sink << "#extension GL_NV_draw_buffers : " << GetBehaviorString(iter->second)
-                     << "\n";
-            }
-            else if (isMultiview)
+            if (isMultiview)
             {
                 // Only either OVR_multiview OR OVR_multiview2 should be emitted.
                 if ((iter->first != TExtension::OVR_multiview) ||
