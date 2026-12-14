@@ -170,6 +170,11 @@ void SetOptions(TCompiler *compiler, const ShCompileOptions &options, ffi::Compi
 
     // MSL-specific flags
     opt->ensure_loop_forward_progress = options.ensureLoopForwardProgress;
+
+    // ESSL workaround options
+    opt->always_specify_frag_out_location = options.explicitFragmentLocations;
+    opt->emulate_clip_origin              = options.emulateClipOrigin;
+    opt->emulate_atan2_float_function     = options.emulateAtan2FloatFunction;
 }
 
 std::string Str(const rust::Vec<uint8_t> &bytes)

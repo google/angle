@@ -234,6 +234,15 @@ mod ffi {
 
         // MSL: Ensure all loops execute side-effects or terminate.
         ensure_loop_forward_progress: bool,
+
+        // ESSL workaround options:
+
+        // Whether fragment outputs with implicit location should explicitly emit `location = 0`.
+        always_specify_frag_out_location: bool,
+        // Whether vertex shaders should scale `gl_Position.y` by `angle_ClipOrigin`.
+        emulate_clip_origin: bool,
+        // Whether 2-argument `atan(y, x)` calls should use an emulated helper function.
+        emulate_atan2_float_function: bool,
     }
 
     // Matching sh::InterpolationType
