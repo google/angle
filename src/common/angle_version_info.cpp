@@ -10,13 +10,14 @@
 
 namespace angle
 {
-#if defined(__ANDROID__) && defined(ANGLE_ROLL_DATE)
-// Roll metadata embedded at Android roll time by scripts/roll_aosp.sh via
-// angle_commit.h (newline-terminated "key: value\n" entries). Guarded on
-// __ANDROID__ because ANGLE_PLATFORM_ANDROID is unset with ANGLE_ANDROID_DMA_BUF.
+#if defined(__ANDROID__) && defined(ANGLE_UPSTREAM_COMMIT_DATE)
+// Metadata for the latest upstream ANGLE commit in an Android roll, embedded by
+// scripts/roll_aosp.sh via angle_commit.h (newline-terminated "key: value\n" entries,
+// e.g. "commit-date: 2026-12-14T20:54:40Z\n" in UTC). Guarded on __ANDROID__ because
+// ANGLE_PLATFORM_ANDROID is unset with ANGLE_ANDROID_DMA_BUF.
 __attribute__((section(".angle_metadata"), used, retain, aligned(1))) const char kANGLEMetadata[] =
-    "roll-date: " ANGLE_ROLL_DATE "\n";
-#endif  // defined(__ANDROID__) && defined(ANGLE_ROLL_DATE)
+    "commit-date: " ANGLE_UPSTREAM_COMMIT_DATE "\n";
+#endif  // defined(__ANDROID__) && defined(ANGLE_UPSTREAM_COMMIT_DATE)
 
 int GetANGLERevision()
 {

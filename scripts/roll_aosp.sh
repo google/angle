@@ -124,7 +124,8 @@ function generate_Android_bp_file() {
         --output=Android.bp
 }
 
-function resolve_angle_roll_date() {
+# Resolve the UTC commit timestamp of the latest upstream commit in the roll (ANGLE_UPSTREAM_HASH).
+function resolve_angle_commit_date() {
     local upstream_hash="${1:-}"
     local commit_ref="${upstream_hash}"
     # Skia canary rolls fetch unsubmitted Gerrit CLs (e.g. refs/changes/12/34567/1)
@@ -136,18 +137,21 @@ function resolve_angle_roll_date() {
         return 1
     fi
 
-    local roll_date
-    if ! roll_date=$(git log -1 --format=%cs "${commit_ref}^{commit}" --); then
+    local commit_date
+    # Use format-local + TZ=UTC0 (iso-strict-local emitted +00:00 before Git 2.45);
+    # --no-show-signature skips GPG lines.
+    if ! commit_date=$(LC_ALL=C TZ=UTC0 git log -1 --no-show-signature \
+        --date='format-local:%Y-%m-%dT%H:%M:%SZ' --format=%cd "${commit_ref}^{commit}" --); then
         echo "Error: Could not resolve commit date for ANGLE_UPSTREAM_HASH='${upstream_hash}'." >&2
         echo "Ensure the upstream commit is present locally (e.g., git fetch https://chromium.googlesource.com/angle/angle ${upstream_hash})." >&2
         return 1
     fi
 
-    if [[ ! "${roll_date}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-        echo "Error: Unexpected commit date '${roll_date}' for ANGLE_UPSTREAM_HASH='${upstream_hash}'." >&2
+    if [[ ! "${commit_date}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+        echo "Error: Unexpected commit date '${commit_date}' for ANGLE_UPSTREAM_HASH='${upstream_hash}'." >&2
         return 1
     fi
-    echo "${roll_date}"
+    echo "${commit_date}"
 }
 
 function generate_angle_commit_file() {
@@ -164,7 +168,9 @@ function generate_angle_commit_file() {
     vpython3 src/commit_id.py \
         gen \
         angle_commit.h
-    echo "#define ANGLE_ROLL_DATE \"${ANGLE_ROLL_DATE:?ANGLE_ROLL_DATE is not set}\"" >> angle_commit.h
+    # Distinct from commit_id.py's ANGLE_COMMIT_DATE so .angle_metadata is only emitted in
+    # `angle_version_info.cpp` when building ANGLE under Android/external/angle.
+    echo "#define ANGLE_UPSTREAM_COMMIT_DATE \"${ANGLE_UPSTREAM_COMMIT_DATE:?ANGLE_UPSTREAM_COMMIT_DATE is not set}\"" >> angle_commit.h
 }
 
 function print_help() {
@@ -268,10 +274,10 @@ if [[ "$GEN_ANDROID_BP" == "true" ]]; then
     exit 0
 fi
 
-# Resolve ANGLE_ROLL_DATE from the upstream commit (never wall-clock time)
+# Resolve ANGLE_UPSTREAM_COMMIT_DATE from the upstream commit (never wall-clock time)
 # before cloning/syncing deps, so bad hashes or missing commits fail fast.
-unset ANGLE_ROLL_DATE  # Clear any inherited export so it stays shell-local.
-if ! ANGLE_ROLL_DATE=$(resolve_angle_roll_date "${ANGLE_UPSTREAM_HASH}"); then
+unset ANGLE_UPSTREAM_COMMIT_DATE  # Clear any inherited export so it stays shell-local.
+if ! ANGLE_UPSTREAM_COMMIT_DATE=$(resolve_angle_commit_date "${ANGLE_UPSTREAM_HASH}"); then
     exit 1
 fi
 
