@@ -53,6 +53,59 @@ TEST_P(ContextLostTest, BasicUsageEXT)
     }
 }
 
+// Regression test for b/586646611: verify that a lost context is not re-armed in the valid-context
+// TLS slot by eglMakeCurrent or eglDestroyContext.
+TEST_P(ContextLostTest, RemainsLostAfterMakeCurrent)
+{
+    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_CHROMIUM_lose_context"));
+
+    EGLWindow *window      = getEGLWindow();
+    EGLDisplay display     = window->getDisplay();
+    EGLSurface drawSurface = eglGetCurrentSurface(EGL_DRAW);
+    EGLSurface readSurface = eglGetCurrentSurface(EGL_READ);
+    EGLContext lostContext = window->getContext();
+
+    EGLContext otherContext = window->createContext(EGL_NO_CONTEXT, nullptr);
+    ASSERT_NE(EGL_NO_CONTEXT, otherContext);
+
+    glLoseContextCHROMIUM(GL_GUILTY_CONTEXT_RESET, GL_INNOCENT_CONTEXT_RESET);
+    EXPECT_GL_NO_ERROR();
+
+    auto expectContextStillLost = [lostContext]() {
+        EXPECT_EQ(lostContext, eglGetCurrentContext());
+        GLuint buffer = 0;
+        glGenBuffers(1, &buffer);
+        EXPECT_GL_ERROR(GL_CONTEXT_LOST);
+        EXPECT_EQ(0u, buffer);
+
+        glBindTexture(GL_TEXTURE_2D, 0);
+        EXPECT_GL_ERROR(GL_CONTEXT_LOST);
+    };
+
+    expectContextStillLost();
+
+    // No-op eglMakeCurrent on the already-current lost context.
+    ASSERT_EGL_TRUE(eglMakeCurrent(display, drawSurface, readSurface, lostContext));
+    expectContextStillLost();
+
+    // Round-trip through another valid context and back to the lost context.
+    ASSERT_EGL_TRUE(eglMakeCurrent(display, drawSurface, readSurface, otherContext));
+    glBindTexture(GL_TEXTURE_2D, 0);
+    EXPECT_GL_NO_ERROR();
+
+    ASSERT_EGL_TRUE(eglMakeCurrent(display, drawSurface, readSurface, lostContext));
+    expectContextStillLost();
+
+    // Destroying another context while the lost context is current also syncs TLS.
+    ASSERT_EGL_TRUE(eglDestroyContext(display, otherContext));
+    expectContextStillLost();
+
+    // Unbind and re-bind the lost context.
+    ASSERT_EGL_TRUE(eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT));
+    ASSERT_EGL_TRUE(eglMakeCurrent(display, drawSurface, readSurface, lostContext));
+    expectContextStillLost();
+}
+
 // Use GL_CHROMIUM_lose_context to lose a context and verify using GL_KHR_robustness
 TEST_P(ContextLostTest, BasicUsageKHR)
 {

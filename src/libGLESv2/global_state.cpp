@@ -158,10 +158,13 @@ void SetContextCurrent(Thread *thread, gl::Context *context)
     ASSERT(currentThread);
     currentThread->setCurrent(context);
 
-    gl::SetCurrentValidContext(context);
+    // Do not expose a lost context through the valid-context TLS slot so GL entry points using
+    // GetValidGlobalContext() continue treating it as lost instead of executing on it.
+    gl::Context *validContext = (context && !context->isContextLost()) ? context : nullptr;
+    gl::SetCurrentValidContext(validContext);
 
 #if defined(ANGLE_FORCE_CONTEXT_CHECK_EVERY_CALL)
-    DirtyContextIfNeeded(context);
+    DirtyContextIfNeeded(validContext);
 #endif
 }
 
