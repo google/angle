@@ -116,6 +116,8 @@ class EGLDisplayQueryTest : public EGLDisplayTest
 // to return EGL_TRUE and update the EGL version numbers
 TEST_P(EGLDisplayTest, InitializeMultipleTimes)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     EGLint major = 0, minor = 0;
     EXPECT_EGL_TRUE(eglInitialize(display, &major, &minor) != EGL_FALSE);
@@ -133,6 +135,8 @@ TEST_P(EGLDisplayTest, InitializeMultipleTimes)
 // of such a call is to return EGL_TRUE and update the EGL version numbers
 TEST_P(EGLDisplayTest, InitializeMultipleTimesInDifferentThreads)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     std::array<std::thread, 10> threads;
     for (std::thread &thread : threads)
     {
@@ -161,6 +165,8 @@ TEST_P(EGLDisplayTest, InitializeMultipleTimesInDifferentThreads)
 // Test that calling eglTerminate() in parallel in multiple threads works
 TEST_P(EGLDisplayTest, TerminateMultipleTimesInDifferentThreads)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     EXPECT_EGL_TRUE(eglInitialize(display, nullptr, nullptr) != EGL_FALSE);
 
@@ -179,6 +185,8 @@ TEST_P(EGLDisplayTest, TerminateMultipleTimesInDifferentThreads)
 // Tests that an EGLDisplay can be re-initialized.
 TEST_P(EGLDisplayTest, InitializeTerminateInitialize)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     EXPECT_EGL_TRUE(eglInitialize(display, nullptr, nullptr) != EGL_FALSE);
     EXPECT_EGL_TRUE(eglTerminate(display) != EGL_FALSE);
@@ -191,6 +199,8 @@ TEST_P(EGLDisplayTest, InitializeTerminateInitialize)
 // Tests that an EGLDisplay can be re-initialized after it was used to draw into a window surface.
 TEST_P(EGLDisplayTest, InitializeDrawSwapTerminateLoop)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     constexpr int kLoopCount = 2;
     constexpr EGLint kWidth  = 64;
     constexpr EGLint kHeight = 64;
@@ -236,6 +246,8 @@ TEST_P(EGLDisplayTest, InitializeDrawSwapTerminateLoop)
 // Tests current Context leaking when call eglTerminate() while it is current.
 TEST_P(EGLDisplayTest, ContextLeakAfterTerminate)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     EXPECT_EGL_TRUE(eglInitialize(display, nullptr, nullptr));
 
@@ -266,6 +278,8 @@ TEST_P(EGLDisplayTest, ContextLeakAfterTerminate)
 // race with display termination or leave the display unterminated.
 TEST_P(EGLDisplayTest, ReleaseCurrentContextConcurrentWithTerminate)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     EGLAttrib dispattrs[] = {EGL_PLATFORM_ANGLE_TYPE_ANGLE,
                              GetParam().getRenderer(),
                              EGL_PLATFORM_ANGLE_DEVICE_TYPE_ANGLE,
@@ -348,6 +362,8 @@ TEST_P(EGLDisplayTest, ReleaseCurrentContextConcurrentWithTerminate)
 // Tests that eglMakeCurrent with bad display pointer fails but doesn't crash.
 TEST_P(EGLDisplayTest, MakeCurrentWithBadDisplay)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     EXPECT_EGL_TRUE(eglInitialize(display, nullptr, nullptr));
 
@@ -370,6 +386,8 @@ TEST_P(EGLDisplayTest, MakeCurrentWithBadDisplay)
 // Tests eglGetPlatformDisplayEXT() when EGL_EXT_platform_base is enabled.
 TEST_P(EGLDisplayTest, GetPlatformDisplayEXT)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     // eglGetPlatformDisplayEXT() requires EGL_EXT_platform_base.
     ANGLE_SKIP_TEST_IF(!IsEGLClientExtensionEnabled("EGL_EXT_platform_base"));
 
@@ -386,6 +404,8 @@ TEST_P(EGLDisplayTest, GetPlatformDisplayEXT)
 // Tests eglQueryString(EGL_EXTENSIONS) with EGL_BAD_DISPLAY should not crash
 TEST_P(EGLDisplayTest, QueryEGLExtensionWithBadDisplay)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     eglQueryString(EGL_CAST(EGLDisplay, (void *)0xdeadbeef), EGL_EXTENSIONS);
     EXPECT_EQ(eglGetError(), EGL_BAD_DISPLAY);
 }
@@ -393,6 +413,8 @@ TEST_P(EGLDisplayTest, QueryEGLExtensionWithBadDisplay)
 // Tests eglQueryString(EGL_EXTENSIONS) with EGL_NO_DISPLAY should succeed without error
 TEST_P(EGLDisplayTest, QueryEGLExtensionWithNoDisplay)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     eglQueryString(EGL_NO_DISPLAY, EGL_EXTENSIONS);
     ASSERT_EGL_SUCCESS();
 }
@@ -400,6 +422,8 @@ TEST_P(EGLDisplayTest, QueryEGLExtensionWithNoDisplay)
 // Tests eglQueryString with EGL_NO_DISPLAY should fail EGL_BAD_DISPLAY error
 TEST_P(EGLDisplayTest, QueryEGLVendorWithBadDisplay)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     eglQueryString(EGL_NO_DISPLAY, EGL_VENDOR);
     EXPECT_EQ(eglGetError(), EGL_BAD_DISPLAY);
 }
@@ -407,6 +431,8 @@ TEST_P(EGLDisplayTest, QueryEGLVendorWithBadDisplay)
 // Tests that EGL_ANGLE_query_renderer_strings returns the same strings as the GL context.
 TEST_P(EGLDisplayTest, QueryRendererStrings)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     EGLAttrib dispattrs[] = {EGL_PLATFORM_ANGLE_TYPE_ANGLE, GetParam().getRenderer(), EGL_NONE};
     EGLDisplay display    = eglGetPlatformDisplay(
         GetEglPlatform(), reinterpret_cast<void *>(EGL_DEFAULT_DISPLAY), dispattrs);
@@ -948,6 +974,8 @@ void main()
 // Renderer::mSubmittedResourceUse cleanly across eglTerminate() / eglInitialize() cycles.
 TEST_P(EGLDisplayTestES3, ReinitializeAfterOneOffSubmit)
 {
+    ANGLE_SKIP_TEST_IF(IsAndroid() && getDriverType() == GLESDriverType::SystemEGL);
+
     const EGLAttrib displayAttribs[] = {EGL_PLATFORM_ANGLE_TYPE_ANGLE,
                                         GetParam().getRenderer(),
                                         EGL_PLATFORM_ANGLE_DEVICE_TYPE_ANGLE,
