@@ -1011,7 +1011,17 @@ spirv::IdRef OutputSPIRVTraverser::accessChainLoad(NodeData *data,
     {
         if (data->idList.size() > 0)
         {
-            if (accessChain.areAllIndicesLiteral)
+            if (mBuilder.isNullConstantId(loadResult, accessChain.baseTypeId))
+            {
+                // Any static or dynamic index into an OpConstantNull yields zero/false (any side
+                // effects in dynamic index expressions have already been emitted when building
+                // data->idList).  Folding directly avoids emitting a Private OpVariable with an
+                // OpConstantNull initializer (which fails with VK_ERROR_UNKNOWN on older Windows
+                // Qualcomm drivers, http://anglebug.com/597409020) and eliminates the redundant
+                // access chain and load.
+                loadResult = mBuilder.getNullConstant(accessChain.preSwizzleTypeId);
+            }
+            else if (accessChain.areAllIndicesLiteral)
             {
                 // Use OpCompositeExtract on an rvalue with all literal indices.
                 spirv::LiteralIntegerList indexList;
@@ -1027,17 +1037,17 @@ spirv::IdRef OutputSPIRVTraverser::accessChainLoad(NodeData *data,
             {
                 // Create a temp variable to hold the rvalue so an access chain can be made on it.
                 //
-                // If the rvalue is itself a compile-time constant (an OpConstantComposite or
-                // OpConstantNull -- e.g.  a `const T[N]` array literal in GLSL being dynamically
-                // indexed), hoist the temp to module scope as a Private variable with the constant
-                // as the OpVariable's Initializer.  Without this, every dynamic-indexed read site
-                // materialises a fresh Function-storage copy of the entire constant via OpStore,
-                // which the driver lowers to per-invocation private memory backed by VRAM --
-                // devastating for shaders with large const lookup tables (the typical case is a
-                // baked palette or noise table indexed by gl_FragCoord).  Private+Initializer is
-                // the canonical SPIR-V pattern for read-only module-level constants and lets the
-                // driver place the data in shader constant memory where it's broadcast and
-                // aggressively cached across invocations.
+                // If the rvalue is itself a compile-time constant (an OpConstantComposite -- e.g.
+                // a `const T[N]` array literal in GLSL being dynamically indexed), hoist the temp
+                // to module scope as a Private variable with the constant as the OpVariable's
+                // Initializer.  Without this, every dynamic-indexed read site materialises a
+                // fresh Function-storage copy of the entire constant via OpStore, which the
+                // driver lowers to per-invocation private memory backed by VRAM -- devastating for
+                // shaders with large const lookup tables (the typical case is a baked palette
+                // or noise table indexed by gl_FragCoord).  Private+Initializer is the canonical
+                // SPIR-V pattern for read-only module-level constants and lets the driver place
+                // the data in shader constant memory where it's broadcast and aggressively
+                // cached across invocations.
                 //
                 // Multiple dynamic-indexed reads of the same const expression share a single
                 // backing Private variable via getOrDeclarePrivateConstantVar's memoisation
@@ -1052,8 +1062,7 @@ spirv::IdRef OutputSPIRVTraverser::accessChainLoad(NodeData *data,
                 // SPIR-V spec.  The composite is therefore observably read-only, so promoting
                 // its storage class to Private (and dropping the redundant OpStore) cannot
                 // change shader semantics.
-                const bool rvalueIsConstant =
-                    mBuilder.isCompositeOrNullConstantId(loadResult, accessChain.baseTypeId);
+                const bool rvalueIsConstant = mBuilder.isCompositeConstantId(loadResult);
 
                 spirv::IdRef tempVar;
                 spv::StorageClass tempStorageClass;
@@ -5928,29 +5937,7 @@ bool OutputSPIRVTraverser::visitFunctionDefinition(Visit visit, TIntermFunctionD
         {
             // GLSL allows functions expecting a return value to miss a return.  In that case,
             // return a null constant.
-            const TType &returnType = function->getReturnType();
-            spirv::IdRef nullConstant;
-            if (returnType.isScalar() && !returnType.isArray())
-            {
-                switch (function->getReturnType().getBasicType())
-                {
-                    case EbtFloat:
-                        nullConstant = mBuilder.getFloatConstant(0);
-                        break;
-                    case EbtUInt:
-                        nullConstant = mBuilder.getUintConstant(0);
-                        break;
-                    case EbtInt:
-                        nullConstant = mBuilder.getIntConstant(0);
-                        break;
-                    default:
-                        break;
-                }
-            }
-            if (!nullConstant.valid())
-            {
-                nullConstant = mBuilder.getNullConstant(ids.returnTypeId);
-            }
+            const spirv::IdRef nullConstant = mBuilder.getNullConstant(ids.returnTypeId);
             spirv::WriteReturnValue(mBuilder.getSpirvCurrentFunctionBlock(), nullConstant);
         }
         mBuilder.terminateCurrentFunctionBlock();

@@ -5005,6 +5005,34 @@ TEST_P(GLSLTest_ES3, InitConstantMatrixArray2)
     ASSERT_GL_NO_ERROR();
 }
 
+// Test dynamic indexing into all-zero (OpConstantNull) constant arrays, including preserving
+// side effects in the index expression.
+TEST_P(GLSLTest_ES3, DynamicIndexNullConstantArrayWithSideEffect)
+{
+    constexpr char kFS[] = R"(#version 300 es
+        precision highp float;
+        uniform int index;
+
+        const bool flags[8] = bool[8](false, false, false, false, false, false, false, false);
+        const vec4 colors[4] = vec4[4](vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0));
+        out vec4 my_FragColor;
+        void main() {
+            int counter = index;
+            bool f = flags[counter++];
+            vec4 c = colors[counter++];
+            bool ok = !f && c == vec4(0.0) && counter == index + 2;
+            my_FragColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
+        })";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    glUseProgram(program);
+    glUniform1i(glGetUniformLocation(program, "index"), 1);
+
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+    ASSERT_GL_NO_ERROR();
+}
+
 // Sequence operator evaluates operands from left to right (ESSL 3.00 section 5.9).
 // The function call that returns the array needs to be evaluated after ++j for the expression to
 // return the correct value (true).

@@ -957,6 +957,12 @@ void SPIRVBuilder::predefineCommonTypes()
     mTypeMap.insert({type, {id}});
     spirv::WriteTypeVoid(&mSpirvTypeAndConstantDecls, id);
 
+    // bool type
+    type.type = EbtBool;
+    id        = spirv::IdRef(kIdBool);
+    mTypeMap.insert({type, {id}});
+    spirv::WriteTypeBool(&mSpirvTypeAndConstantDecls, id);
+
     // float, vec and mat types
     type.type = EbtFloat;
     type.typeSpec.precision = SPIRVPrecisionChoice::Default;
@@ -1314,17 +1320,8 @@ SpirvTypeData SPIRVBuilder::declareType(const SpirvType &type, const TSymbol *bl
     }
     else
     {
-        typeId = getNewId({});
-
-        // Declaring a basic type.  There's a different instruction for each.
-        switch (type.type)
-        {
-            case EbtBool:
-                spirv::WriteTypeBool(&mSpirvTypeAndConstantDecls, typeId);
-                break;
-            default:
-                UNREACHABLE();
-        }
+        // All basic scalar types are predefined in predefineCommonTypes().
+        UNREACHABLE();
     }
 
     // If this was a block declaration, add debug information for its type and field names.
@@ -1732,6 +1729,28 @@ spirv::IdRef SPIRVBuilder::getFloatConstant(float value)
 
 spirv::IdRef SPIRVBuilder::getNullConstant(spirv::IdRef typeId)
 {
+    ASSERT(typeId.valid());
+
+    // Use explicit OpConstant/OpConstantFalse for basic scalar types instead of OpConstantNull, as
+    // some SPIR-V instructions require OpConstant and scalar zero constants are already
+    // deduplicated (e.g. kIdIntZero).
+    if (typeId == vk::spirv::kIdFloat)
+    {
+        return getFloatConstant(0.0f);
+    }
+    if (typeId == vk::spirv::kIdInt)
+    {
+        return getIntConstant(0);
+    }
+    if (typeId == vk::spirv::kIdUint)
+    {
+        return getUintConstant(0);
+    }
+    if (typeId == vk::spirv::kIdBool)
+    {
+        return getBoolConstant(false);
+    }
+
     if (typeId >= mNullConstants.size())
     {
         mNullConstants.resize(typeId + 1);
@@ -1824,15 +1843,14 @@ spirv::IdRef SPIRVBuilder::getCompositeConstant(spirv::IdRef typeId, const spirv
     return iter->second;
 }
 
-bool SPIRVBuilder::isCompositeOrNullConstantId(spirv::IdRef id, spirv::IdRef typeId) const
+bool SPIRVBuilder::isNullConstantId(spirv::IdRef id, spirv::IdRef typeId) const
 {
-    // Check if this is a NULL constant first, which is a single look up based on id's type.
-    if (typeId < mNullConstants.size() && mNullConstants[typeId] == id)
-    {
-        return true;
-    }
+    return typeId < mNullConstants.size() && mNullConstants[typeId] == id;
+}
 
-    // Linear scan is fine: this query is only invoked from the rvalue-with- runtime-index path in
+bool SPIRVBuilder::isCompositeConstantId(spirv::IdRef id) const
+{
+    // Linear scan is fine: this query is only invoked from the rvalue-with-runtime-index path in
     // OutputSPIRV's accessChainLoad, which is itself rare relative to most SPIR-V emission, and the
     // map is bounded by the number of distinct OpConstantComposite values in the shader.
     for (const auto &entry : mCompositeConstants)

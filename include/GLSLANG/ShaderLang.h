@@ -26,7 +26,7 @@
 
 // Version number for shader translation API.
 // It is incremented every time the API changes.
-#define ANGLE_SH_VERSION 448
+#define ANGLE_SH_VERSION 449
 
 enum ShShaderSpec
 {
@@ -1126,6 +1126,7 @@ enum ReservedIds
     kIdIVec2,
     kIdIVec4,
     kIdUint,
+    kIdBool,
 
     // Common constants
     kIdIntZero,
