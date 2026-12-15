@@ -10,6 +10,8 @@ pub mod utils;
 pub mod essl;
 #[cfg(angle_enable_glsl)]
 pub mod glsl;
+#[cfg(any(angle_enable_essl, angle_enable_glsl))]
+pub mod glsl_common;
 #[cfg(angle_enable_hlsl)]
 pub mod hlsl;
 #[cfg(angle_enable_msl)]

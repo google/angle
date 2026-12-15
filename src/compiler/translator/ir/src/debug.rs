@@ -207,8 +207,11 @@ fn gs_invocations_str(invocations: u32) -> String {
     format!("[Invocations: {invocations}]")
 }
 
-fn gs_max_vertices_str(max_vertices: u32) -> String {
-    format!("[Max Vertices: {max_vertices}]")
+fn gs_max_vertices_str(max_vertices: Option<u32>) -> String {
+    match max_vertices {
+        Some(max_vertices) => format!("[Max Vertices: {max_vertices}]"),
+        None => "[Max Vertices: Unset]".to_string(),
+    }
 }
 
 fn basic_type_str(basic: BasicType) -> String {

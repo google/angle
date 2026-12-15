@@ -2821,7 +2821,7 @@ pub struct IRMeta {
     gs_primitive_in: GeometryPrimitive,
     gs_primitive_out: GeometryPrimitive,
     gs_invocations: u32,
-    gs_max_vertices: u32,
+    gs_max_vertices: Option<u32>,
 
     // Affecting compute shaders:
     compute_local_size: [u32; 3],
@@ -2990,7 +2990,7 @@ impl IRMeta {
             gs_primitive_in: GeometryPrimitive::Undefined,
             gs_primitive_out: GeometryPrimitive::Undefined,
             gs_invocations: 0,
-            gs_max_vertices: 0,
+            gs_max_vertices: None,
             compute_local_size: [1, 1, 1],
             per_vertex_in_is_redeclared: false,
             per_vertex_out_is_redeclared: false,
@@ -3086,7 +3086,7 @@ impl IRMeta {
     pub fn get_gs_invocations(&self) -> u32 {
         self.gs_invocations
     }
-    pub fn get_gs_max_vertices(&self) -> u32 {
+    pub fn get_gs_max_vertices(&self) -> Option<u32> {
         self.gs_max_vertices
     }
     pub fn get_compute_local_size(&self) -> [u32; 3] {
@@ -3133,7 +3133,7 @@ impl IRMeta {
         self.gs_invocations = value;
     }
     pub fn set_gs_max_vertices(&mut self, value: u32) {
-        self.gs_max_vertices = value;
+        self.gs_max_vertices = Some(value);
     }
     pub fn set_compute_local_size(&mut self, x: u32, y: u32, z: u32) {
         self.compute_local_size = [x, y, z];

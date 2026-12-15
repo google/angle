@@ -541,10 +541,12 @@ impl Generator {
         format!("layout({}) in;\n", qualifiers.join(", "))
     }
 
-    fn gs_qualifiers_out_str(primitive: GeometryPrimitive, max_vertices: u32) -> String {
+    fn gs_qualifiers_out_str(primitive: GeometryPrimitive, max_vertices: Option<u32>) -> String {
         let mut qualifiers = Vec::new();
         Self::add_gs_primitive_str(&mut qualifiers, primitive);
-        qualifiers.push(format!("max_vertices = {max_vertices}"));
+        if let Some(max_vertices) = max_vertices {
+            qualifiers.push(format!("max_vertices = {max_vertices}"));
+        }
 
         format!("layout({}) out;\n", qualifiers.join(", "))
     }

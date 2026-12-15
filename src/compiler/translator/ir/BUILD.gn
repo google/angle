@@ -54,7 +54,16 @@ if (angle_debug_layers_enabled) {
 }
 
 if (angle_enable_essl) {
-  angle_translator_ir_sources += [ "src/output/essl.rs" ]
+  angle_translator_ir_sources += [
+    "src/output/essl.rs",
+    "src/output/essl/preamble.rs",
+  ]
+}
+if (angle_enable_essl || angle_enable_glsl) {
+  angle_translator_ir_sources += [
+    "src/output/glsl_common.rs",
+    "src/output/glsl_common/preamble.rs",
+  ]
 }
 if (angle_enable_glsl) {
   angle_translator_ir_sources += [
