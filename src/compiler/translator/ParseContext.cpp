@@ -555,28 +555,136 @@ angle::base::CheckedNumeric<size_t> CalculateVariableFieldCount(
     return 1;
 }
 
-// Calculate the number of fields counted for a constant of struct |type|.  Struct constants are
-// output as nested struct constructors, so this is the total count of the constructors that write
-// out the constant (see addConstructor), e.g. S(T(1.0)) counts the fields of both S and T.
+const TFieldListCollection *GetFieldListCollection(const TType &type)
+{
+    switch (type.getBasicType())
+    {
+        case EbtStruct:
+            return type.getStruct();
+        case EbtInterfaceBlock:
+            return type.getInterfaceBlock();
+        default:
+            return nullptr;
+    }
+}
+
+// Calculate the number of fields counted for a constant of |type|, such as a zero value.  Struct
+// constants are output as nested struct constructors, so this is the total count of the
+// constructors that write out the constant (see addConstructor), e.g. S(T(1.0)) counts the fields
+// of both S and T, and S[2](S(1.0), S(2.0)) the fields of S[2] and of each S.  Interface blocks
+// count like structs.  The counts of structs and interface blocks are cached in
+// |structConstantFieldCounts|.
 angle::base::CheckedNumeric<size_t> CalculateStructConstantFieldCount(
     const TType &type,
-    TMap<const TFieldListCollection *, size_t> *validatedFieldCollectionCounts)
+    TMap<const TFieldListCollection *, size_t> *validatedFieldCollectionCounts,
+    TMap<const TFieldListCollection *, size_t> *structConstantFieldCounts)
 {
-    // Only structs that can be replaced with a constant have constant values.  These have at most
-    // 16 scalars and no arrays.
-    ASSERT(type.getBasicType() == EbtStruct && type.canReplaceWithConstantUnion());
+    const TFieldListCollection *fieldCollection = GetFieldListCollection(type);
+    if (fieldCollection == nullptr)
+    {
+        return 0;
+    }
+
+    if (type.isArray())
+    {
+        TType elementType(type);
+        elementType.toArrayElementType();
+        return CalculateVariableFieldCount(&type, validatedFieldCollectionCounts) +
+               angle::base::CheckedNumeric<size_t>(type.getOutermostArraySize()) *
+                   CalculateStructConstantFieldCount(elementType, validatedFieldCollectionCounts,
+                                                     structConstantFieldCounts);
+    }
+
+    const auto iter = structConstantFieldCounts->find(fieldCollection);
+    if (iter != structConstantFieldCounts->end())
+    {
+        return iter->second;
+    }
 
     angle::base::CheckedNumeric<size_t> fieldCount =
         CalculateVariableFieldCount(&type, validatedFieldCollectionCounts);
-    for (const TField *field : type.getStruct()->fields())
+    for (const TField *field : fieldCollection->fields())
     {
-        if (field->type()->getBasicType() == EbtStruct)
+        fieldCount += CalculateStructConstantFieldCount(
+            *field->type(), validatedFieldCollectionCounts, structConstantFieldCounts);
+    }
+
+    const size_t result = fieldCount.ValueOrDefault(std::numeric_limits<size_t>::max());
+    (*structConstantFieldCounts)[fieldCollection] = result;
+    return result;
+}
+
+// Calculate the number of index variables of the loops that may zero-initialize a variable of
+// |type|, one for each array including the arrays in structs and interface blocks (see
+// AddArrayZeroInitForLoop).  The counts of structs and interface blocks are cached in
+// |zeroInitLoopCounts|.
+angle::base::CheckedNumeric<size_t> CalculateZeroInitLoopCount(
+    const TType &type,
+    TMap<const TFieldListCollection *, size_t> *zeroInitLoopCounts)
+{
+    if (type.isArray())
+    {
+        TType elementType(type);
+        elementType.toArrayElementType();
+        return CalculateZeroInitLoopCount(elementType, zeroInitLoopCounts) + 1;
+    }
+
+    const TFieldListCollection *fieldCollection = GetFieldListCollection(type);
+    if (fieldCollection == nullptr)
+    {
+        return 0;
+    }
+
+    const auto iter = zeroInitLoopCounts->find(fieldCollection);
+    if (iter != zeroInitLoopCounts->end())
+    {
+        return iter->second;
+    }
+
+    angle::base::CheckedNumeric<size_t> loopCount = 0;
+    for (const TField *field : fieldCollection->fields())
+    {
+        loopCount += CalculateZeroInitLoopCount(*field->type(), zeroInitLoopCounts);
+    }
+
+    const size_t result = loopCount.ValueOrDefault(std::numeric_limits<size_t>::max());
+    (*zeroInitLoopCounts)[fieldCollection] = result;
+    return result;
+}
+
+// Return whether MonomorphizeUnsupportedFunctions may replace the arguments for a parameter of
+// |type| when translating to GLSL or ESSL, which makes a copy of the called function for the call:
+// structs containing samplers, arrays of samplers, images, atomic counters and pixel local storage
+// planes.
+bool IsMonomorphizedParameter(const TType &type)
+{
+    const TBasicType basicType = type.getBasicType();
+    return type.isStructureContainingSamplers() || (IsSampler(basicType) && type.isArray()) ||
+           IsImage(basicType) || IsAtomicCounter(basicType) || IsPixelLocal(basicType);
+}
+
+// Count the dynamic indices in an argument that MonomorphizeUnsupportedFunctions replaces, for each
+// of which the copy of the called function gets an int parameter.  Both sides of comma operators
+// are counted, as the AST and the IR follow different sides.
+//
+// TODO(http://anglebug.com/349994211): Only follow the right-hand side of comma operators, like the
+// IR, once the AST path is removed.
+size_t CountDynamicIndices(TIntermTyped *argument)
+{
+    size_t count = 0;
+    for (TIntermBinary *asBinary = argument->getAsBinaryNode(); asBinary != nullptr;
+         asBinary                = asBinary->getLeft()->getAsBinaryNode())
+    {
+        if (asBinary->getOp() == EOpIndexIndirect)
         {
-            fieldCount +=
-                CalculateStructConstantFieldCount(*field->type(), validatedFieldCollectionCounts);
+            ++count;
+        }
+        else if (asBinary->getOp() == EOpComma)
+        {
+            count += CountDynamicIndices(asBinary->getRight());
         }
     }
-    return fieldCount;
+    return count;
 }
 
 // Return whether |node| has a constant value, or may get one after parsing, when FoldExpressions
@@ -2488,6 +2596,9 @@ void TParseContext::checkCanBeDeclaredWithoutInitializer(const TSourceLoc &line,
             error(line, "variables with qualifier 'const' must be initialized", identifier);
         }
     }
+
+    // Variables declared without an initializer are zero-initialized after parsing instead.
+    checkZeroInitializationFieldCount(line, identifier, *type, type->getQualifier());
 }
 
 void TParseContext::checkDeclarationIsValidArraySize(const TSourceLoc &line,
@@ -2644,9 +2755,132 @@ void TParseContext::checkStructConstantFieldCount(const TSourceLoc &line,
         return;
     }
 
+    addVariableFieldCount(line, identifier,
+                          CalculateStructConstantFieldCount(type, &mValidatedFieldCollectionCounts,
+                                                            &mStructConstantFieldCounts));
+}
+
+void TParseContext::checkZeroInitializationFieldCount(const TSourceLoc &line,
+                                                      const ImmutableString &identifier,
+                                                      const TType &type,
+                                                      TQualifier qualifier)
+{
+    // Local and global variables and out parameters that are not initialized in the shader are
+    // zero-initialized, and so are outputs (see InitializeVariables).  Arrays that are sized later
+    // are counted once they are sized (see sizeUnsizedArrayTypes).
+    const bool isZeroInitialized =
+        IsShaderOut(qualifier)
+            ? mCompileOptions.initOutputVariables
+            : mCompileOptions.initializeUninitializedLocals &&
+                  (qualifier == EvqTemporary || qualifier == EvqGlobal || qualifier == EvqParamOut);
+    if (!mCompileOptions.limitShaderVariableFieldsAtCompileTime || !isZeroInitialized ||
+        type.isUnsizedArray() || (GetFieldListCollection(type) == nullptr && !type.isArray()))
+    {
+        return;
+    }
+
+    // The zero value counts like a struct constant, which is conservative when it's assigned field
+    // by field instead.  Global variables and out parameters are assigned the zero value of each
+    // array element in a loop if loops are allowed, so a single element counts then.  The index
+    // variables of the loops count too, for any variable as the IR also uses loops for local
+    // variables and outputs.
+    //
+    // TODO(http://anglebug.com/349994211): Remove CalculateStructConstantFieldCount here when the
+    // AST path is removed, as the IR assigns zero values field by field instead of writing them out
+    // with struct constructors.
+    TType zeroValueType(type);
+    if ((qualifier == EvqGlobal || qualifier == EvqParamOut) &&
+        !mCompileOptions.dontUseLoopsToInitializeVariables)
+    {
+        zeroValueType.toArrayBaseType();
+    }
     addVariableFieldCount(
         line, identifier,
-        CalculateStructConstantFieldCount(type, &mValidatedFieldCollectionCounts));
+        CalculateStructConstantFieldCount(zeroValueType, &mValidatedFieldCollectionCounts,
+                                          &mStructConstantFieldCounts) +
+            CalculateZeroInitLoopCount(type, &mZeroInitLoopCounts));
+}
+
+void TParseContext::trackMonomorphizedFunctionCall(const TFunction *function,
+                                                   TIntermAggregate *functionCall)
+{
+    if (!mCompileOptions.limitShaderVariableFieldsAtCompileTime)
+    {
+        return;
+    }
+
+    size_t replacedArgumentCount = 0;
+    size_t dynamicIndexCount     = 0;
+    for (size_t paramIndex = 0; paramIndex < function->getParamCount(); ++paramIndex)
+    {
+        if (IsMonomorphizedParameter(function->getParam(paramIndex)->getType()))
+        {
+            ++replacedArgumentCount;
+            dynamicIndexCount +=
+                CountDynamicIndices((*functionCall->getSequence())[paramIndex]->getAsTyped());
+        }
+    }
+    if (replacedArgumentCount == 0)
+    {
+        return;
+    }
+
+    // The AST and the IR may also declare a temporary variable for each dynamic index in the
+    // calling function (see ExtractSideEffects).
+    addVariableFieldCount(functionCall->getLine(), function->name(), dynamicIndexCount);
+    mMonomorphizedCalls[mCurrentFunction].push_back(
+        {function, replacedArgumentCount, dynamicIndexCount, functionCall->getLine()});
+}
+
+void TParseContext::checkMonomorphizedFunctionFieldCount()
+{
+    if (!mCompileOptions.limitShaderVariableFieldsAtCompileTime)
+    {
+        return;
+    }
+
+    // MonomorphizeUnsupportedFunctions makes a copy of the called function for every call that it
+    // replaces arguments of, including the calls in the copies.  Every call to a function with
+    // parameters that may be replaced is counted as a copy, so the original function can be assumed
+    // to be removed.  Each copy counts like the original function was counted while parsing, plus
+    // an int parameter for every dynamic index of the replaced arguments.  In the copies of the
+    // calling function, each of these arguments may also contain the dynamic indices that the int
+    // parameters of that copy are for.  The calling functions are visited before the functions
+    // they call.
+    TUnorderedMap<const TFunction *, angle::base::CheckedNumeric<size_t>> copyCounts;
+    TUnorderedMap<const TFunction *, size_t> indexParameterCounts;
+    for (const TFunction *caller : angle::Reversed(mCallGraphPostOrder))
+    {
+        const auto callsIter = mMonomorphizedCalls.find(caller);
+        if (callsIter == mMonomorphizedCalls.end())
+        {
+            continue;
+        }
+
+        // The functions that are not copied are kept, including main() and the global initializers
+        // (for which |caller| is null).
+        const auto copyCountIter = copyCounts.find(caller);
+        const angle::base::CheckedNumeric<size_t> callerCount =
+            copyCountIter != copyCounts.end() ? copyCountIter->second : 1;
+        const size_t callerIndexParameterCount = indexParameterCounts[caller];
+        for (const MonomorphizedCall &call : callsIter->second)
+        {
+            const size_t indexParameterCount =
+                (angle::base::CheckedNumeric<size_t>(call.replacedArgumentCount) *
+                     callerIndexParameterCount +
+                 call.dynamicIndexCount)
+                    .ValueOrDefault(std::numeric_limits<size_t>::max());
+            indexParameterCounts[call.function] =
+                std::max(indexParameterCounts[call.function], indexParameterCount);
+            copyCounts[call.function] += callerCount;
+            if (!addVariableFieldCount(
+                    call.line, call.function->name(),
+                    callerCount * (mFunctionFieldCounts[call.function] + indexParameterCount)))
+            {
+                return;
+            }
+        }
+    }
 }
 
 void TParseContext::checkFoldedStructConstantFieldCount(const TSourceLoc &line,
@@ -2679,7 +2913,8 @@ void TParseContext::checkFoldedStructConstantFieldCount(const TSourceLoc &line,
         {
             const angle::base::CheckedNumeric<size_t> baseFieldCount =
                 CalculateStructConstantFieldCount(baseConstant->getType(),
-                                                  &mValidatedFieldCollectionCounts);
+                                                  &mValidatedFieldCollectionCounts,
+                                                  &mStructConstantFieldCounts);
             ASSERT(!mTotalVariableFields.IsValid() ||
                    (mTotalVariableFields - baseFieldCount).IsValid());
             mTotalVariableFields -= baseFieldCount;
@@ -4656,6 +4891,17 @@ bool TParseContext::executeInitializer(const TSourceLoc &line,
     *initNode = new TIntermBinary(EOpInitialize, intermSymbol, initializer);
     markStaticUseIfSymbol(initializer);
     (*initNode)->setLine(line);
+
+    // Variables declared directly in a switch are moved before it without their initializer, which
+    // is then assigned instead.  This leaves them to be zero-initialized as temporary variables
+    // (see InitializeUninitializedLocals).
+    //
+    // TODO(http://anglebug.com/349994211): Remove this when the AST path is removed, as the IR
+    // doesn't zero-initialize these variables.
+    if (isDirectlyUnderSwitch())
+    {
+        checkZeroInitializationFieldCount(line, identifier, *type, EvqTemporary);
+    }
     return true;
 }
 
@@ -5191,6 +5437,14 @@ TIntermNode *TParseContext::addLoop(TLoopType type,
                                     const TSourceLoc &line)
 {
     popControlFlow();
+
+    // Loops that may not be finite get a counter variable when EnsureLoopForwardProgress is used,
+    // so every loop counts toward the variable field limit then.
+    if (mCompileOptions.limitShaderVariableFieldsAtCompileTime &&
+        mCompileOptions.ensureLoopForwardProgress)
+    {
+        addVariableFieldCount(line, kEmptyImmutableString, 1);
+    }
 
     TIntermNode *node       = nullptr;
     TIntermTyped *typedCond = nullptr;
@@ -6612,6 +6866,8 @@ void TParseContext::sizeUnsizedArrayTypes(uint32_t arraySize)
     for (const TVariable *variable : mDeferredArrayVariablesToSize)
     {
         checkVariableFieldCount(kNoSourceLoc, variable->name(), &variable->getType());
+        checkZeroInitializationFieldCount(kNoSourceLoc, variable->name(), variable->getType(),
+                                          variable->getType().getQualifier());
         declareIRVariable(variable, GeomTessArray::Sized);
     }
     mDeferredArrayVariablesToSize.clear();
@@ -6991,6 +7247,27 @@ TIntermFunctionDefinition *TParseContext::addFunctionDefinition(
         const TVariable *param = mCurrentFunction->getParam(paramIndex);
         checkVariableSize(functionPrototype->getLine(), param->name(), &param->getType());
         checkVariableFieldCount(functionPrototype->getLine(), param->name(), &param->getType());
+        checkZeroInitializationFieldCount(functionPrototype->getLine(), param->name(),
+                                          param->getType(), param->getType().getQualifier());
+    }
+
+    if (mCompileOptions.limitShaderVariableFieldsAtCompileTime)
+    {
+        // A function that doesn't end in a return statement gets one that returns a zero value
+        // (see AddDefaultReturnStatements).  The statements after discard are removed, including
+        // return statements, also once discard is no longer conditional after constant conditions
+        // are folded (see PruneNoOps), so functions get one too once the shader uses discard.
+        //
+        // TODO(http://anglebug.com/349994211): Don't check for discard when the AST path is
+        // removed, as the IR doesn't add a return statement after discard.
+        if (functionBody == nullptr || mHasDiscard || !EndsInBranch(functionBody))
+        {
+            checkStructConstantFieldCount(location, mCurrentFunction->name(),
+                                          mCurrentFunction->getReturnType());
+        }
+
+        mFunctionFieldCounts[mCurrentFunction] =
+            mTotalVariableFields - mFieldCountBeforeFunctionDefinition;
     }
 
     if (functionBody == nullptr)
@@ -7033,6 +7310,7 @@ void TParseContext::parseFunctionDefinitionHeader(const TSourceLoc &location,
     mCurrentFunctionReturnCount = 0;
     // The function is about to be defined
     mDefinedFunctions.insert(function);
+    mFieldCountBeforeFunctionDefinition = mTotalVariableFields;
 
     *prototypeOut = createPrototypeNodeFromFunction(*function, location, true);
     ASSERT(mControlFlow.empty());
@@ -7948,6 +8226,8 @@ TIntermDeclaration *TParseContext::addInterfaceBlock(
     if (sized == GeomTessArray::Sized)
     {
         checkVariableFieldCount(nameLine, blockName, interfaceBlockType);
+        checkZeroInitializationFieldCount(nameLine, blockName, *interfaceBlockType,
+                                          interfaceBlockType->getQualifier());
     }
     checkVariableLocations(nameLine, instanceVariable);
     declareIRVariable(instanceVariable, sized);
@@ -11160,6 +11440,7 @@ TIntermTyped *TParseContext::addNonConstructorFunctionCallImpl(TFunctionLookup *
             functionCallClipCullDistanceCheck(*callNode->getSequence());
             functionCallFragDataCheck(fnCandidate, callNode);
             trackSamplersPassedToFunction(fnCandidate, callNode);
+            trackMonomorphizedFunctionCall(fnCandidate, callNode);
 
             mCallGraph[mCurrentFunction].insert(fnCandidate);
             mIRBuilder.callFunction(mFunctionToId.at(fnCandidate));
@@ -11665,6 +11946,7 @@ void TParseContext::checkCallGraph()
         if (visit.state == VisitState::Visiting)
         {
             visit.state = VisitState::Visited;
+            mCallGraphPostOrder.push_back(function);
             if (!postVisitCheckCallDepth(function))
             {
                 break;
@@ -12049,6 +12331,12 @@ bool TParseContext::postParseChecks()
     }
 
     checkCallGraph();
+
+    if (numErrors() == 0)
+    {
+        // Functions may be called before they are defined, so their copies are counted at the end.
+        checkMonomorphizedFunctionFieldCount();
+    }
 
     if (numErrors() == 0)
     {

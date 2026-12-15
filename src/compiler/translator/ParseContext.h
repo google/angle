@@ -865,7 +865,8 @@ class TParseContext : angle::NonCopyable
                                const angle::base::CheckedNumeric<size_t> &fieldCount);
     // Struct constants are output as nested struct constructors, so they count toward the variable
     // field limit like those constructors.  The following count the struct constants created for
-    // references to const structs, and by folding indexing and field selection.
+    // references to const structs, and by folding indexing and field selection, as well as the zero
+    // values returned at the end of functions that don't end in a return statement.
     void checkStructConstantFieldCount(const TSourceLoc &line,
                                        const ImmutableString &identifier,
                                        const TType &type);
@@ -873,6 +874,15 @@ class TParseContext : angle::NonCopyable
                                              TIntermTyped *base,
                                              TIntermBinary *expression,
                                              TIntermTyped *folded);
+    // Some code is added or copied after parsing, which counts toward the variable field limit as
+    // well.  The following count the zero-initialization of the variables that are not initialized
+    // in the shader, and the copies of functions that MonomorphizeUnsupportedFunctions makes.
+    void checkZeroInitializationFieldCount(const TSourceLoc &line,
+                                           const ImmutableString &identifier,
+                                           const TType &type,
+                                           TQualifier qualifier);
+    void trackMonomorphizedFunctionCall(const TFunction *function, TIntermAggregate *functionCall);
+    void checkMonomorphizedFunctionFieldCount();
     void checkVaryingLocations(const TSourceLoc &line, const TVariable *variable);
     void checkFragmentOutputLocations(const TSourceLoc &line, const TVariable *variable);
     void checkVariableLocations(const TSourceLoc &line, const TVariable *variable);
@@ -1049,6 +1059,26 @@ class TParseContext : angle::NonCopyable
     angle::base::CheckedNumeric<size_t> mTotalVariableFields;
     // Caches the recursively expanded field count of each struct or interface block collection.
     TMap<const TFieldListCollection *, size_t> mValidatedFieldCollectionCounts;
+    // Caches the total field count of nested constructors emitted for a constant (or
+    // zero-initializer) of each struct or interface block.
+    TMap<const TFieldListCollection *, size_t> mStructConstantFieldCounts;
+    // Caches the number of loop index variables needed to zero-initialize all array fields inside
+    // each struct or interface block.
+    TMap<const TFieldListCollection *, size_t> mZeroInitLoopCounts;
+    // The field count of each function definition, which is how much mTotalVariableFields grew from
+    // mFieldCountBeforeFunctionDefinition while parsing the function.
+    angle::base::CheckedNumeric<size_t> mFieldCountBeforeFunctionDefinition;
+    TUnorderedMap<const TFunction *, angle::base::CheckedNumeric<size_t>> mFunctionFieldCounts;
+    // The calls that MonomorphizeUnsupportedFunctions may make copies of the called functions for,
+    // by calling function, with the number of replaced arguments and their dynamic indices.
+    struct MonomorphizedCall
+    {
+        const TFunction *function;
+        size_t replacedArgumentCount;
+        size_t dynamicIndexCount;
+        TSourceLoc line;
+    };
+    TUnorderedMap<const TFunction *, TVector<MonomorphizedCall>> mMonomorphizedCalls;
 
     // Track state related to control flow, used for various validation:
     //
@@ -1098,6 +1128,8 @@ class TParseContext : angle::NonCopyable
 
     // Track the static call graph.  Static recursion is disallowed by GLSL.
     TUnorderedMap<const TFunction *, TUnorderedSet<const TFunction *>> mCallGraph;
+    // The functions in mCallGraph, each after the functions it calls (see checkCallGraph).
+    TVector<const TFunction *> mCallGraphPostOrder;
     // Track functions that have been defined.  At the end of parse, if any
     // function is called that's not in this list, it's a compile error.
     TUnorderedSet<const TFunction *> mDefinedFunctions;

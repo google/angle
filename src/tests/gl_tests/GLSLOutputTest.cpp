@@ -667,6 +667,33 @@ TEST_P(GLSLOutputGLSLVerifyIRUseTest, Basic)
     }
 }
 
+class GLSLOutputGLSLTest_ForceHighpPrecision : public GLSLOutputTest
+{};
+
+// Test that constants are not declared as precision-qualified variables when every precision is
+// output as highp (see RecordConstantPrecision), including the elements of the zero values of
+// variables that are not initialized in the shader.  Besides being unnecessary, these variables
+// don't count toward limitShaderVariableFieldsAtCompileTime, which is used along with
+// forceHighpPrecision on PowerVR.
+TEST_P(GLSLOutputGLSLTest_ForceHighpPrecision, ConstantsAreNotDeclaredAsVariables)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision mediump float;
+uniform float u;
+out vec4 color;
+void main()
+{
+    const highp float a = 4096.5;
+    float b[4];
+    b[1] = fract(a + u);
+    color = vec4(b[1]);
+})";
+    compileShader(GL_FRAGMENT_SHADER, kFS);
+    verifyIsNotInTranslation(GL_FRAGMENT_SHADER, "const highp float");
+    verifyIsInTranslation(GL_FRAGMENT_SHADER, "fract((4096.5");
+    verifyIsInTranslation(GL_FRAGMENT_SHADER, "float[4](0.0, 0.0, 0.0, 0.0)");
+}
+
 class GLSLOutputTest_EnsureLoopForwardProgress : public GLSLOutputTest
 {
   protected:
@@ -1393,3 +1420,11 @@ GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLOutputTest_EnsureLoopForwardPr
 ANGLE_INSTANTIATE_TEST(GLSLOutputTest_EnsureLoopForwardProgress,
                        ES3_OPENGLES().enable(Feature::EnsureLoopForwardProgress),
                        ES3_METAL().enable(Feature::EnsureLoopForwardProgress));
+
+// Only the ESSL output records the precision of constants, and only without the IR.
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLOutputGLSLTest_ForceHighpPrecision);
+ANGLE_INSTANTIATE_TEST(GLSLOutputGLSLTest_ForceHighpPrecision,
+                       ES3_OPENGLES()
+                           .enable(Feature::ForceHighpPrecision)
+                           .enable(Feature::ForceInitShaderVariables)
+                           .disable(Feature::UseIr));

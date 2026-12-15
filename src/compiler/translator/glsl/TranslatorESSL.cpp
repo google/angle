@@ -98,7 +98,12 @@ bool TranslatorESSL::translate(TIntermBlock *root,
 
     if (!compileOptions.useIR)
     {
-        if (!RecordConstantPrecision(this, root, &getSymbolTable()))
+        // Every precision qualifier is output as highp with ignorePrecisionQualifiers, so the
+        // precision of constants doesn't need to be recorded then.  This also keeps the constants
+        // from being declared as variables, which limitShaderVariableFieldsAtCompileTime doesn't
+        // count (both are used on PowerVR).
+        if (!compileOptions.ignorePrecisionQualifiers &&
+            !RecordConstantPrecision(this, root, &getSymbolTable()))
         {
             return false;
         }

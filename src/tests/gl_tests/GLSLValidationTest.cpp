@@ -4089,6 +4089,293 @@ void main() {
     validateSuccess(GL_VERTEX_SHADER, fieldReads.str().c_str());
 }
 
+// Repeats |text| |count| times, replacing %I with the repetition index.
+std::string RepeatWithIndex(const std::string &text, size_t count)
+{
+    std::string result;
+    for (size_t i = 0; i < count; ++i)
+    {
+        std::string copy = text;
+        for (size_t pos = copy.find("%I"); pos != std::string::npos; pos = copy.find("%I"))
+        {
+            copy.replace(pos, 2, std::to_string(i));
+        }
+        result += copy;
+    }
+    return result;
+}
+
+constexpr char kLimitShaderVariableFieldsError[] =
+    "Number of declared variable fields exceeds implementation-defined limit";
+
+// A zero value of T2[4] is output as T2[4](T2(T1(0.0), ...), ...), which counts as many fields as
+// these constructors written inline: 34 + 4 * (33 + 16 * 2) = 294.  If assigned in a loop, a zero
+// value of T2 counts 65 fields, and the loop index one more.
+constexpr char kLimitShaderVariableFieldsStructs[] = R"(
+struct T1 { float f0; };
+struct T2 {
+    T1 f0; T1 f1; T1 f2; T1 f3; T1 f4; T1 f5; T1 f6; T1 f7;
+    T1 f8; T1 f9; T1 f10; T1 f11; T1 f12; T1 f13; T1 f14; T1 f15;
+};
+)";
+
+// Builds a chain of |length| functions that each pass a struct with samplers to the next one, with
+// enough local variables to count 32 fields each.
+std::string BuildFunctionChain(size_t length)
+{
+    std::string locals;
+    std::string sum;
+    for (int i = 0; i < 29; ++i)
+    {
+        locals += "    float l" + std::to_string(i) + " = u;\n";
+        sum += " + l" + std::to_string(i);
+    }
+
+    std::string chain;
+    for (size_t i = length; i >= 1; --i)
+    {
+        const std::string next = i == length ? std::string("texture(w.s, vec2(0.0)).x")
+                                             : "chain" + std::to_string(i + 1) + "(w)";
+        chain += "float chain" + std::to_string(i) + "(WithSampler w)\n{\n" + locals +
+                 "    return " + next + sum + ";\n}\n";
+    }
+    return chain;
+}
+
+// Validate that code added after parsing counts toward the variable field limit when
+// LimitShaderVariableFieldsAtCompileTime is enabled: the zero values of variables that are not
+// initialized in the shader, the return statements added at the end of functions, and the copies of
+// functions that are made for calls that pass them structs with samplers (crbug.com/593475938).
+TEST_P(WebGL2GLSLValidationTest_LimitShaderVariableFields, CodeAddedAfterParsingExceedsFieldLimit)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitShaderVariableFieldsAtCompileTime));
+
+    const std::string header = std::string("#version 300 es\nprecision highp float;\n") +
+                               kLimitShaderVariableFieldsStructs +
+                               R"(struct WithSampler { sampler2D s; float x; };
+
+uniform float u;
+uniform WithSampler withSampler;
+)";
+
+    auto shader = [&](const std::string &globals, const std::string &mainBody) {
+        return header + globals + "void main() {\n    float sum = 0.0;\n" + mainBody +
+               "    gl_Position = vec4(sum, 0.0, 0.0, 1.0);\n}\n";
+    };
+    auto expectLimit = [&](auto buildShader, size_t validCount, size_t excessiveCount) {
+        validateSuccess(GL_VERTEX_SHADER, buildShader(validCount).c_str());
+        validateError(GL_VERTEX_SHADER, buildShader(excessiveCount).c_str(),
+                      kLimitShaderVariableFieldsError);
+    };
+
+    // Local and global variables, and out parameters, that are not initialized in the shader. Local
+    // variables are given a zero initializer, while the others are assigned a zero value, in a loop
+    // for arrays unless loops are not used to initialize variables.
+    expectLimit(
+        [&](size_t count) {
+            return shader(
+                "", RepeatWithIndex("    T2 local%I[4];\n    sum += local%I[0].f0.f0;\n", count));
+        },
+        50, 150);
+    // Local variables of nameless structs too, which are assigned zero values field by field.
+    expectLimit(
+        [&](size_t count) {
+            return shader("", RepeatWithIndex("    struct { T2 t; } nameless%I[4];\n"
+                                              "    sum += nameless%I[0].t.f0.f0;\n",
+                                              count));
+        },
+        50, 150);
+    expectLimit(
+        [&](size_t count) {
+            return shader(RepeatWithIndex("T2 global%I[4];\n", count),
+                          RepeatWithIndex("    sum += global%I[0].f0.f0;\n", count));
+        },
+        50, 400);
+    expectLimit(
+        [&](size_t count) {
+            return shader(RepeatWithIndex("void init%I(out T2 x[4]) {}\n", count),
+                          "    T2 arg[4];\n" + RepeatWithIndex("    init%I(arg);\n", count) +
+                              "    sum += arg[0].f0.f0;\n");
+        },
+        50, 400);
+    // The index variables of the loops that zero-initialize arrays count too.
+    expectLimit(
+        [&](size_t count) {
+            return shader(RepeatWithIndex("float array%I[4];\n", count),
+                          RepeatWithIndex("    sum += array%I[0];\n", count));
+        },
+        100, 17000);
+
+    // Variables declared directly in a switch are moved before it and zero-initialized, even if
+    // they have an initializer.
+    expectLimit(
+        [&](size_t count) {
+            return shader(
+                "", "    T2 value;\n    switch (int(u))\n    {\n    case 0:\n" +
+                        RepeatWithIndex(
+                            "    T2 inSwitch%I = value;\n    sum += inSwitch%I.f0.f0;\n", count) +
+                        "    }\n");
+        },
+        100, 400);
+
+    // Functions that don't end in a return statement return a zero value at the end.
+    expectLimit(
+        [&](size_t count) {
+            return shader(
+                RepeatWithIndex("T2 get%I(T2 x) { if (u > 0.0) { return x; } }\n", count),
+                "    T2 value;\n" + RepeatWithIndex("    sum += get%I(value).f0.f0;\n", count));
+        },
+        100, 400);
+
+    // Functions that take structs with samplers are copied for every call, including the calls in
+    // the copies of other functions.
+    constexpr char kCopiedFunction[] = R"(float copied(WithSampler w)
+{
+    T2 local[4];
+    return local[0].f0.f0 + texture(w.s, vec2(0.0)).x;
+}
+)";
+    expectLimit(
+        [&](size_t count) {
+            return shader(kCopiedFunction,
+                          RepeatWithIndex("    sum += copied(withSampler);\n", count));
+        },
+        50, 150);
+    expectLimit(
+        [&](size_t count) {
+            return shader(
+                std::string(kCopiedFunction) +
+                    "float callsCopied(WithSampler w) { return copied(w) + copied(w); }\n",
+                RepeatWithIndex("    sum += callsCopied(withSampler);\n", count));
+        },
+        25, 75);
+    // The original of a function is removed once all calls to it are replaced, so a chain of
+    // functions that pass a struct with samplers along has a single copy of each function.
+    validateSuccess(GL_VERTEX_SHADER,
+                    shader(BuildFunctionChain(45), "    sum += chain1(withSampler);\n").c_str());
+
+    // Functions that take samplers are not copied, even for samplers that are fields of structs.
+    // Arrays of samplers are not tested, as some drivers fail to compile functions that take them.
+    constexpr char kDirectSamplerFunction[] = R"(float directSampler(sampler2D s)
+{
+    T2 local[4];
+    return local[0].f0.f0 + texture(s, vec2(0.0)).x;
+}
+)";
+    validateSuccess(GL_VERTEX_SHADER,
+                    shader(kDirectSamplerFunction,
+                           RepeatWithIndex("    sum += directSampler(withSampler.s);\n", 150))
+                        .c_str());
+}
+
+// Builds a fragment shader with |count| functions that return an array of structs after
+// |discardStatement|.
+std::string BuildDiscardingFunctionsShader(const std::string &discardStatement, size_t count)
+{
+    return std::string("#version 300 es\nprecision highp float;\n") +
+           kLimitShaderVariableFieldsStructs +
+           "uniform float u;\nuniform T2 g[4];\nout vec4 color;\n" +
+           RepeatWithIndex("T2[4] get%I()\n{\n    " + discardStatement + "\n    return g;\n}\n",
+                           count) +
+           "void main()\n{\n    float sum = 0.0;\n" +
+           RepeatWithIndex("    sum += get%I()[0].f0.f0;\n", count) + "    color = vec4(sum);\n}\n";
+}
+
+// Validate that the zero values returned at the end of functions count for the functions whose
+// return statement is removed after discard (crbug.com/593475938).
+TEST_P(WebGL2GLSLValidationTest_LimitShaderVariableFields, ReturnsAfterDiscardExceedFieldLimit)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitShaderVariableFieldsAtCompileTime));
+
+    // The functions that discard unconditionally don't return anything with the IR, so the shader
+    // that is expected to compile discards conditionally, which counts the same.
+    validateSuccess(GL_FRAGMENT_SHADER,
+                    BuildDiscardingFunctionsShader("if (u > 0.0) discard;", 50).c_str());
+    validateError(GL_FRAGMENT_SHADER, BuildDiscardingFunctionsShader("discard;", 150).c_str(),
+                  kLimitShaderVariableFieldsError);
+}
+
+// Builds an ESSL 1.00 fragment shader that passes an array of samplers in nested arrays of structs
+// to a function |count| times, indexing every array with a loop index.  The function passes the
+// array on to another function four times.
+std::string BuildDynamicallyIndexedSamplerArgumentShader(size_t count)
+{
+    return std::string(R"(precision mediump float;
+struct S1 { sampler2D s[2]; };
+struct S2 { S1 a[1]; };
+struct S3 { S2 a[1]; };
+struct S4 { S3 a[1]; };
+uniform S4 u[1];
+float g(sampler2D s0[2], sampler2D s1[2], sampler2D s2[2], sampler2D s3[2])
+{
+    return texture2D(s0[0], vec2(0.0)).x + texture2D(s1[0], vec2(0.0)).x +
+           texture2D(s2[0], vec2(0.0)).x + texture2D(s3[0], vec2(0.0)).x;
+}
+float f(sampler2D s[2])
+{
+    return g(s, s, s, s);
+}
+void main()
+{
+    float sum = 0.0;
+    for (int i = 0; i < 1; ++i)
+    {
+)") + RepeatWithIndex("        sum += f(u[i].a[i].a[i].a[i].s);\n", count) +
+           "    }\n    gl_FragColor = vec4(sum);\n}\n";
+}
+
+// Validate that the int parameters that the copies of functions get for the dynamic indices of
+// their arguments count, as there may be more of them than the parameters they replace.  The copies
+// of the functions that are called from other copies get the int parameters of the calling copy
+// for each argument that is passed on (crbug.com/593475938).
+TEST_P(WebGL2GLSLValidationTest_LimitShaderVariableFields,
+       DynamicIndicesOfCopiedFunctionsExceedFieldLimit)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitShaderVariableFieldsAtCompileTime));
+
+    validateSuccess(GL_FRAGMENT_SHADER, BuildDynamicallyIndexedSamplerArgumentShader(50).c_str());
+    validateError(GL_FRAGMENT_SHADER, BuildDynamicallyIndexedSamplerArgumentShader(1500).c_str(),
+                  kLimitShaderVariableFieldsError);
+}
+
+// Builds a vertex shader that calls a function with 10 loops that may not be finite |count| times,
+// which makes a copy of the function for each call.
+std::string BuildCopiedLoopsShader(size_t count)
+{
+    return std::string(R"(#version 300 es
+precision highp float;
+struct WithSampler { sampler2D s; float x; };
+uniform float u;
+uniform WithSampler withSampler;
+float copied(WithSampler w)
+{
+    float sum = 0.0;
+)") + RepeatWithIndex("    while (sum < u) { sum += 1.0; }\n", 10) +
+           R"(    return sum + texture(w.s, vec2(0.0)).x;
+}
+void main()
+{
+    float sum = 0.0;
+)" + RepeatWithIndex("    sum += copied(withSampler);\n", count) +
+           "    gl_Position = vec4(sum);\n}\n";
+}
+
+// Validate that the counters that EnsureLoopForwardProgress adds to the loops that may not be
+// finite count, including in the copies of functions (crbug.com/593475938).
+TEST_P(WebGL2GLSLValidationTest_LimitShaderVariableFields, LoopCountersExceedFieldLimit)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitShaderVariableFieldsAtCompileTime));
+    ANGLE_SKIP_TEST_IF(!getEGLWindow()->isFeatureEnabled(Feature::EnsureLoopForwardProgress));
+
+    validateSuccess(GL_VERTEX_SHADER, BuildCopiedLoopsShader(2).c_str());
+    validateError(GL_VERTEX_SHADER, BuildCopiedLoopsShader(4000).c_str(),
+                  kLimitShaderVariableFieldsError);
+}
+
 class GLSLValidationTest_ES31_LimitShaderVariableFields : public GLSLValidationTest_ES31
 {};
 
@@ -4145,6 +4432,131 @@ void main() {
 })";
 
     validateSuccess(GL_COMPUTE_SHADER, kLargeStructArraysInStorageBlockCS);
+}
+
+// Builds a vertex shader that passes |argument| to a function that takes an array of samplers
+// |count| times.
+std::string BuildSamplerArrayArgumentShader(const std::string &argument, size_t count)
+{
+    return std::string("#version 310 es\nprecision highp float;\n") +
+           kLimitShaderVariableFieldsStructs +
+           R"(struct WithSamplers { sampler2D s[2]; float x; };
+uniform float u;
+uniform sampler2D samplerArrays[2][2];
+uniform WithSamplers withSamplers;
+float f(sampler2D s[2])
+{
+    T2 local[4];
+    return local[0].f0.f0 + texture(s[1], vec2(0.0)).x;
+}
+void main()
+{
+    float sum = 0.0;
+)" + RepeatWithIndex("    sum += f(" + argument + ");\n", count) +
+           "    gl_Position = vec4(sum);\n}\n";
+}
+
+// Validate that functions that take arrays of samplers are copied for the calls that pass them
+// fields of structs or parts of arrays of arrays (crbug.com/593475938).
+TEST_P(GLSLValidationTest_ES31_LimitShaderVariableFields, SamplerArrayArgumentsExceedFieldLimit)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitShaderVariableFieldsAtCompileTime));
+
+    std::vector<std::string> arguments = {"withSamplers.s", "samplerArrays[1]"};
+    // Comma operators in the arguments of the copied functions are only supported by the IR.
+    if (getEGLWindow()->isFeatureEnabled(Feature::UseIr))
+    {
+        arguments.push_back("(u, samplerArrays)[1]");
+    }
+    for (const std::string &argument : arguments)
+    {
+        validateSuccess(GL_VERTEX_SHADER, BuildSamplerArrayArgumentShader(argument, 50).c_str());
+        validateError(GL_VERTEX_SHADER, BuildSamplerArrayArgumentShader(argument, 150).c_str(),
+                      kLimitShaderVariableFieldsError);
+    }
+}
+
+// Builds a vertex shader with an output interface block with |count| arrays of structs.
+std::string BuildOutputInterfaceBlockShader(size_t count)
+{
+    return std::string(
+               "#version 310 es\n#extension GL_EXT_shader_io_blocks : require\n"
+               "precision highp float;\n") +
+           kLimitShaderVariableFieldsStructs + "out Block\n{\n" +
+           RepeatWithIndex("    T2 field%I[2];\n", count) +
+           "} block;\nvoid main()\n{\n    gl_Position = vec4(0.0);\n}\n";
+}
+
+// Validate that the zero values assigned to the fields of output interface blocks count
+// (crbug.com/593475938).
+TEST_P(GLSLValidationTest_ES31_LimitShaderVariableFields,
+       OutputInterfaceBlockFieldsExceedFieldLimit)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitShaderVariableFieldsAtCompileTime));
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_shader_io_blocks"));
+
+    // Only the failure to compile is validated, as some drivers fail to compile output blocks with
+    // arrays of structs.
+    validateError(GL_VERTEX_SHADER, BuildOutputInterfaceBlockShader(300).c_str(),
+                  kLimitShaderVariableFieldsError);
+}
+
+// Builds a tessellation control shader with |count| outputs that are sized by the output patch size
+// that is declared after them.
+std::string BuildTessControlOutputsShader(size_t count)
+{
+    return std::string(
+               "#version 310 es\n#extension GL_EXT_tessellation_shader : require\n"
+               "precision highp float;\n") +
+           kLimitShaderVariableFieldsStructs + RepeatWithIndex("out T2 v%I[];\n", count) +
+           "layout(vertices = 4) out;\nvoid main()\n{\n}\n";
+}
+
+// Validate that the zero values of tessellation control shader outputs count when the outputs are
+// sized after they are declared (crbug.com/593475938).
+TEST_P(GLSLValidationTest_ES31_LimitShaderVariableFields,
+       TessControlOutputsSizedLaterExceedFieldLimit)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitShaderVariableFieldsAtCompileTime));
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_tessellation_shader"));
+
+    // Only the failure to compile is validated, as the outputs are zero-initialized for every
+    // vertex, which drivers may reject in tessellation control shaders.
+    validateError(GL_TESS_CONTROL_SHADER, BuildTessControlOutputsShader(150).c_str(),
+                  kLimitShaderVariableFieldsError);
+}
+
+// Builds a vertex shader with |count| global variables of a struct with arrays of arrays.
+std::string BuildArraysOfArraysInStructShader(size_t count)
+{
+    return std::string(R"(#version 310 es
+precision highp float;
+struct S
+{
+    float a[2][2][2][2];
+    float b[2][2][2][2];
+    float c[2][2][2][2];
+    float d[2][2][2][2];
+};
+)") + RepeatWithIndex("S global%I;\n", count) +
+           "void main()\n{\n    float sum = 0.0;\n" +
+           RepeatWithIndex("    sum += global%I.a[0][0][0][0];\n", count) +
+           "    gl_Position = vec4(sum);\n}\n";
+}
+
+// Validate that the loops that zero-initialize the arrays of arrays in structs count, as there may
+// be a loop for each dimension (crbug.com/593475938).
+TEST_P(GLSLValidationTest_ES31_LimitShaderVariableFields, ArraysOfArraysInStructsExceedFieldLimit)
+{
+    ANGLE_SKIP_TEST_IF(
+        !getEGLWindow()->isFeatureEnabled(Feature::LimitShaderVariableFieldsAtCompileTime));
+
+    validateSuccess(GL_VERTEX_SHADER, BuildArraysOfArraysInStructShader(10).c_str());
+    validateError(GL_VERTEX_SHADER, BuildArraysOfArraysInStructShader(2000).c_str(),
+                  kLimitShaderVariableFieldsError);
 }
 
 void AppendConditionalBreakTree(std::ostringstream &stream, int lo, int hi)
@@ -14418,15 +14830,26 @@ ANGLE_INSTANTIATE_TEST(GLSLValidationTest_ES3_LimitVaryings,
                        ES3_OPENGL().enable(Feature::LimitVaryingsAtCompileTime),
                        ES3_OPENGLES().enable(Feature::LimitVaryingsAtCompileTime));
 
+// Like on PowerVR, where LimitShaderVariableFieldsAtCompileTime is used, EnsureLoopForwardProgress
+// is enabled, which adds a variable to loops.
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(WebGL2GLSLValidationTest_LimitShaderVariableFields);
 ANGLE_INSTANTIATE_TEST(WebGL2GLSLValidationTest_LimitShaderVariableFields,
-                       ES3_OPENGL().enable(Feature::LimitShaderVariableFieldsAtCompileTime),
-                       ES3_OPENGLES().enable(Feature::LimitShaderVariableFieldsAtCompileTime));
+                       ES3_OPENGL()
+                           .enable(Feature::LimitShaderVariableFieldsAtCompileTime)
+                           .enable(Feature::EnsureLoopForwardProgress),
+                       ES3_OPENGLES()
+                           .enable(Feature::LimitShaderVariableFieldsAtCompileTime)
+                           .enable(Feature::EnsureLoopForwardProgress));
 
+// ForceInitShaderVariables makes outputs zero-initialized as in WebGL.
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLValidationTest_ES31_LimitShaderVariableFields);
 ANGLE_INSTANTIATE_TEST(GLSLValidationTest_ES31_LimitShaderVariableFields,
-                       ES31_OPENGL().enable(Feature::LimitShaderVariableFieldsAtCompileTime),
-                       ES31_OPENGLES().enable(Feature::LimitShaderVariableFieldsAtCompileTime));
+                       ES31_OPENGL()
+                           .enable(Feature::LimitShaderVariableFieldsAtCompileTime)
+                           .enable(Feature::ForceInitShaderVariables),
+                       ES31_OPENGLES()
+                           .enable(Feature::LimitShaderVariableFieldsAtCompileTime)
+                           .enable(Feature::ForceInitShaderVariables));
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(GLSLValidationTest_LimitVertexAttributes);
 ANGLE_INSTANTIATE_TEST(GLSLValidationTest_LimitVertexAttributes,
