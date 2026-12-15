@@ -7074,11 +7074,13 @@ void Renderer::initFeatures(const vk::ExtensionNameList &deviceExtensionNames,
                             mPipelineBinaryFeatures.pipelineBinaries == VK_TRUE &&
                                 mFeatures.supportsMaintenance5.enabled);
 
-    // Off by default while pipeline binaries are tested.  Tests turn them on with
-    // allowPipelineBinariesForTesting, which only takes effect where the extension is supported.
-    ANGLE_FEATURE_CONDITION(&mFeatures, preferPipelineBinaries,
-                            mFeatures.supportsPipelineBinary.enabled &&
-                                mFeatures.allowPipelineBinariesForTesting.enabled);
+    // Enabled on ARM proprietary drivers; off elsewhere while pipeline binaries are rolled out
+    // one vendor at a time.  Tests turn them on with allowPipelineBinariesForTesting, which only
+    // takes effect where the extension is supported.
+    ANGLE_FEATURE_CONDITION(
+        &mFeatures, preferPipelineBinaries,
+        mFeatures.supportsPipelineBinary.enabled &&
+            (isARMProprietary || mFeatures.allowPipelineBinariesForTesting.enabled));
 
     // A pipeline linked from graphics pipeline libraries is created from the libraries, which are
     // themselves created from stored binaries.  Whether the linked pipeline's own binaries are

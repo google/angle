@@ -15,9 +15,9 @@ stores the binaries itself, in the platform blob cache:
 - A later run creates each pipeline whose key has an entry from the stored binaries instead of
   compiling it.
 
-When pipeline binaries are in use, they replace `VkPipelineCache` entirely. They are off by default
-(`preferPipelineBinaries`). Tests turn them on with `allowPipelineBinariesForTesting`, which takes
-effect where the extension is supported.
+When pipeline binaries are in use, they replace `VkPipelineCache` entirely. They are off unless
+explicitly enabled (`preferPipelineBinaries`). Tests turn them on with
+`allowPipelineBinariesForTesting`, which takes effect where the extension is supported.
 
 ## Where It Fits
 
@@ -220,8 +220,8 @@ matter.
   where dynamic rendering is supported, whether or not it renders with it
   (`preferDynamicRendering`).
 - **Feature flags:** `preferPipelineBinaries` decides whether ANGLE uses pipeline binaries instead
-  of `VkPipelineCache`. It is on only when `allowPipelineBinariesForTesting` is set, which it is not
-  by default, and `supportsPipelineBinary` is on.
+  of `VkPipelineCache`. It requires `supportsPipelineBinary` and is off unless explicitly enabled
+  for a driver or via `allowPipelineBinariesForTesting`.
   `cachePipelineBinariesForLinkedPipelines` decides whether pipelines linked from graphics pipeline
   libraries are stored too. It is on for Qualcomm.
 
