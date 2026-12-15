@@ -107,26 +107,6 @@ bool FoldConstantSwitchTraverser::visitSwitch(Visit visit, TIntermSwitch *node)
     const bool isConstantSelector = node->getInit()->getAsConstantUnion() != nullptr;
     if (!isConstantSelector)
     {
-        // If the selector is not a variable, cache its value in one.  In some cases, the condition
-        // is actually a constant, but it's difficult for the AST pass to figure that out.  By using
-        // a variable, the switch expression that reaches buggy drivers is no longer a constant.
-        if (node->getInit()->getAsSymbolNode() == nullptr)
-        {
-            TType *type = new TType(node->getInit()->getType());
-            type->setQualifier(EvqTemporary);
-            type->setInterfaceBlock(nullptr);
-            if (IsPrecisionApplicableToType(type->getBasicType()) &&
-                type->getPrecision() == EbpUndefined)
-            {
-                type->setPrecision(EbpHigh);
-            }
-
-            const TVariable *temp    = CreateTempVariable(mSymbolTable, type);
-            TIntermDeclaration *decl = CreateTempInitDeclarationNode(temp, node->getInit());
-            insertStatementsInParentBlock({decl});
-            node->replaceChildNode(node->getInit(), new TIntermSymbol(temp));
-        }
-
         return true;
     }
 
@@ -186,6 +166,26 @@ void FoldConstantSwitchTraverser::onSwitchPostVisit(TIntermSwitch *node)
     //   body.  Append |break| to the body.
     if (node->getInit()->getAsConstantUnion() == nullptr)
     {
+        // If the selector is not a variable, cache its value in one.  In some cases, the condition
+        // is actually a constant, but it's difficult for the AST pass to figure that out.  By using
+        // a variable, the switch expression that reaches buggy drivers is no longer a constant.
+        if (node->getInit()->getAsSymbolNode() == nullptr)
+        {
+            TType *type = new TType(node->getInit()->getType());
+            type->setQualifier(EvqTemporary);
+            type->setInterfaceBlock(nullptr);
+            if (IsPrecisionApplicableToType(type->getBasicType()) &&
+                type->getPrecision() == EbpUndefined)
+            {
+                type->setPrecision(EbpHigh);
+            }
+
+            const TVariable *temp    = CreateTempVariable(mSymbolTable, type);
+            TIntermDeclaration *decl = CreateTempInitDeclarationNode(temp, node->getInit());
+            replacement.push_back(decl);
+            node->replaceChildNode(node->getInit(), new TIntermSymbol(temp));
+        }
+
         replacement.push_back(node);
     }
     else if (!mControlFlowStack.back().hasBranch)

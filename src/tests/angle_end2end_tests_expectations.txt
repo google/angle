@@ -3024,6 +3024,7 @@
 42267100 AST WGPU : GLSLTest_ES3.NestedSwitchContinueInEnclosingLoop2/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NestedSwitchContinueInEnclosingLoop3/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NestedSwitchWithVariableDeclarationInside/* = SKIP
+42267100 AST WGPU : GLSLTest_ES3.ConstantSwitchWithNestedNonConstantSwitchBug/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.NonScalarEqualOperator/* = SKIP
 42267100 AST WGPU : GLSLTest_ES3.PointCoordBeforeFragCoord/* = SKIP
 42267100 AST WGPU : GLSLTest_ES31.SamplerInStructRHSOfCommaWithSideEffect/* = SKIP

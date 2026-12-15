@@ -26670,6 +26670,7 @@ void main()
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
     ASSERT_GL_NO_ERROR();
 }
+
 // Test nested constant switch statements (the pattern from https://crbug.com/548066294).
 // The selector is length() in this test.
 TEST_P(GLSLTest_ES3, NestedConstantSwitchWithLength)
@@ -26730,6 +26731,37 @@ void main()
     ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
     drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+    ASSERT_GL_NO_ERROR();
+}
+
+// Regression test for a bug where:
+//
+// * There are nested switches, the outer has a constant expression but the inner doesn't
+// * The inner constant's expression derives from a variable that is defined just before it
+TEST_P(GLSLTest_ES3, ConstantSwitchWithNestedNonConstantSwitchBug)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+uniform int zero;
+out vec4 color;
+void main() {
+  color = vec4(0.0, 0.0, 0.0, 1.0);
+  switch (0)
+  {
+  case 0:
+    const int k[2] = int[2](0, 2);
+    switch (k == int[2](zero, 2) ? 1 : 0)
+    {
+    case 1:
+      color.x = 1.0;
+      break;
+    }
+  }
+})";
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
     ASSERT_GL_NO_ERROR();
 }
 
