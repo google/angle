@@ -841,6 +841,7 @@
 448658631 WIN D3D11 : GLSLTestLoops.ForContinueInSwitchComplex/* = SKIP
 448658631 WIN D3D11 : GLSLTest_ES3.SwitchConstantFold/* = SKIP
 448658631 WIN D3D11 : GLSLTest_ES3.SwitchConstantFoldWithVariables/* = SKIP
+448658631 WIN D3D11 : GLSLTest_ES3.SwitchOnUniformBufferField/* = SKIP
 523165431 WIN D3D11 : GLSLTest.FragDataPassedToFunctionNoDrawBuffers/* = SKIP
 523165431 WIN D3D11 : GLSLTest.FragDataPassedToFunctionOutNoDrawBuffers/* = SKIP
 494938700 WIN D3D11 : CopyTexImageTest.CopyTexImageFromTexture3D/* = SKIP
@@ -3059,6 +3060,7 @@
 42267100 WGPU : GLSLTest_ES3.MaxVaryingWithFeedbackAndGLline/* = SKIP
 42267100 WGPU : GLSLTest_ES3.MixedRowAndColumnMajorMatrices_*/* = SKIP
 42267100 WGPU : GLSLTest_ES3.NamelessUniformBlockTernary/* = SKIP
+42267100 WGPU : GLSLTest_ES3.SwitchOnUniformBufferField/* = SKIP
 42267100 WGPU : GLSLTest_ES3.NonStructMemberAsFunctionArgument/* = SKIP
 42267100 WGPU : GLSLTest_ES3.RowMajorMatrix_*/* = SKIP
 42267100 WGPU : GLSLTest_ES3.StructInInterfaceBlock/* = SKIP

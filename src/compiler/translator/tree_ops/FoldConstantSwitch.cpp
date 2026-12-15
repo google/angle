@@ -114,6 +114,7 @@ bool FoldConstantSwitchTraverser::visitSwitch(Visit visit, TIntermSwitch *node)
         {
             TType *type = new TType(node->getInit()->getType());
             type->setQualifier(EvqTemporary);
+            type->setInterfaceBlock(nullptr);
             if (IsPrecisionApplicableToType(type->getBasicType()) &&
                 type->getPrecision() == EbpUndefined)
             {

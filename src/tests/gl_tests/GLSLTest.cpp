@@ -12543,6 +12543,41 @@ void main()
     ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
 }
 
+// Test that switch on nameless uniform buffer variable works
+TEST_P(GLSLTest_ES3, SwitchOnUniformBufferField)
+{
+    constexpr char kFS[] = R"(#version 300 es
+precision highp float;
+out vec4 color;
+uniform Buffer { ivec4 zero; };
+
+void main()
+{
+    int i = 0;
+    switch(zero[2])
+    {
+        case 0:
+            i += 1;
+            break;
+        default:
+            i += 2;
+            break;
+    }
+    color = vec4(i == 1, i == 2, i == 3, 1);
+})";
+
+    GLBuffer ubo;
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
+    constexpr std::array<int, 4> kZero = {1, 3, 0, 4};
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(kZero), kZero.data(), GL_STATIC_DRAW);
+    EXPECT_GL_NO_ERROR();
+
+    ANGLE_GL_PROGRAM(program, essl3_shaders::vs::Simple(), kFS);
+    drawQuad(program, essl3_shaders::PositionAttrib(), 0.5f);
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
+    ASSERT_GL_NO_ERROR();
+}
+
 // Test that switch fall-through works correctly.
 // This is a regression test for http://anglebug.com/40644631
 TEST_P(GLSLTest_ES3, SwitchFallThroughCodeDuplication)
