@@ -2381,6 +2381,14 @@ TEST_P(Texture2DTest, InvalidFormatTypeCombosShouldFail)
         std::vector<std::pair<GLenum, GLenum>> acceptableCombosForRGB10A2REV = {
             {GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV_EXT}};
         combinationTest(GL_UNSIGNED_INT_2_10_10_10_REV_EXT, acceptableCombosForRGB10A2REV);
+
+        // Test combinations for RGB10_EXT
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB10_EXT, kWidth, kHeight, 0, GL_RGB,
+                     GL_UNSIGNED_INT_2_10_10_10_REV_EXT, nullptr);
+        ASSERT_GL_NO_ERROR();
+        std::vector<std::pair<GLenum, GLenum>> acceptableCombosForRGB10 = {
+            {GL_RGB, GL_UNSIGNED_INT_2_10_10_10_REV_EXT}};
+        combinationTest(GL_RGB10_EXT, acceptableCombosForRGB10);
     }
 }
 
@@ -2489,6 +2497,39 @@ TEST_P(Texture2DTest, FormatRGB10A2REVToRGB8)
 
     drawQuad(drawTexture, essl1_shaders::PositionAttrib(), 0.5f);
     EXPECT_PIXEL_RECT_EQ(0, 0, getWindowWidth(), getWindowHeight(), GLColor::yellow);
+}
+
+// Tests linear sampling after defining and updating a sized RGB10 texture with packed RGB data.
+TEST_P(Texture2DTest, FormatRGB10EXT)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_EXT_texture_type_2_10_10_10_REV"));
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_OES_required_internalformat"));
+    glBindTexture(GL_TEXTURE_2D, mTexture2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+
+    setUpProgram();
+    glUseProgram(mProgram);
+    glUniform1i(mTexture2DUniformLocation, 0);
+
+    std::vector<uint32_t> colorMagenta(4 * 4, 0x3FF003FF);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB10_EXT, 4, 4, 0, GL_RGB,
+                 GL_UNSIGNED_INT_2_10_10_10_REV_EXT, colorMagenta.data());
+    ASSERT_GL_NO_ERROR();
+
+    drawQuad(mProgram, "position", 0.5f);
+    EXPECT_PIXEL_RECT_EQ(0, 0, getWindowWidth(), getWindowHeight(), GLColor::magenta);
+
+    std::vector<uint32_t> colorYellow(4 * 4, 0xC00FFFFF);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 4, 4, GL_RGB, GL_UNSIGNED_INT_2_10_10_10_REV_EXT,
+                    colorYellow.data());
+    ASSERT_GL_NO_ERROR();
+
+    drawQuad(mProgram, "position", 0.5f);
+    EXPECT_PIXEL_RECT_EQ(0, 0, getWindowWidth(), getWindowHeight(), GLColor::yellow);
+
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB10_EXT, 4, 4, 0, GL_RGB, GL_UNSIGNED_BYTE, nullptr);
+    EXPECT_GL_ERROR(GL_INVALID_OPERATION);
 }
 
 // Tests updating an RGB5A1 texture with byte data.

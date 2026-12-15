@@ -1483,6 +1483,15 @@ bool ValidateES2TexImageParameters(const Context *context,
                     }
                     break;
 
+                case GL_RGB10_EXT:
+                    if (context->getExtensions().requiredInternalformatOES &&
+                        context->getExtensions().textureType2101010REVEXT &&
+                        type == GL_UNSIGNED_INT_2_10_10_10_REV_EXT && format == GL_RGB)
+                    {
+                        nonEqualFormatsAllowed = true;
+                    }
+                    break;
+
                 case GL_RGBA4_OES:
                     if (context->getExtensions().requiredInternalformatOES &&
                         (type == GL_UNSIGNED_BYTE || type == GL_UNSIGNED_SHORT_4_4_4_4) &&
@@ -1633,6 +1642,13 @@ bool ValidateES2TexImageParameters(const Context *context,
                                               (type == GL_UNSIGNED_INT_2_10_10_10_REV_EXT &&
                                                context->getExtensions().requiredInternalformatOES &&
                                                context->getExtensions().textureType2101010REVEXT)));
+                    break;
+                }
+                case GL_RGB10_EXT:
+                {
+                    isValidCombination = format == GL_RGB &&
+                                         type == GL_UNSIGNED_INT_2_10_10_10_REV_EXT &&
+                                         context->getExtensions().textureType2101010REVEXT;
                     break;
                 }
                 case GL_RGB565:
