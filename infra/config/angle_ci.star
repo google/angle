@@ -19,6 +19,8 @@ ci.defaults.set(
     builder_group = "ci",
     bucket = "ci",
     pool = gpu.ci.POOL,
+    shadow_pool = gpu.try_.POOL,
+    shadow_builderless = True,
     triggered_by = ["main-poller"],
     build_numbers = True,
     contact_team_email = "chrome-gpu-infra@google.com",
@@ -941,7 +943,13 @@ gpu.ci.windows_builder(
 # Child Testers                                                                #
 ################################################################################
 
-ci.thin_tester(
+def angle_thin_tester(**kwargs):
+    # luci.chromium.gpu.try has no 2-core Linux bots, so shadow thin testers to
+    # luci.chromium.try (matching Chromium's GPU thin testers).
+    kwargs.setdefault("shadow_pool", "luci.chromium.try")
+    ci.thin_tester(**kwargs)
+
+angle_thin_tester(
     name = "angle-android-arm64-google-pixel4-perf",
     description_html = "Perf tests release ANGLE on Android/arm64 on Pixel 4 devices",
     parent = "angle-android-arm64-builder-perf",
@@ -989,7 +997,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-android-arm64-google-pixel4-rel",
     description_html = "Tests release ANGLE on Android/arm64 on Pixel 4 devices",
     parent = "angle-android-arm64-builder-rel",
@@ -1028,7 +1036,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-android-arm64-google-pixel6-exp-rel",
     description_html = "Tests release ANGLE on Android/arm64 on experimental Pixel 6 devices",
     parent = "angle-android-arm64-builder-rel",
@@ -1070,7 +1078,7 @@ ci.thin_tester(
     list_view = "exp",
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-android-arm64-google-pixel6-perf",
     description_html = "Perf tests release ANGLE on Android/arm64 on Pixel 6 devices",
     parent = "angle-android-arm64-builder-perf",
@@ -1132,7 +1140,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-android-arm64-google-pixel6-rel",
     description_html = "Tests release ANGLE on Android/arm64 on Pixel 6 devices",
     parent = "angle-android-arm64-builder-rel",
@@ -1171,7 +1179,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-android-arm64-google-pixel10-rel",
     description_html = "Tests release ANGLE on Android/arm64 on Pixel 10 devices",
     parent = "angle-android-arm64-builder-rel",
@@ -1211,7 +1219,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-android-arm64-samsung-s24-rel",
     description_html = "Tests release ANGLE on Android/arm64 on Samsung S24 devices",
     parent = "angle-android-arm64-builder-rel",
@@ -1254,7 +1262,7 @@ ci.thin_tester(
     execution_timeout = 6 * time.hour,
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-linux-x64-amd-rx5500xt-rel",
     description_html = "Tests release ANGLE on Linux/x64 on AMD RX 5500 XT GPUs",
     parent = "angle-linux-x64-builder-rel",
@@ -1289,7 +1297,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-linux-x64-intel-uhd630-exp-rel",
     description_html = "Tests release ANGLE on Linux/x64 on experimental Intel UHD 630 configs",
     parent = "angle-linux-x64-builder-rel",
@@ -1326,7 +1334,7 @@ ci.thin_tester(
     list_view = "exp",
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-linux-x64-intel-uhd630-perf",
     description_html = "Perf tests release ANGLE on Linux/x64 on Intel UHD 630 GPUs",
     parent = "angle-linux-x64-builder-perf",
@@ -1364,7 +1372,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-linux-x64-intel-uhd630-rel",
     description_html = "Tests release ANGLE on Linux/x64 on Intel UHD 630 GPUs",
     parent = "angle-linux-x64-builder-rel",
@@ -1413,7 +1421,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-linux-x64-nvidia-gtx1660-exp-rel",
     description_html = "Tests release ANGLE on Linux/x64 on experimental NVIDIA GTX 1660 configs",
     parent = "angle-linux-x64-builder-rel",
@@ -1450,7 +1458,7 @@ ci.thin_tester(
     list_view = "exp",
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-linux-x64-nvidia-gtx1660-perf",
     description_html = "Perf tests release ANGLE on Linux/x64 on NVIDIA GTX 1660 GPUs",
     parent = "angle-linux-x64-builder-perf",
@@ -1488,7 +1496,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-linux-x64-nvidia-gtx1660-rel",
     description_html = "Tests release ANGLE on Linux/x64 on NVIDIA GTX 1660 GPUs",
     parent = "angle-linux-x64-builder-rel",
@@ -1536,7 +1544,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-linux-x64-sws-asan",
     description_html = ("Tests release ANGLE on Linux/x64 with SwiftShader " +
                         "with ASan, LSan, and UBsan enabled"),
@@ -1575,7 +1583,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-linux-x64-sws-rel",
     description_html = "Tests release ANGLE on Linux/x64 with SwiftShader",
     parent = "angle-linux-x64-builder-rel",
@@ -1623,7 +1631,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-linux-x64-sws-tsan",
     description_html = "Tests release ANGLE on Linux/x64 with SwiftShader with TSan enabled",
     parent = "angle-linux-x64-builder-tsan",
@@ -1661,7 +1669,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-mac-arm64-apple-m2-exp-rel",
     description_html = "Tests release ANGLE on Mac/arm64 on experimental configs of Apple M2 SoCs",
     parent = "angle-mac-arm64-builder-rel",
@@ -1699,7 +1707,7 @@ ci.thin_tester(
     list_view = "exp",
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-mac-arm64-apple-m2-rel",
     description_html = "Tests release ANGLE on Mac/arm64 on Apple M2 SoCs",
     parent = "angle-mac-arm64-builder-rel",
@@ -1736,7 +1744,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-mac-x64-amd-5300m-exp-rel",
     description_html = "Tests release ANGLE on Mac/x64 on experimental configs of 16\" 2019 Macbook Pros w/ 5300M GPUs",
     parent = "angle-mac-x64-builder-rel",
@@ -1773,7 +1781,7 @@ ci.thin_tester(
     list_view = "exp",
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-mac-x64-amd-5300m-rel",
     description_html = "Tests release ANGLE on Mac/x64 on 16\" 2019 Macbook Pros w/ 5300M GPUs",
     parent = "angle-mac-x64-builder-rel",
@@ -1810,7 +1818,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-mac-x64-amd-555x-rel",
     description_html = "Tests release ANGLE on Mac/x64 on 15\" 2019 Macbook Pros w/ Radeon Pro 555X GPUs",
     parent = "angle-mac-x64-builder-rel",
@@ -1847,7 +1855,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-mac-x64-intel-uhd630-exp-rel",
     description_html = "Tests release ANGLE on Mac/x64 on experimental configs of 2018 Mac Minis w/ Intel UHD 630 GPUs",
     parent = "angle-mac-x64-builder-rel",
@@ -1886,7 +1894,7 @@ ci.thin_tester(
     list_view = "exp",
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-mac-x64-intel-uhd630-rel",
     description_html = "Tests release ANGLE on Mac/x64 on 2018 Mac Minis w/ Intel UHD 630 GPUs",
     parent = "angle-mac-x64-builder-rel",
@@ -1923,7 +1931,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-win-arm64-qualcomm-snapdragon-x-elite-rel",
     description_html = "Tests release ANGLE on Win/ARM64 on Snapdragon X Elite SoCs w/ Adreno X1-85 GPUs",
     parent = "angle-win-arm64-builder-rel",
@@ -1979,7 +1987,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-win-x64-amd-5500xt-rel",
     description_html = "Tests release ANGLE on Win/x64 on AMD RX 5500XT GPUs",
     parent = "angle-win-x64-builder-rel",
@@ -2016,7 +2024,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-win-x64-intel-uhd630-exp-rel",
     description_html = "Tests release ANGLE on Win/x64 on experimental configs of Intel UHD 630 GPUs",
     parent = "angle-win-x64-builder-rel",
@@ -2053,7 +2061,7 @@ ci.thin_tester(
     list_view = "exp",
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-win-x64-intel-uhd630-perf",
     description_html = "Perf tests release ANGLE on Win/x64 on Intel UHD 630 GPUs",
     parent = "angle-win-x64-builder-perf",
@@ -2094,7 +2102,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-win-x64-intel-uhd630-rel",
     description_html = "Tests release ANGLE on Win/x64 on Intel UHD 630 GPUs",
     parent = "angle-win-x64-builder-rel",
@@ -2178,7 +2186,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-win-x64-intel-uhd770-rel",
     description_html = "Tests release ANGLE on Win/x64 on Intel UHD 770 GPUs",
     parent = "angle-win-x64-builder-rel",
@@ -2245,7 +2253,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-win-x64-nvidia-gtx1660-exp-rel",
     description_html = "Tests release ANGLE on Win/x64 on experimental configs of NVIDIA GTX 1660 GPUs",
     parent = "angle-win-x64-builder-rel",
@@ -2282,7 +2290,7 @@ ci.thin_tester(
     list_view = "exp",
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-win-x64-nvidia-gtx1660-perf",
     description_html = "Perf tests release ANGLE on Win/x64 on NVIDIA GTX 1660 GPUs",
     parent = "angle-win-x64-builder-perf",
@@ -2320,7 +2328,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-win-x64-nvidia-gtx1660-rel",
     description_html = "Tests release ANGLE on Win/x64 on NVIDIA GTX 1660 GPUs",
     parent = "angle-win-x64-builder-rel",
@@ -2373,7 +2381,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-win-x64-sws-asan",
     description_html = "Tests release ANGLE on Win/x64 with ASan on SwiftShader",
     parent = "angle-win-x64-builder-asan",
@@ -2411,7 +2419,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+angle_thin_tester(
     name = "angle-win-x86-sws-rel",
     description_html = "Tests release ANGLE on Win/x86 with SwiftShader",
     parent = "angle-win-x86-builder-rel",
