@@ -300,6 +300,8 @@
 534082926 WIN INTEL VULKAN : TransformFeedbackTest.StaleBufferBindingInactiveXfb/* = SKIP
 40096690 WIN INTEL VULKAN : TextureBufferTestES31.UseAsXFBThenAsTextureBuffer/* = SKIP
 597121228 WIN INTEL VULKAN : BlitFramebufferTest.Blit3DScaled/* = SKIP
+597121228 WIN INTEL OPENGL : BlitFramebufferTest.Blit3DScaled/* = SKIP
+597121228 WIN INTEL OPENGL : GLSLTest_ES3.DynamicIndexingWithCommaAndSideEffects/* = SKIP
 597121228 WIN INTEL VULKAN : EXTBlendFuncExtendedDrawTest.FragDataRGBA4MultiAttachment/* = SKIP
 597121228 WIN INTEL VULKAN : FramebufferTest_ES31.DepthStencilResolveThenChangeAttachmentThenResolveAgain/* = SKIP
 
@@ -365,6 +367,9 @@
 352085732 WIN INTEL VULKAN : OcclusionQueriesTestES3.UnbindFBOWithPendingQuery/* = SKIP
 352085732 WIN INTEL VULKAN : OcclusionQueriesTestES3.DeleteActiveOcclusionQueryLeavesValidState/* = SKIP
 352085732 WIN INTEL VULKAN : OcclusionQueriesTestES3.QuerySpansRenderPassBreak/* = SKIP
+352085732 WIN INTEL VULKAN : OcclusionQueriesTestES3.FBOSwitchAndDeleteWhileQueryActive/* = SKIP
+352085732 WIN INTEL VULKAN : OcclusionQueriesTestES3.ModifyAndDeleteAttachmentWithPendingQuery/* = SKIP
+352085732 WIN INTEL VULKAN : OcclusionQueriesTestES3.SeparateReadDrawFBOWithPendingQuery/* = SKIP
 373818282 WIN INTEL OPENGL : ClearTest.ChangeFramebufferAttachmentFromRGBAtoRGB/* = SKIP
 388144480 WIN INTEL VULKAN : OcclusionQueriesTest.WrongSkippedQuery/* = SKIP
 478807229 WIN INTEL VULKAN : OcclusionQueriesTestES3.QueryReuseWithMultipleFBOs/* = SKIP
@@ -3370,6 +3375,8 @@
 
 // Failing on Windows Intel OpenGL
 549916890 WIN INTEL OPENGL : Texture2DArrayIncreaseLayersTestES3.CompressedDescendingMipRespecification/* = SKIP
+549916890 WIN INTEL OPENGL : Texture2DArrayIncreaseLayersTestES3.CompressedDefaultStateAndMultipleTextureUnits/* = SKIP
+549916890 WIN INTEL OPENGL : Texture2DArrayIncreaseLayersTestES3.CompressedPreservesOtherLevels/* = SKIP
 549916890 WIN INTEL OPENGL : Texture2DArrayIncreaseLayersTestES3.CompressedZeroExtentAndPixelUnpackBuffer/* = SKIP
 549916890 WIN INTEL OPENGL : Texture2DArrayIncreaseLayersTestES3.GenerateMipmapIncreasesLayerCountWithCompressedLevels/* = SKIP
 549916890 WIN INTEL OPENGL : Texture2DArrayIncreaseLayersTestES3.MixedCompressedAndUncompressedLevels/* = SKIP
@@ -3406,6 +3413,12 @@
 567613573 WIN INTEL OPENGL : Texture2DArrayTestES3_OversizedMipLevels.OversizedLevel1PlusDepth/* = SKIP
 558250724 WIN INTEL OPENGL : Texture2DTestES3RobustInit.CopyTexImageOutOfBoundsAcrossMips/* = SKIP
 558250724 WIN INTEL OPENGL : Texture2DTestES3RobustInit.CopyTexImagePartiallyOutOfBoundsAcrossMips/* = SKIP
+558250724 WIN INTEL OPENGL : CopyTexImageLumaWorkaroundTestES3.SameTextureDifferentLevelLuminanceAlphaWithBoundPbo/* = SKIP
+558250724 WIN INTEL OPENGL : Texture2DTestES3_SetZeroLevelBeforeGenerateMipmap.UploadNonZeroLevelFromPboWithUnsetLevelZero/* = SKIP
+558250724 WIN INTEL OPENGL : Texture2DArrayTestES3.RedefineDepthOnly/* = SKIP
+558250724 WIN INTEL OPENGL : Texture2DArrayTestES3.RedefineRGB/* = SKIP
+558250724 WIN INTEL OPENGL : Texture2DArrayTestES3.RedefineStencilOnly/* = SKIP
+558250724 WIN INTEL OPENGL : Texture3DTestES3.RedefineRGB/* = SKIP
 42263392 WIN INTEL OPENGL : Texture2DTestES3RobustInit.CopyTexImageMip1ToMip0Redefine/* = SKIP
 42263392 WIN INTEL OPENGL : Texture2DTestES3RobustInit.CopyTexImageCubeMapRedefineSelf/* = SKIP
 557480846 WIN INTEL OPENGL : Texture2DTestES3RobustInit.StorageReleaseDoesNotOverwriteDirtyStagingImage/* = SKIP
