@@ -520,6 +520,53 @@ pub enum BinaryOpCode {
     AtomicExchange, // First parameter is a pointer
 }
 
+// Vulkan GLSL / SPIR-V built-ins.
+#[derive(Copy, Clone, PartialEq)]
+#[cfg_attr(debug_assertions, derive(Debug))]
+pub enum BuiltInSPIRVOpCode {
+    SubpassLoad,
+}
+
+// Desktop GLSL built-ins.
+#[derive(Copy, Clone, PartialEq)]
+#[cfg_attr(debug_assertions, derive(Debug))]
+pub enum BuiltInGLSLOpCode {
+    BeginInvocationInterlockNV,
+    EndInvocationInterlockNV,
+    BeginFragmentShaderOrderingINTEL,
+    BeginInvocationInterlockARB,
+    EndInvocationInterlockARB,
+}
+
+// MSL built-ins.
+#[derive(Copy, Clone, PartialEq)]
+#[cfg_attr(debug_assertions, derive(Debug))]
+pub enum BuiltInMSLOpCode {
+    NumSamples,
+    SamplePosition,
+    InterpolateAtCenter,
+    LoopForwardProgress,
+    Saturate,
+}
+
+// WGSL built-ins.
+#[derive(Copy, Clone, PartialEq)]
+#[cfg_attr(debug_assertions, derive(Debug))]
+pub enum BuiltInWGSLOpCode {
+    // Converts a value loaded from a uniform block field (or an element or field thereof) whose
+    // type was changed by `transform::wgsl::rewrite_uniform_layouts` (e.g. an array of bools
+    // stored as an array of u32s) back to the original type, which is the result type.  The
+    // original type is an array or struct.
+    //   %result = ConvertFromUniformLayout %value
+    ConvertFromUniformLayout,
+    // Fractional and whole/exponent parts of WGSL `modf(x)` and `frexp(x)` (`modf(x).fract`,
+    // `modf(x).whole`, `frexp(x).fract`, `frexp(x).exp`).
+    ModfFract,
+    ModfWhole,
+    FrexpFract,
+    FrexpExp,
+}
+
 #[derive(Copy, Clone, PartialEq)]
 #[cfg_attr(debug_assertions, derive(Debug))]
 pub enum BuiltInOpCode {
@@ -568,38 +615,11 @@ pub enum BuiltInOpCode {
     EmitVertex,
     EndPrimitive,
 
-    // Vulkan GLSL built-in
-    SubpassLoad,
-
-    // Desktop GLSL built-ins
-    BeginInvocationInterlockNV,
-    EndInvocationInterlockNV,
-    BeginFragmentShaderOrderingINTEL,
-    BeginInvocationInterlockARB,
-    EndInvocationInterlockARB,
-
-    // MSL built-in
-    NumSamples,
-    SamplePosition,
-    InterpolateAtCenter,
-    LoopForwardProgress,
-    Saturate,
-
-    // WGSL built-ins.  These are implemented by helper functions written directly in the
-    // generated WGSL.
-    //
-    // Converts a value loaded from a uniform block field (or an element or field thereof) whose
-    // type was changed by `transform::wgsl::rewrite_uniform_layouts` (e.g. an array of bools
-    // stored as an array of u32s) back to the original type, which is the result type.  The
-    // original type is an array or struct.
-    //   %result = ConvertFromUniformLayout %value
-    ConvertFromUniformLayout,
-    // Fractional and whole/exponent parts of WGSL `modf(x)` and `frexp(x)` (`modf(x).fract`,
-    // `modf(x).whole`, `frexp(x).fract`, `frexp(x).exp`).
-    ModfFract,
-    ModfWhole,
-    FrexpFract,
-    FrexpExp,
+    // Backend-specific built-ins
+    Spirv(BuiltInSPIRVOpCode),
+    Glsl(BuiltInGLSLOpCode),
+    Msl(BuiltInMSLOpCode),
+    Wgsl(BuiltInWGSLOpCode),
     // TODO(http://anglebug.com/349994211): We could add one op for each internal function call
     // (EOpCallInternalRawFunction).  Won't be needed for SPIR-V, but maybe for others.  Ideally,
     // they should all be converted to something that can be represented in the IR instead, but
@@ -651,22 +671,10 @@ impl BuiltInOpCode {
             | BuiltInOpCode::GroupMemoryBarrier
             | BuiltInOpCode::EmitVertex
             | BuiltInOpCode::EndPrimitive
-            | BuiltInOpCode::SubpassLoad
-            | BuiltInOpCode::BeginInvocationInterlockNV
-            | BuiltInOpCode::EndInvocationInterlockNV
-            | BuiltInOpCode::BeginFragmentShaderOrderingINTEL
-            | BuiltInOpCode::BeginInvocationInterlockARB
-            | BuiltInOpCode::EndInvocationInterlockARB
-            | BuiltInOpCode::NumSamples
-            | BuiltInOpCode::SamplePosition
-            | BuiltInOpCode::InterpolateAtCenter
-            | BuiltInOpCode::LoopForwardProgress
-            | BuiltInOpCode::Saturate
-            | BuiltInOpCode::ConvertFromUniformLayout
-            | BuiltInOpCode::ModfFract
-            | BuiltInOpCode::ModfWhole
-            | BuiltInOpCode::FrexpFract
-            | BuiltInOpCode::FrexpExp => false,
+            | BuiltInOpCode::Spirv(_)
+            | BuiltInOpCode::Glsl(_)
+            | BuiltInOpCode::Msl(_)
+            | BuiltInOpCode::Wgsl(_) => false,
         }
     }
 }
@@ -980,12 +988,17 @@ impl OpCode {
             | OpCode::BuiltIn(BuiltInOpCode::GroupMemoryBarrier, _)
             | OpCode::BuiltIn(BuiltInOpCode::EmitVertex, _)
             | OpCode::BuiltIn(BuiltInOpCode::EndPrimitive, _)
-            | OpCode::BuiltIn(BuiltInOpCode::BeginInvocationInterlockNV, _)
-            | OpCode::BuiltIn(BuiltInOpCode::EndInvocationInterlockNV, _)
-            | OpCode::BuiltIn(BuiltInOpCode::BeginFragmentShaderOrderingINTEL, _)
-            | OpCode::BuiltIn(BuiltInOpCode::BeginInvocationInterlockARB, _)
-            | OpCode::BuiltIn(BuiltInOpCode::EndInvocationInterlockARB, _)
-            | OpCode::BuiltIn(BuiltInOpCode::LoopForwardProgress, _)
+            | OpCode::BuiltIn(
+                BuiltInOpCode::Glsl(
+                    BuiltInGLSLOpCode::BeginInvocationInterlockNV
+                    | BuiltInGLSLOpCode::EndInvocationInterlockNV
+                    | BuiltInGLSLOpCode::BeginFragmentShaderOrderingINTEL
+                    | BuiltInGLSLOpCode::BeginInvocationInterlockARB
+                    | BuiltInGLSLOpCode::EndInvocationInterlockARB,
+                ),
+                _,
+            )
+            | OpCode::BuiltIn(BuiltInOpCode::Msl(BuiltInMSLOpCode::LoopForwardProgress), _)
         )
     }
 }

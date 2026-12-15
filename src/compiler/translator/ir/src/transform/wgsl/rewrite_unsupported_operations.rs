@@ -12,8 +12,8 @@
 //   existing IR opcodes (`UnaryOpCode::Inverse`, scalar `Reflect` / `Faceforward` / `Refract`) emit
 //   calls to fixed helpers in `output/wgsl/prelude.rs` directly; when an IR transformation needs to
 //   introduce a call to a generated WGSL helper (such as
-//   `BuiltInOpCode::ConvertFromUniformLayout`), a WGSL-specific `BuiltInOpCode` can be added in
-//   `ir.rs` and implemented in the WGSL backend.
+//   `BuiltInWGSLOpCode::ConvertFromUniformLayout`), a `BuiltInWGSLOpCode` can be added in `ir.rs`
+//   and implemented in the WGSL backend.
 // - IR transformations (this pass): transformations more complex than a single line but not worth
 //   bloating the resulting WGSL with a prelude function.
 //
@@ -519,9 +519,15 @@ fn rewrite_modf_or_frexp(
 ) -> traverser::Transforms {
     let mut builder = instruction::Builder::<traverser::Transforms>::new();
     let (fract_op, out_op) = if op == BinaryOpCode::Modf {
-        (BuiltInOpCode::ModfFract, BuiltInOpCode::ModfWhole)
+        (
+            BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::ModfFract),
+            BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::ModfWhole),
+        )
     } else {
-        (BuiltInOpCode::FrexpFract, BuiltInOpCode::FrexpExp)
+        (
+            BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::FrexpFract),
+            BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::FrexpExp),
+        )
     };
     let fract_val = builder.built_in(ir_meta, fract_op, vec![lhs]);
     // `ModfWhole` and `FrexpExp` already have the type of the `out` parameter (`genType` and

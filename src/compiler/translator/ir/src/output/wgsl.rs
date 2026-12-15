@@ -117,8 +117,8 @@ pub struct WgslOutputGenerator {
     global_variables: String,
     function_declarations: String,
 
-    /// Helper functions implementing `BuiltInOpCode::ConvertFromUniformLayout`, and the name of
-    /// the helper for each (stored type, original type).  Array and struct helpers are numbered
+    /// Helper functions implementing `BuiltInWGSLOpCode::ConvertFromUniformLayout`, and the name
+    /// of the helper for each (stored type, original type).  Array and struct helpers are numbered
     /// separately, in declaration order.
     uniform_layout_conversion_functions: String,
     uniform_layout_conversions: HashMap<(TypeId, TypeId), String>,
@@ -1591,10 +1591,6 @@ impl ast::Target for WgslOutputGenerator {
     ) {
         let args_str = self.get_expressions(args);
         let res_expr = match built_in_op {
-            BuiltInOpCode::ConvertFromUniformLayout => {
-                let to_type_id = ir_meta.get_instruction(result.unwrap()).result.type_id;
-                self.convert_from_uniform_layout(ir_meta, args_str, args[0].type_id, to_type_id)
-            }
             BuiltInOpCode::Clamp => format!("clamp({args_str})"),
             BuiltInOpCode::Mix => {
                 if args[2].type_id.get_scalar_type() == Some(TYPE_ID_BOOL) {
@@ -1641,10 +1637,19 @@ impl ast::Target for WgslOutputGenerator {
                     format!("refract({args_str})")
                 }
             }
-            BuiltInOpCode::ModfFract => format!("modf({args_str}).fract"),
-            BuiltInOpCode::ModfWhole => format!("modf({args_str}).whole"),
-            BuiltInOpCode::FrexpFract => format!("frexp({args_str}).fract"),
-            BuiltInOpCode::FrexpExp => format!("frexp({args_str}).exp"),
+            BuiltInOpCode::Wgsl(op) => match op {
+                BuiltInWGSLOpCode::ConvertFromUniformLayout => {
+                    let to_type_id = ir_meta.get_instruction(result.unwrap()).result.type_id;
+                    self.convert_from_uniform_layout(ir_meta, args_str, args[0].type_id, to_type_id)
+                }
+                BuiltInWGSLOpCode::ModfFract => format!("modf({args_str}).fract"),
+                BuiltInWGSLOpCode::ModfWhole => format!("modf({args_str}).whole"),
+                BuiltInWGSLOpCode::FrexpFract => format!("frexp({args_str}).fract"),
+                BuiltInWGSLOpCode::FrexpExp => format!("frexp({args_str}).exp"),
+            },
+            BuiltInOpCode::Spirv(_) | BuiltInOpCode::Glsl(_) | BuiltInOpCode::Msl(_) => {
+                panic!("Internal error: Unexpected non-WGSL opcode for WGSL generator")
+            }
             _ => format!("/* UNIMPLEMENTED */({args_str})"),
         };
 

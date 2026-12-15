@@ -826,31 +826,31 @@ fn add_pre_and_post_pls_code_for_image(
             PixelLocalStorageSync::FragmentShaderInterlockNV_GL => {
                 preamble.built_in_void(
                     state.ir_meta,
-                    BuiltInOpCode::BeginInvocationInterlockNV,
+                    BuiltInOpCode::Glsl(BuiltInGLSLOpCode::BeginInvocationInterlockNV),
                     vec![],
                 );
                 postamble.built_in_void(
                     state.ir_meta,
-                    BuiltInOpCode::EndInvocationInterlockNV,
+                    BuiltInOpCode::Glsl(BuiltInGLSLOpCode::EndInvocationInterlockNV),
                     vec![],
                 );
             }
             PixelLocalStorageSync::FragmentShaderInterlockARB_GL => {
                 preamble.built_in_void(
                     state.ir_meta,
-                    BuiltInOpCode::BeginInvocationInterlockARB,
+                    BuiltInOpCode::Glsl(BuiltInGLSLOpCode::BeginInvocationInterlockARB),
                     vec![],
                 );
                 postamble.built_in_void(
                     state.ir_meta,
-                    BuiltInOpCode::EndInvocationInterlockARB,
+                    BuiltInOpCode::Glsl(BuiltInGLSLOpCode::EndInvocationInterlockARB),
                     vec![],
                 );
             }
             PixelLocalStorageSync::FragmentShaderOrderingINTEL_GL => {
                 preamble.built_in_void(
                     state.ir_meta,
-                    BuiltInOpCode::BeginFragmentShaderOrderingINTEL,
+                    BuiltInOpCode::Glsl(BuiltInGLSLOpCode::BeginFragmentShaderOrderingINTEL),
                     vec![],
                 );
                 // GL_INTEL_fragment_shader_ordering doesn't have an "end()" call.

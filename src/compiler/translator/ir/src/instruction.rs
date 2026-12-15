@@ -2932,22 +2932,10 @@ mod const_fold {
             | BuiltInOpCode::GroupMemoryBarrier
             | BuiltInOpCode::EmitVertex
             | BuiltInOpCode::EndPrimitive
-            | BuiltInOpCode::SubpassLoad
-            | BuiltInOpCode::BeginInvocationInterlockNV
-            | BuiltInOpCode::EndInvocationInterlockNV
-            | BuiltInOpCode::BeginFragmentShaderOrderingINTEL
-            | BuiltInOpCode::BeginInvocationInterlockARB
-            | BuiltInOpCode::EndInvocationInterlockARB
-            | BuiltInOpCode::NumSamples
-            | BuiltInOpCode::SamplePosition
-            | BuiltInOpCode::InterpolateAtCenter
-            | BuiltInOpCode::LoopForwardProgress
-            | BuiltInOpCode::Saturate
-            | BuiltInOpCode::ConvertFromUniformLayout
-            | BuiltInOpCode::ModfFract
-            | BuiltInOpCode::ModfWhole
-            | BuiltInOpCode::FrexpFract
-            | BuiltInOpCode::FrexpExp => {
+            | BuiltInOpCode::Spirv(_)
+            | BuiltInOpCode::Glsl(_)
+            | BuiltInOpCode::Msl(_)
+            | BuiltInOpCode::Wgsl(_) => {
                 panic!("Internal error: Unexpected built-ins to constant-fold")
             }
         };
@@ -3339,12 +3327,15 @@ mod promote {
             | BuiltInOpCode::BitfieldInsert
             | BuiltInOpCode::UaddCarry
             | BuiltInOpCode::UsubBorrow
-            | BuiltInOpCode::InterpolateAtCenter
-            | BuiltInOpCode::Saturate
-            | BuiltInOpCode::ModfFract
-            | BuiltInOpCode::ModfWhole
-            | BuiltInOpCode::FrexpFract => operand_types.next().unwrap(),
-            BuiltInOpCode::FrexpExp => {
+            | BuiltInOpCode::Msl(
+                BuiltInMSLOpCode::InterpolateAtCenter | BuiltInMSLOpCode::Saturate,
+            )
+            | BuiltInOpCode::Wgsl(
+                BuiltInWGSLOpCode::ModfFract
+                | BuiltInWGSLOpCode::ModfWhole
+                | BuiltInWGSLOpCode::FrexpFract,
+            ) => operand_types.next().unwrap(),
+            BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::FrexpExp) => {
                 change_base_type(ir_meta, operand_types.next().unwrap(), BasicType::Int)
             }
             BuiltInOpCode::Smoothstep
@@ -3370,12 +3361,14 @@ mod promote {
             | BuiltInOpCode::GroupMemoryBarrier
             | BuiltInOpCode::EmitVertex
             | BuiltInOpCode::EndPrimitive
-            | BuiltInOpCode::BeginInvocationInterlockNV
-            | BuiltInOpCode::EndInvocationInterlockNV
-            | BuiltInOpCode::BeginFragmentShaderOrderingINTEL
-            | BuiltInOpCode::BeginInvocationInterlockARB
-            | BuiltInOpCode::EndInvocationInterlockARB
-            | BuiltInOpCode::LoopForwardProgress => TYPE_ID_VOID,
+            | BuiltInOpCode::Glsl(
+                BuiltInGLSLOpCode::BeginInvocationInterlockNV
+                | BuiltInGLSLOpCode::EndInvocationInterlockNV
+                | BuiltInGLSLOpCode::BeginFragmentShaderOrderingINTEL
+                | BuiltInGLSLOpCode::BeginInvocationInterlockARB
+                | BuiltInGLSLOpCode::EndInvocationInterlockARB,
+            )
+            | BuiltInOpCode::Msl(BuiltInMSLOpCode::LoopForwardProgress) => TYPE_ID_VOID,
             BuiltInOpCode::TextureSize => {
                 get_image_size_type(ir_meta, operand_types.next().unwrap())
             }
@@ -3383,15 +3376,15 @@ mod promote {
             BuiltInOpCode::TexelFetch
             | BuiltInOpCode::TexelFetchOffset
             | BuiltInOpCode::ImageLoad
-            | BuiltInOpCode::SubpassLoad => {
+            | BuiltInOpCode::Spirv(BuiltInSPIRVOpCode::SubpassLoad) => {
                 get_image_read_type(ir_meta, operand_types.next().unwrap())
             }
             BuiltInOpCode::Rgb2Yuv | BuiltInOpCode::Yuv2Rgb => TYPE_ID_VEC3,
-            BuiltInOpCode::ConvertFromUniformLayout => {
+            BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::ConvertFromUniformLayout) => {
                 panic!("Internal error: The result type of ConvertFromUniformLayout is not derived")
             }
-            BuiltInOpCode::NumSamples => TYPE_ID_UINT,
-            BuiltInOpCode::SamplePosition => TYPE_ID_VEC2,
+            BuiltInOpCode::Msl(BuiltInMSLOpCode::NumSamples) => TYPE_ID_UINT,
+            BuiltInOpCode::Msl(BuiltInMSLOpCode::SamplePosition) => TYPE_ID_VEC2,
         }
     }
 
@@ -3693,21 +3686,20 @@ pub mod precision {
             | BuiltInOpCode::ImageAtomicXor
             | BuiltInOpCode::ImageAtomicExchange
             | BuiltInOpCode::ImageAtomicCompSwap
-            | BuiltInOpCode::NumSamples
-            | BuiltInOpCode::SamplePosition
-            | BuiltInOpCode::FrexpFract
-            | BuiltInOpCode::FrexpExp => Precision::High,
+            | BuiltInOpCode::Msl(BuiltInMSLOpCode::NumSamples | BuiltInMSLOpCode::SamplePosition)
+            | BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::FrexpFract | BuiltInWGSLOpCode::FrexpExp) => {
+                Precision::High
+            }
 
             BuiltInOpCode::BitfieldExtract
             | BuiltInOpCode::BitfieldInsert
-            | BuiltInOpCode::InterpolateAtCenter
-            | BuiltInOpCode::ModfFract
-            | BuiltInOpCode::ModfWhole
+            | BuiltInOpCode::Msl(BuiltInMSLOpCode::InterpolateAtCenter)
+            | BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::ModfFract | BuiltInWGSLOpCode::ModfWhole)
             | BuiltInOpCode::TextureQueryLod
             | BuiltInOpCode::TexelFetch
             | BuiltInOpCode::TexelFetchOffset
             | BuiltInOpCode::ImageLoad
-            | BuiltInOpCode::SubpassLoad => operands.next().unwrap(),
+            | BuiltInOpCode::Spirv(BuiltInSPIRVOpCode::SubpassLoad) => operands.next().unwrap(),
 
             BuiltInOpCode::Clamp
             | BuiltInOpCode::Mix
@@ -3717,7 +3709,7 @@ pub mod precision {
             | BuiltInOpCode::Refract
             | BuiltInOpCode::Rgb2Yuv
             | BuiltInOpCode::Yuv2Rgb
-            | BuiltInOpCode::Saturate => highest_precision(operands),
+            | BuiltInOpCode::Msl(BuiltInMSLOpCode::Saturate) => highest_precision(operands),
 
             BuiltInOpCode::UmulExtended
             | BuiltInOpCode::ImulExtended
@@ -3732,16 +3724,18 @@ pub mod precision {
             | BuiltInOpCode::GroupMemoryBarrier
             | BuiltInOpCode::EmitVertex
             | BuiltInOpCode::EndPrimitive
-            | BuiltInOpCode::BeginInvocationInterlockNV
-            | BuiltInOpCode::EndInvocationInterlockNV
-            | BuiltInOpCode::BeginFragmentShaderOrderingINTEL
-            | BuiltInOpCode::BeginInvocationInterlockARB
-            | BuiltInOpCode::EndInvocationInterlockARB
-            | BuiltInOpCode::LoopForwardProgress => {
+            | BuiltInOpCode::Glsl(
+                BuiltInGLSLOpCode::BeginInvocationInterlockNV
+                | BuiltInGLSLOpCode::EndInvocationInterlockNV
+                | BuiltInGLSLOpCode::BeginFragmentShaderOrderingINTEL
+                | BuiltInGLSLOpCode::BeginInvocationInterlockARB
+                | BuiltInGLSLOpCode::EndInvocationInterlockARB,
+            )
+            | BuiltInOpCode::Msl(BuiltInMSLOpCode::LoopForwardProgress) => {
                 panic!("Internal error: invalid to derive precision of void built-in")
             }
 
-            BuiltInOpCode::ConvertFromUniformLayout => {
+            BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::ConvertFromUniformLayout) => {
                 panic!(
                     "Internal error: The result precision of ConvertFromUniformLayout is not \
                      derived"
@@ -4011,16 +4005,22 @@ pub mod precision {
                     BuiltInOpCode::ImageAtomicXor |
                     BuiltInOpCode::ImageAtomicExchange |
                     BuiltInOpCode::ImageAtomicCompSwap |
-                    BuiltInOpCode::SamplePosition |
-                    BuiltInOpCode::InterpolateAtCenter |
-                    BuiltInOpCode::Saturate |
-                    BuiltInOpCode::ModfFract |
-                    BuiltInOpCode::ModfWhole => {
+                    BuiltInOpCode::Msl(
+                        BuiltInMSLOpCode::SamplePosition |
+                        BuiltInMSLOpCode::InterpolateAtCenter |
+                        BuiltInMSLOpCode::Saturate
+                    ) |
+                    BuiltInOpCode::Wgsl(
+                        BuiltInWGSLOpCode::ModfFract |
+                        BuiltInWGSLOpCode::ModfWhole
+                    ) => {
                         propagate_to_ids(&mut params.iter_mut(), precision, to_propagate);
                     },
                     BuiltInOpCode::TextureSize |
-                    BuiltInOpCode::FrexpFract |
-                    BuiltInOpCode::FrexpExp => {
+                    BuiltInOpCode::Wgsl(
+                        BuiltInWGSLOpCode::FrexpFract |
+                        BuiltInWGSLOpCode::FrexpExp
+                    ) => {
                         // Return precision is highp.  Assume highp for the parameter.
                         propagate_to_id(params.last_mut().unwrap(), Precision::High, to_propagate);
                     },
@@ -4038,11 +4038,11 @@ pub mod precision {
                         propagate_to_id(&mut params[1], Precision::High, to_propagate);
                     },
                     // No arguments, so no precision to propagate.
-                    BuiltInOpCode::NumSamples |
+                    BuiltInOpCode::Msl(BuiltInMSLOpCode::NumSamples) |
                     // The parameter is a pointer, so cannot be derived from constants.
-                    BuiltInOpCode::SubpassLoad |
+                    BuiltInOpCode::Spirv(BuiltInSPIRVOpCode::SubpassLoad) |
                     // The parameter is loaded from a uniform, so cannot be derived from constants.
-                    BuiltInOpCode::ConvertFromUniformLayout => {
+                    BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::ConvertFromUniformLayout) => {
                     },
                     // Void instructions are handled by the caller.
                     BuiltInOpCode::ImageStore |
@@ -4055,13 +4055,15 @@ pub mod precision {
                     BuiltInOpCode::GroupMemoryBarrier |
                     BuiltInOpCode::EmitVertex |
                     BuiltInOpCode::EndPrimitive |
-                    BuiltInOpCode::BeginInvocationInterlockNV |
-                    BuiltInOpCode::EndInvocationInterlockNV |
-                    BuiltInOpCode::BeginFragmentShaderOrderingINTEL |
-                    BuiltInOpCode::BeginInvocationInterlockARB |
-                    BuiltInOpCode::EndInvocationInterlockARB |
+                    BuiltInOpCode::Glsl(
+                        BuiltInGLSLOpCode::BeginInvocationInterlockNV |
+                        BuiltInGLSLOpCode::EndInvocationInterlockNV |
+                        BuiltInGLSLOpCode::BeginFragmentShaderOrderingINTEL |
+                        BuiltInGLSLOpCode::BeginInvocationInterlockARB |
+                        BuiltInGLSLOpCode::EndInvocationInterlockARB
+                    ) |
                     BuiltInOpCode::PixelLocalStoreANGLE |
-                    BuiltInOpCode::LoopForwardProgress => {
+                    BuiltInOpCode::Msl(BuiltInMSLOpCode::LoopForwardProgress) => {
                         panic!("Internal error: Unexpected void instruction when propagating precision to constants");
                     }
                 };
@@ -5274,7 +5276,10 @@ pub fn convert_from_uniform_layout(
     result_type_id: TypeId,
     precision: Precision,
 ) -> Result {
-    let op = OpCode::BuiltIn(BuiltInOpCode::ConvertFromUniformLayout, vec![value]);
+    let op = OpCode::BuiltIn(
+        BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::ConvertFromUniformLayout),
+        vec![value],
+    );
     make_register(ir_meta, op, result_type_id, precision)
 }
 

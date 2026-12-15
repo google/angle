@@ -335,11 +335,16 @@ fn can_reorder_expressions_after_op(opcode: &OpCode) -> (bool, bool) {
         | OpCode::BuiltIn(BuiltInOpCode::GroupMemoryBarrier, _)
         | OpCode::BuiltIn(BuiltInOpCode::EmitVertex, _)
         | OpCode::BuiltIn(BuiltInOpCode::EndPrimitive, _)
-        | OpCode::BuiltIn(BuiltInOpCode::BeginInvocationInterlockNV, _)
-        | OpCode::BuiltIn(BuiltInOpCode::EndInvocationInterlockNV, _)
-        | OpCode::BuiltIn(BuiltInOpCode::BeginFragmentShaderOrderingINTEL, _)
-        | OpCode::BuiltIn(BuiltInOpCode::BeginInvocationInterlockARB, _)
-        | OpCode::BuiltIn(BuiltInOpCode::EndInvocationInterlockARB, _) => {
+        | OpCode::BuiltIn(
+            BuiltInOpCode::Glsl(
+                BuiltInGLSLOpCode::BeginInvocationInterlockNV
+                | BuiltInGLSLOpCode::EndInvocationInterlockNV
+                | BuiltInGLSLOpCode::BeginFragmentShaderOrderingINTEL
+                | BuiltInGLSLOpCode::BeginInvocationInterlockARB
+                | BuiltInGLSLOpCode::EndInvocationInterlockARB,
+            ),
+            _,
+        ) => {
             // Reads should not be deferred past barrier, vertex-emit, or interlock operations.
             (false, false)
         }

@@ -9,7 +9,7 @@
 //   one of its fields needs a different type, so non-uniform uses of the original struct type
 //   remain untouched.
 // - Whole-composite loads of such arrays or structs are converted back to the original type with
-//   `BuiltInOpCode::ConvertFromUniformLayout`, which the WGSL generator implements with
+//   `BuiltInWGSLOpCode::ConvertFromUniformLayout`, which the WGSL generator implements with
 //   `ANGLE_Convert_*` helper functions.
 //
 // Matrices, arrays and structs otherwise keep their type: with `uniform_buffer_standard_layout`,

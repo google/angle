@@ -2048,7 +2048,7 @@ impl<'a> Validator<'a> {
                 }
             }
             // gvec4 subpassLoad(gsubpassInput);
-            OpCode::BuiltIn(BuiltInOpCode::SubpassLoad, args) => {
+            OpCode::BuiltIn(BuiltInOpCode::Spirv(BuiltInSPIRVOpCode::SubpassLoad), args) => {
                 let image_type = match *self.ir.meta.get_type(args[0].type_id) {
                     Type::Image(_, image_type) => image_type,
                     _ => {
@@ -4550,7 +4550,8 @@ impl<'a> Validator<'a> {
                             ));
                         }
                     }
-                    BuiltInOpCode::ImageLoad | BuiltInOpCode::SubpassLoad => {
+                    BuiltInOpCode::ImageLoad
+                    | BuiltInOpCode::Spirv(BuiltInSPIRVOpCode::SubpassLoad) => {
                         let result = require_result(opcode, result);
                         if !matches!(result.type_id, TYPE_ID_VEC4 | TYPE_ID_IVEC4 | TYPE_ID_UVEC4) {
                             self.on_error(format_args!(
@@ -4610,7 +4611,7 @@ impl<'a> Validator<'a> {
                             ));
                         }
                     }
-                    BuiltInOpCode::NumSamples => {
+                    BuiltInOpCode::Msl(BuiltInMSLOpCode::NumSamples) => {
                         let result = require_result(opcode, result);
                         if get_base_type_id(result.type_id) != TYPE_ID_UINT {
                             self.on_error(format_args!(
@@ -4619,7 +4620,7 @@ impl<'a> Validator<'a> {
                             ));
                         }
                     }
-                    BuiltInOpCode::SamplePosition => {
+                    BuiltInOpCode::Msl(BuiltInMSLOpCode::SamplePosition) => {
                         let result = require_result(opcode, result);
                         if get_base_type_id(result.type_id) != TYPE_ID_VEC2
                             || get_base_type_id(args[0].type_id) != TYPE_ID_UINT
@@ -4631,11 +4632,14 @@ impl<'a> Validator<'a> {
                             ));
                         }
                     }
-                    BuiltInOpCode::Saturate
-                    | BuiltInOpCode::InterpolateAtCenter
-                    | BuiltInOpCode::ModfFract
-                    | BuiltInOpCode::ModfWhole
-                    | BuiltInOpCode::FrexpFract => {
+                    BuiltInOpCode::Msl(
+                        BuiltInMSLOpCode::Saturate | BuiltInMSLOpCode::InterpolateAtCenter,
+                    )
+                    | BuiltInOpCode::Wgsl(
+                        BuiltInWGSLOpCode::ModfFract
+                        | BuiltInWGSLOpCode::ModfWhole
+                        | BuiltInWGSLOpCode::FrexpFract,
+                    ) => {
                         let result = require_result(opcode, result);
                         if !are_base_type_ids_equal(&[result.type_id, args[0].type_id]) {
                             self.on_error(format_args!(
@@ -4645,7 +4649,7 @@ impl<'a> Validator<'a> {
                             ));
                         }
                     }
-                    BuiltInOpCode::FrexpExp => {
+                    BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::FrexpExp) => {
                         let result = require_result(opcode, result);
                         if !is_float_or_fvec(args[0].type_id) || !is_int_or_ivec(result.type_id) {
                             self.on_error(format_args!(
@@ -4671,16 +4675,18 @@ impl<'a> Validator<'a> {
                     | BuiltInOpCode::GroupMemoryBarrier
                     | BuiltInOpCode::EmitVertex
                     | BuiltInOpCode::EndPrimitive
-                    | BuiltInOpCode::BeginInvocationInterlockNV
-                    | BuiltInOpCode::EndInvocationInterlockNV
-                    | BuiltInOpCode::BeginFragmentShaderOrderingINTEL
-                    | BuiltInOpCode::BeginInvocationInterlockARB
-                    | BuiltInOpCode::EndInvocationInterlockARB
-                    | BuiltInOpCode::LoopForwardProgress => {
+                    | BuiltInOpCode::Glsl(
+                        BuiltInGLSLOpCode::BeginInvocationInterlockNV
+                        | BuiltInGLSLOpCode::EndInvocationInterlockNV
+                        | BuiltInGLSLOpCode::BeginFragmentShaderOrderingINTEL
+                        | BuiltInGLSLOpCode::BeginInvocationInterlockARB
+                        | BuiltInGLSLOpCode::EndInvocationInterlockARB,
+                    )
+                    | BuiltInOpCode::Msl(BuiltInMSLOpCode::LoopForwardProgress) => {
                         // These opcodes take 0 operands and return void; no operand or
                         // result type validation is required
                     }
-                    BuiltInOpCode::ConvertFromUniformLayout => {
+                    BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::ConvertFromUniformLayout) => {
                         let result = require_result(opcode, result);
                         if !matches!(
                             self.ir.meta.get_type(result.type_id),
@@ -4971,12 +4977,12 @@ impl<'a> Validator<'a> {
             | OpCode::ConstructStruct(args)
             | OpCode::BuiltIn(BuiltInOpCode::BitfieldExtract, args)
             | OpCode::BuiltIn(BuiltInOpCode::BitfieldInsert, args)
-            | OpCode::BuiltIn(BuiltInOpCode::InterpolateAtCenter, args)
+            | OpCode::BuiltIn(BuiltInOpCode::Msl(BuiltInMSLOpCode::InterpolateAtCenter), args)
             | OpCode::BuiltIn(BuiltInOpCode::TextureQueryLod, args)
             | OpCode::BuiltIn(BuiltInOpCode::TexelFetch, args)
             | OpCode::BuiltIn(BuiltInOpCode::TexelFetchOffset, args)
             | OpCode::BuiltIn(BuiltInOpCode::ImageLoad, args)
-            | OpCode::BuiltIn(BuiltInOpCode::SubpassLoad, args)
+            | OpCode::BuiltIn(BuiltInOpCode::Spirv(BuiltInSPIRVOpCode::SubpassLoad), args)
             | OpCode::BuiltIn(BuiltInOpCode::Clamp, args)
             | OpCode::BuiltIn(BuiltInOpCode::Mix, args)
             | OpCode::BuiltIn(BuiltInOpCode::Smoothstep, args)
@@ -4985,7 +4991,7 @@ impl<'a> Validator<'a> {
             | OpCode::BuiltIn(BuiltInOpCode::Refract, args)
             | OpCode::BuiltIn(BuiltInOpCode::Rgb2Yuv, args)
             | OpCode::BuiltIn(BuiltInOpCode::Yuv2Rgb, args)
-            | OpCode::BuiltIn(BuiltInOpCode::Saturate, args)
+            | OpCode::BuiltIn(BuiltInOpCode::Msl(BuiltInMSLOpCode::Saturate), args)
             | OpCode::BuiltIn(BuiltInOpCode::PixelLocalStoreANGLE, args)
             | OpCode::BuiltIn(BuiltInOpCode::ImageStore, args)
             | OpCode::BuiltIn(BuiltInOpCode::UmulExtended, args)
@@ -4999,15 +5005,25 @@ impl<'a> Validator<'a> {
             | OpCode::BuiltIn(BuiltInOpCode::GroupMemoryBarrier, args)
             | OpCode::BuiltIn(BuiltInOpCode::EmitVertex, args)
             | OpCode::BuiltIn(BuiltInOpCode::EndPrimitive, args)
-            | OpCode::BuiltIn(BuiltInOpCode::BeginInvocationInterlockNV, args)
-            | OpCode::BuiltIn(BuiltInOpCode::EndInvocationInterlockNV, args)
-            | OpCode::BuiltIn(BuiltInOpCode::BeginFragmentShaderOrderingINTEL, args)
-            | OpCode::BuiltIn(BuiltInOpCode::BeginInvocationInterlockARB, args)
-            | OpCode::BuiltIn(BuiltInOpCode::EndInvocationInterlockARB, args)
-            | OpCode::BuiltIn(BuiltInOpCode::LoopForwardProgress, args)
-            | OpCode::BuiltIn(BuiltInOpCode::ConvertFromUniformLayout, args)
-            | OpCode::BuiltIn(BuiltInOpCode::ModfFract, args)
-            | OpCode::BuiltIn(BuiltInOpCode::ModfWhole, args) => {
+            | OpCode::BuiltIn(
+                BuiltInOpCode::Glsl(
+                    BuiltInGLSLOpCode::BeginInvocationInterlockNV
+                    | BuiltInGLSLOpCode::EndInvocationInterlockNV
+                    | BuiltInGLSLOpCode::BeginFragmentShaderOrderingINTEL
+                    | BuiltInGLSLOpCode::BeginInvocationInterlockARB
+                    | BuiltInGLSLOpCode::EndInvocationInterlockARB,
+                ),
+                args,
+            )
+            | OpCode::BuiltIn(BuiltInOpCode::Msl(BuiltInMSLOpCode::LoopForwardProgress), args)
+            | OpCode::BuiltIn(
+                BuiltInOpCode::Wgsl(
+                    BuiltInWGSLOpCode::ConvertFromUniformLayout
+                    | BuiltInWGSLOpCode::ModfFract
+                    | BuiltInWGSLOpCode::ModfWhole,
+                ),
+                args,
+            ) => {
                 for arg in args {
                     validate_typedid_operand_precision_applicability(arg);
                 }
@@ -5168,11 +5184,13 @@ impl<'a> Validator<'a> {
             }
             // BuiltIn OpCode, result precision must be High
             OpCode::BuiltIn(BuiltInOpCode::TextureSize, args)
-            | OpCode::BuiltIn(BuiltInOpCode::FrexpFract, args)
-            | OpCode::BuiltIn(BuiltInOpCode::FrexpExp, args)
+            | OpCode::BuiltIn(
+                BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::FrexpFract | BuiltInWGSLOpCode::FrexpExp),
+                args,
+            )
             | OpCode::BuiltIn(BuiltInOpCode::UaddCarry, args)
             | OpCode::BuiltIn(BuiltInOpCode::UsubBorrow, args)
-            | OpCode::BuiltIn(BuiltInOpCode::NumSamples, args)
+            | OpCode::BuiltIn(BuiltInOpCode::Msl(BuiltInMSLOpCode::NumSamples), args)
             | OpCode::BuiltIn(BuiltInOpCode::AtomicCompSwap, args)
             | OpCode::BuiltIn(BuiltInOpCode::ImageAtomicAdd, args)
             | OpCode::BuiltIn(BuiltInOpCode::ImageAtomicMin, args)
@@ -5182,7 +5200,7 @@ impl<'a> Validator<'a> {
             | OpCode::BuiltIn(BuiltInOpCode::ImageAtomicXor, args)
             | OpCode::BuiltIn(BuiltInOpCode::ImageAtomicExchange, args)
             | OpCode::BuiltIn(BuiltInOpCode::ImageAtomicCompSwap, args)
-            | OpCode::BuiltIn(BuiltInOpCode::SamplePosition, args) => {
+            | OpCode::BuiltIn(BuiltInOpCode::Msl(BuiltInMSLOpCode::SamplePosition), args) => {
                 for arg in args {
                     validate_typedid_operand_precision_applicability(arg);
                 }
@@ -5754,7 +5772,7 @@ impl<'a> Validator<'a> {
             }
             // BuiltIn OpCode
             // - Result precision must be the same as the first operand precision
-            OpCode::BuiltIn(BuiltInOpCode::SubpassLoad, args) => {
+            OpCode::BuiltIn(BuiltInOpCode::Spirv(BuiltInSPIRVOpCode::SubpassLoad), args) => {
                 let result = result.expect("Expect a TypedRegisterId result for the OpCode");
                 if result.precision != args.first().unwrap().precision {
                     self.on_error(format_args!(
@@ -5771,9 +5789,11 @@ impl<'a> Validator<'a> {
             // - Result precision should propagate to all operands
             OpCode::BuiltIn(BuiltInOpCode::BitfieldExtract, args)
             | OpCode::BuiltIn(BuiltInOpCode::BitfieldInsert, args)
-            | OpCode::BuiltIn(BuiltInOpCode::InterpolateAtCenter, args)
-            | OpCode::BuiltIn(BuiltInOpCode::ModfFract, args)
-            | OpCode::BuiltIn(BuiltInOpCode::ModfWhole, args)
+            | OpCode::BuiltIn(BuiltInOpCode::Msl(BuiltInMSLOpCode::InterpolateAtCenter), args)
+            | OpCode::BuiltIn(
+                BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::ModfFract | BuiltInWGSLOpCode::ModfWhole),
+                args,
+            )
             | OpCode::BuiltIn(BuiltInOpCode::TextureQueryLod, args)
             | OpCode::BuiltIn(BuiltInOpCode::TexelFetch, args)
             | OpCode::BuiltIn(BuiltInOpCode::TexelFetchOffset, args)
@@ -5804,7 +5824,7 @@ impl<'a> Validator<'a> {
             | OpCode::BuiltIn(BuiltInOpCode::Refract, args)
             | OpCode::BuiltIn(BuiltInOpCode::Rgb2Yuv, args)
             | OpCode::BuiltIn(BuiltInOpCode::Yuv2Rgb, args)
-            | OpCode::BuiltIn(BuiltInOpCode::Saturate, args) => {
+            | OpCode::BuiltIn(BuiltInOpCode::Msl(BuiltInMSLOpCode::Saturate), args) => {
                 let result = result.expect("Expect a TypedRegisterId result for the OpCode");
                 let highest_arg_precision = instruction::precision::highest_precision(
                     &mut args.iter().map(|arg| arg.precision),
@@ -5822,8 +5842,10 @@ impl<'a> Validator<'a> {
             }
             // OpCode::BuiltIn: Precision::High should propagate to last operand
             OpCode::BuiltIn(BuiltInOpCode::TextureSize, args)
-            | OpCode::BuiltIn(BuiltInOpCode::FrexpFract, args)
-            | OpCode::BuiltIn(BuiltInOpCode::FrexpExp, args) => {
+            | OpCode::BuiltIn(
+                BuiltInOpCode::Wgsl(BuiltInWGSLOpCode::FrexpFract | BuiltInWGSLOpCode::FrexpExp),
+                args,
+            ) => {
                 validate_precision_is_propagated(opcode, Precision::High, args.last().unwrap());
             }
             // OpCode::BuiltIn:
@@ -5847,7 +5869,7 @@ impl<'a> Validator<'a> {
             | OpCode::BuiltIn(BuiltInOpCode::ImageAtomicXor, args)
             | OpCode::BuiltIn(BuiltInOpCode::ImageAtomicExchange, args)
             | OpCode::BuiltIn(BuiltInOpCode::ImageAtomicCompSwap, args)
-            | OpCode::BuiltIn(BuiltInOpCode::SamplePosition, args) => {
+            | OpCode::BuiltIn(BuiltInOpCode::Msl(BuiltInMSLOpCode::SamplePosition), args) => {
                 let result = result.expect("Expect a TypedRegisterId result for the OpCode");
                 for arg in args {
                     validate_precision_is_propagated(opcode, result.precision, arg);

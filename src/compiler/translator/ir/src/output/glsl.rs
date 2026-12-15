@@ -1234,23 +1234,19 @@ impl ast::Target for Generator {
             BuiltInOpCode::GroupMemoryBarrier => "groupMemoryBarrier",
             BuiltInOpCode::EmitVertex => "EmitVertex",
             BuiltInOpCode::EndPrimitive => "EndPrimitive",
-            BuiltInOpCode::BeginInvocationInterlockNV => "beginInvocationInterlockNV",
-            BuiltInOpCode::EndInvocationInterlockNV => "endInvocationInterlockNV",
-            BuiltInOpCode::BeginFragmentShaderOrderingINTEL => "beginFragmentShaderOrderingINTEL",
-            BuiltInOpCode::BeginInvocationInterlockARB => "beginInvocationInterlockARB",
-            BuiltInOpCode::EndInvocationInterlockARB => "endInvocationInterlockARB",
+            BuiltInOpCode::Glsl(op) => match op {
+                BuiltInGLSLOpCode::BeginInvocationInterlockNV => "beginInvocationInterlockNV",
+                BuiltInGLSLOpCode::EndInvocationInterlockNV => "endInvocationInterlockNV",
+                BuiltInGLSLOpCode::BeginFragmentShaderOrderingINTEL => {
+                    "beginFragmentShaderOrderingINTEL"
+                }
+                BuiltInGLSLOpCode::BeginInvocationInterlockARB => "beginInvocationInterlockARB",
+                BuiltInGLSLOpCode::EndInvocationInterlockARB => "endInvocationInterlockARB",
+            },
             BuiltInOpCode::PixelLocalStoreANGLE
-            | BuiltInOpCode::SubpassLoad
-            | BuiltInOpCode::NumSamples
-            | BuiltInOpCode::SamplePosition
-            | BuiltInOpCode::InterpolateAtCenter
-            | BuiltInOpCode::LoopForwardProgress
-            | BuiltInOpCode::Saturate
-            | BuiltInOpCode::ConvertFromUniformLayout
-            | BuiltInOpCode::ModfFract
-            | BuiltInOpCode::ModfWhole
-            | BuiltInOpCode::FrexpFract
-            | BuiltInOpCode::FrexpExp => {
+            | BuiltInOpCode::Spirv(_)
+            | BuiltInOpCode::Msl(_)
+            | BuiltInOpCode::Wgsl(_) => {
                 panic!("Internal error: Unexpected non-GLSL opcode for GLSL generator")
             }
         };

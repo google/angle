@@ -10,7 +10,7 @@ use crate::ir::*;
 use crate::*;
 
 pub struct Options {
-    // If true, use BuiltInOpCode::LoopForwardProgress, otherwise use a counter and `break`.
+    // If true, use BuiltInMSLOpCode::LoopForwardProgress, otherwise use a counter and `break`.
     pub supports_loop_forward_progress_built_in: bool,
 }
 
@@ -34,8 +34,8 @@ pub fn run(ir: &mut IR, options: &Options) {
     );
 
     // Try to detect loop patterns that are obviously finite, covering the most common cases.  It's
-    // functionally ok to add the `OpCode::LoopForwardProgress` workaround to any loop, but it's
-    // best to avoid it as much as possible.
+    // functionally ok to add the `BuiltInMSLOpCode::LoopForwardProgress` workaround to any loop,
+    // but it's best to avoid it as much as possible.
     traverser::transformer::for_each_function(
         &mut state,
         &mut ir.function_entries,
@@ -393,7 +393,7 @@ fn add_forward_progress(state: &mut State, options: &Options, block: &mut Block)
             //     LoopForwardProgress
             block.get_loop_body_block_mut().prepend_instruction(instruction::built_in(
                 state.ir_meta,
-                BuiltInOpCode::LoopForwardProgress,
+                BuiltInOpCode::Msl(BuiltInMSLOpCode::LoopForwardProgress),
                 vec![],
             ));
         } else {

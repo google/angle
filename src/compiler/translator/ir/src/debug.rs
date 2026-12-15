@@ -710,22 +710,32 @@ fn built_in_opcode_str(op: BuiltInOpCode) -> &'static str {
         BuiltInOpCode::GroupMemoryBarrier => "GroupMemoryBarrier",
         BuiltInOpCode::EmitVertex => "EmitVertex",
         BuiltInOpCode::EndPrimitive => "EndPrimitive",
-        BuiltInOpCode::SubpassLoad => "SubpassLoad",
-        BuiltInOpCode::BeginInvocationInterlockNV => "BeginInvocationInterlockNV",
-        BuiltInOpCode::EndInvocationInterlockNV => "EndInvocationInterlockNV",
-        BuiltInOpCode::BeginFragmentShaderOrderingINTEL => "BeginFragmentShaderOrderingINTEL",
-        BuiltInOpCode::BeginInvocationInterlockARB => "BeginInvocationInterlockARB",
-        BuiltInOpCode::EndInvocationInterlockARB => "EndInvocationInterlockARB",
-        BuiltInOpCode::NumSamples => "NumSamples",
-        BuiltInOpCode::SamplePosition => "SamplePosition",
-        BuiltInOpCode::InterpolateAtCenter => "InterpolateAtCenter",
-        BuiltInOpCode::Saturate => "Saturate",
-        BuiltInOpCode::LoopForwardProgress => "LoopForwardProgress",
-        BuiltInOpCode::ConvertFromUniformLayout => "ConvertFromUniformLayout",
-        BuiltInOpCode::ModfFract => "ModfFract",
-        BuiltInOpCode::ModfWhole => "ModfWhole",
-        BuiltInOpCode::FrexpFract => "FrexpFract",
-        BuiltInOpCode::FrexpExp => "FrexpExp",
+        BuiltInOpCode::Spirv(op) => match op {
+            BuiltInSPIRVOpCode::SubpassLoad => "SubpassLoad",
+        },
+        BuiltInOpCode::Glsl(op) => match op {
+            BuiltInGLSLOpCode::BeginInvocationInterlockNV => "BeginInvocationInterlockNV",
+            BuiltInGLSLOpCode::EndInvocationInterlockNV => "EndInvocationInterlockNV",
+            BuiltInGLSLOpCode::BeginFragmentShaderOrderingINTEL => {
+                "BeginFragmentShaderOrderingINTEL"
+            }
+            BuiltInGLSLOpCode::BeginInvocationInterlockARB => "BeginInvocationInterlockARB",
+            BuiltInGLSLOpCode::EndInvocationInterlockARB => "EndInvocationInterlockARB",
+        },
+        BuiltInOpCode::Msl(op) => match op {
+            BuiltInMSLOpCode::NumSamples => "NumSamples",
+            BuiltInMSLOpCode::SamplePosition => "SamplePosition",
+            BuiltInMSLOpCode::InterpolateAtCenter => "InterpolateAtCenter",
+            BuiltInMSLOpCode::Saturate => "Saturate",
+            BuiltInMSLOpCode::LoopForwardProgress => "LoopForwardProgress",
+        },
+        BuiltInOpCode::Wgsl(op) => match op {
+            BuiltInWGSLOpCode::ConvertFromUniformLayout => "ConvertFromUniformLayout",
+            BuiltInWGSLOpCode::ModfFract => "ModfFract",
+            BuiltInWGSLOpCode::ModfWhole => "ModfWhole",
+            BuiltInWGSLOpCode::FrexpFract => "FrexpFract",
+            BuiltInWGSLOpCode::FrexpExp => "FrexpExp",
+        },
     }
 }
 
