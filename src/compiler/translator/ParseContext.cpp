@@ -981,6 +981,30 @@ uint32_t GetSamplerCountLimit(const ShBuiltInResources &resources, sh::GLenum sh
     return shaderType == GL_VERTEX_SHADER ? resources.MaxVertexTextureImageUnits
                                           : resources.MaxTextureImageUnits;
 }
+
+bool HasSamplerExternal(const TType &type)
+{
+    if (type.getBasicType() == EbtSamplerExternalOES ||
+        type.getBasicType() == EbtSamplerExternal2DY2YEXT)
+    {
+        return true;
+    }
+
+    const TStructure *structure = type.getStruct();
+    if (structure)
+    {
+        const TFieldList &fields = structure->fields();
+        for (const TField *field : fields)
+        {
+            if (HasSamplerExternal(*field->type()))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
 }  // namespace
 
 // This tracks each binding point's current default offset for inheritance of subsequent
@@ -2362,8 +2386,7 @@ bool TParseContext::checkIsNotExternalSamplerArray(const TSourceLoc &indexLocati
     // Support for arrays of samplerExternalOES and __samplerExternal2DY2Y are broken in some
     // backends.
     if (mCompileOptions.rejectWebglShadersWithUndefinedBehavior &&
-        (elementType.getBasicType() == EbtSamplerExternalOES ||
-         elementType.getBasicType() == EbtSamplerExternal2DY2YEXT))
+        HasSamplerExternal(TType(elementType)))
     {
         TInfoSinkBase typeString;
         typeString << TType(elementType);
