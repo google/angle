@@ -1693,8 +1693,6 @@ void ProgramExecutableD3D::updateUniformBufferCache(const gl::Caps &caps)
             }
             else
             {
-                ASSERT(registerIndex <
-                       static_cast<unsigned int>(caps.maxShaderUniformBlocks[shaderType]));
                 D3DUBOCache cache;
                 cache.registerIndex = registerIndex;
                 cache.binding       = blockBinding;

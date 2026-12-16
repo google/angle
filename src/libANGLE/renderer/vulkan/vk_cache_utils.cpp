@@ -7005,6 +7005,7 @@ void SharedCacheKeyManager<SharedCacheKeyT>::releaseKeys(ContextVk *contextVk)
         }
     }
     mSharedCacheKeys.clear();
+    mLastAddedSharedCacheKey.reset();
     mEmptySlotBits.clear();
 }
 
@@ -7022,6 +7023,7 @@ void SharedCacheKeyManager<SharedCacheKeyT>::releaseKeys(Renderer *renderer)
         }
     }
     mSharedCacheKeys.clear();
+    mLastAddedSharedCacheKey.reset();
     mEmptySlotBits.clear();
 }
 
@@ -7039,6 +7041,7 @@ void SharedCacheKeyManager<SharedCacheKeyT>::destroyKeys(Renderer *renderer)
         }
     }
     mSharedCacheKeys.clear();
+    mLastAddedSharedCacheKey.reset();
     mEmptySlotBits.clear();
 }
 
@@ -7048,6 +7051,7 @@ void SharedCacheKeyManager<SharedCacheKeyT>::clear()
     // Caller must have already freed all caches
     assertAllEntriesDestroyed();
     mSharedCacheKeys.clear();
+    mLastAddedSharedCacheKey.reset();
     mEmptySlotBits.clear();
 }
 
