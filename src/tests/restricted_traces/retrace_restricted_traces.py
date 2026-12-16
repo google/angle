@@ -171,6 +171,13 @@ def run_autoninja(args):
         subprocess.check_output(autoninja_args)
 
 
+def is_android_build(trace_binary):
+    suite_dir = os.path.dirname(trace_binary)
+    suite_name = os.path.basename(trace_binary)
+    apk_path = os.path.join(suite_dir, '%s_apk' % suite_name, '%s-debug.apk' % suite_name)
+    return os.path.exists(apk_path)
+
+
 def run_test_suite(args, trace_binary, trace, max_steps, additional_args, additional_env):
     run_args = [
         angle_test_util.ExecutablePathInCurrentDir(trace_binary),
@@ -178,7 +185,7 @@ def run_test_suite(args, trace_binary, trace, max_steps, additional_args, additi
         '--max-steps-performed',
         str(max_steps),
     ] + additional_args
-    if not args.no_swiftshader:
+    if not args.no_swiftshader and not is_android_build(trace_binary):
         run_args += ['--use-angle=swiftshader']
 
     env = {**os.environ.copy(), **additional_env}
@@ -473,7 +480,9 @@ def get_min_reqs(args, traces):
         def run_test_suite_with_exts(exts):
             additional_args = default_args.copy()
             if len(exts) > 0:
-                additional_args += ['--request-extensions', ' '.join(exts)]
+                # Use ":" to separate extensions so it works on Android, where the test runner
+                # splits flags on whitespace (spaces would split extensions into separate flags).
+                additional_args += ['--request-extensions=' + ':'.join(exts)]
 
             try:
                 run_test_suite(args, trace_binary, trace, max_steps, additional_args, env)
@@ -524,7 +533,7 @@ def get_min_reqs(args, traces):
                     # by multiple processes. So close the temp file we just made before
                     # running the test suite.
                     tmp.close()
-                    additional_args = ["--print-extensions-to-file", tmp.name]
+                    additional_args = ['--print-extensions-to-file=' + tmp.name]
                     run_test_suite(args, trace_binary, trace, max_steps, additional_args, env)
                     with open(tmp.name) as f:
                         for line in f:

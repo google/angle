@@ -772,6 +772,7 @@ def RunTests(test_suite, args, stdoutfile=None, log_output=True):
     test_output_path = _RemoveFlag(args, '--isolated-script-test-output')
     perf_output_path = _RemoveFlag(args, '--isolated-script-test-perf-output')
     test_output_dir = _RemoveFlag(args, '--render-test-output-dir')
+    ext_output_path = _RemoveFlag(args, '--print-extensions-to-file')
 
     result = 0
     output = b''
@@ -789,6 +790,12 @@ def RunTests(test_suite, args, stdoutfile=None, log_output=True):
                 assert os.path.isdir(test_output_dir), 'Dir does not exist: %s' % test_output_dir
                 device_output_dir = stack.enter_context(_TempDeviceDir())
                 args.append('--render-test-output-dir=' + device_output_dir)
+
+            # --list-tests returns early in TestSuite::run(), so the extensions file is never written,
+            # skip creating the temp extensions file.
+            if ext_output_path and '--list-tests' not in args:
+                device_ext_path = stack.enter_context(_TempDeviceFile())
+                args.append('--print-extensions-to-file=' + device_ext_path)
 
             output = _RunInstrumentation(args)
 
@@ -820,6 +827,9 @@ def RunTests(test_suite, args, stdoutfile=None, log_output=True):
 
             if perf_output_path:
                 _AdbRun(['pull', device_perf_path, perf_output_path])
+
+            if ext_output_path and '--list-tests' not in args and result == 0:
+                _AdbRun(['pull', device_ext_path, ext_output_path])
 
         if log_output or result:
             logging.info(output.decode())

@@ -1054,8 +1054,6 @@ void ANGLERenderTest::SetUp()
     {
         std::filesystem::path tempDir     = std::filesystem::temp_directory_path();
         std::filesystem::path extFilePath = tempDir / REQUESTED_EXTENSIONS_FILENAME;
-        std::istringstream ss{gRequestedExtensions};
-        std::string ext;
 
         std::ofstream extFile(extFilePath);
         if (!extFile.is_open())
@@ -1063,7 +1061,10 @@ void ANGLERenderTest::SetUp()
             FATAL() << "Error: Couldn't open temporary extension file";
         }
 
-        while (std::getline(ss, ext, ' '))
+        // Use " :" as split delimiter, so that both space delimited extension args or colon
+        // delimited extension args work.
+        for (const std::string &ext : angle::SplitString(
+                 gRequestedExtensions, " :", angle::TRIM_WHITESPACE, angle::SPLIT_WANT_NONEMPTY))
         {
             // Set the extension for the trace's main context
             glRequestExtensionANGLE(ext.c_str());

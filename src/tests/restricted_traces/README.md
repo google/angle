@@ -829,12 +829,24 @@ command:
 src/tests/restricted_traces/retrace_restricted_traces.py --no-swiftshader get_min_reqs $TRACE_GN_PATH [--traces "*"]
 ```
 
+To run `get_min_reqs` on Android, connect a device via `adb` and pass your
+Android GN build directory (e.g., `out/AndroidDebug`) as `$TRACE_GN_PATH`.
+The script detects Android builds automatically and skips `--use-angle=swiftshader`:
+
+```
+src/tests/restricted_traces/retrace_restricted_traces.py get_min_reqs out/AndroidDebug [--traces "*"]
+```
+
 If retracing an existing trace, any associated `addExtensionPrerequisite()` calls must be removed from `TracePerfTest.cpp` and
 the tracename.json file must be made writable.
 
 Traces are run with all extensions enabled by default. It may be useful to test with only a subset of extensions.
-This can be done by adding the `--request-extensions` argument to `angle_trace_tests`. Multiple extensions must be contained by quotation
-marks and only a single space can be used as a separator. To run with no extensions enabled, specify a null list -- `""`:
+This can be done by adding the `--request-extensions` argument to `angle_trace_tests`. Multiple extensions can be separated by
+colons (`:`), or by spaces contained in quotation marks on desktop. On Android, colons (`:`) must be used because the Android
+test runner splits command-line flags on whitespace. To run with no extensions enabled, pass an empty list (`""` on desktop, or
+`--request-extensions=` on both desktop and Android):
+
+**Desktop:**
 
 ```
 ./out/Debug/angle_trace_tests --gtest_filter=*tracename --request-extensions "EXT_color_buffer_float GL_EXT_texture_filter_anisotropic"
@@ -842,6 +854,16 @@ marks and only a single space can be used as a separator. To run with no extensi
   or
 ```
 ./out/Debug/angle_trace_tests --gtest_filter=*tracename --request-extensions ""
+```
+
+**Android:**
+
+```
+./out/AndroidDebug/angle_trace_tests --gtest_filter=*tracename --request-extensions=EXT_color_buffer_float:GL_EXT_texture_filter_anisotropic
+```
+  or
+```
+./out/AndroidDebug/angle_trace_tests --gtest_filter=*tracename --request-extensions=
 ```
 
 ## Extended testing and full trace upgrades
