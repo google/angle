@@ -336,7 +336,11 @@ delete_after_codegen_paths=(
    "third_party/android_sdk"
    "third_party/android_system_sdk"
    "third_party/android_toolchain"
-   "third_party/clspv/gn"
+   # Exclude only the two prebuilt clspv bitcode blobs (2.5 MB each). Keep the tracked
+   # .gn/.gni files under third_party/clspv/gn/ so upstream updates do not cause
+   # modify/delete merge conflicts. Note these are exact filenames.
+   "third_party/clspv/gn/clspv--.bc"
+   "third_party/clspv/gn/clspv64--.bc"
    "third_party/colorama"
    "third_party/jdk/current"  # subdirs only to keep third_party/jdk/BUILD.gn (not pulled by gclient as it comes from ANGLE repo)
    "third_party/llvm-build"
