@@ -5594,4 +5594,340 @@ void main() { color = vec4(vData) / 255.0; })";
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SimpleUniformBufferTest);
 ANGLE_INSTANTIATE_TEST_ES3(SimpleUniformBufferTest);
 
+class UniformBufferDescriptorSetCacheTest : public ANGLETest<>
+{
+  protected:
+    static constexpr GLsizei kFboSize         = 64;
+    static constexpr size_t kBufferFloatCount = 16;
+    static constexpr size_t kBufferSize       = kBufferFloatCount * sizeof(float);
+    // Must be > kBufferSize / 2 and < kBufferSize so BufferVk::acquireAndUpdate() ghosts the
+    // buffer via move assignment while preserving the trailing bytes.
+    static constexpr size_t kPartialUpdateSize = 12 * sizeof(float);
+    // Matches vk::DynamicDescriptorPool's default initial pool size (16) so 16 distinct cached
+    // descriptor sets fill the first VkDescriptorPool.
+    static constexpr size_t kFirstPoolMaxSets = 16;
+
+    enum class GhostMethod
+    {
+        BufferSubData,
+        MapBufferRange,
+    };
+
+    UniformBufferDescriptorSetCacheTest()
+    {
+        setWindowWidth(kFboSize);
+        setWindowHeight(kFboSize);
+        setConfigRedBits(8);
+        setConfigGreenBits(8);
+        setConfigBlueBits(8);
+        setConfigAlphaBits(8);
+    }
+
+    // Builds a program with enough active uniform blocks to exceed Vulkan's
+    // maxDescriptorSetUniformBuffersDynamic (commonly 8-16), forcing non-dynamic
+    // VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER descriptors whose cache keys are tracked on BufferHelper.
+    void createNonDynamicUboProgram(GLProgram *program)
+    {
+        GLint maxVsBlocks       = 0;
+        GLint maxFsBlocks       = 0;
+        GLint maxCombinedBlocks = 0;
+        glGetIntegerv(GL_MAX_VERTEX_UNIFORM_BLOCKS, &maxVsBlocks);
+        glGetIntegerv(GL_MAX_FRAGMENT_UNIFORM_BLOCKS, &maxFsBlocks);
+        glGetIntegerv(GL_MAX_COMBINED_UNIFORM_BLOCKS, &maxCombinedBlocks);
+
+        constexpr GLint kMaxPerStageBlocks = 16;
+        GLint numVsBlocks                  = std::min(maxVsBlocks, kMaxPerStageBlocks);
+        GLint numFsBlocks                  = std::min(maxFsBlocks, kMaxPerStageBlocks);
+        if (numVsBlocks + numFsBlocks > maxCombinedBlocks)
+        {
+            numVsBlocks = std::max(0, maxCombinedBlocks - numFsBlocks);
+            numFsBlocks = std::min(numFsBlocks, maxCombinedBlocks - numVsBlocks);
+        }
+        ASSERT_GE(numFsBlocks, 1);
+
+        std::ostringstream vs;
+        vs << "#version 300 es\n"
+              "layout(location = 0) in vec2 aPos;\n";
+        for (GLint i = 0; i < numVsBlocks; ++i)
+        {
+            vs << "layout(std140) uniform VBlock" << i << " { vec4 v; } vUbo" << i << ";\n";
+        }
+        vs << "out vec4 vFiller;\n"
+              "void main()\n"
+              "{\n"
+              "    vec4 sum = vec4(0.0);\n";
+        for (GLint i = 0; i < numVsBlocks; ++i)
+        {
+            vs << "    sum += vUbo" << i << ".v;\n";
+        }
+        vs << "    vFiller = sum;\n"
+              "    gl_Position = vec4(aPos, 0.0, 1.0);\n"
+              "}\n";
+
+        std::ostringstream fs;
+        fs << "#version 300 es\n"
+              "precision highp float;\n"
+              "layout(std140) uniform FBlock0\n"
+              "{\n"
+              "    vec4 c0;\n"
+              "    vec4 pad0;\n"
+              "    vec4 pad1;\n"
+              "    vec4 c1;\n"
+              "} fUbo0;\n";
+        for (GLint i = 1; i < numFsBlocks; ++i)
+        {
+            fs << "layout(std140) uniform FBlock" << i << " { vec4 v; } fUbo" << i << ";\n";
+        }
+        fs << "in vec4 vFiller;\n"
+              "out vec4 fragColor;\n"
+              "void main()\n"
+              "{\n"
+              "    vec4 sum = fUbo0.c0 + fUbo0.c1 + vFiller;\n";
+        for (GLint i = 1; i < numFsBlocks; ++i)
+        {
+            fs << "    sum += fUbo" << i << ".v;\n";
+        }
+        fs << "    fragColor = sum;\n"
+              "}\n";
+
+        program->makeRaster(vs.str().c_str(), fs.str().c_str());
+        ASSERT_TRUE(program->valid());
+
+        GLuint block0 = glGetUniformBlockIndex(*program, "FBlock0");
+        ASSERT_NE(GL_INVALID_INDEX, block0);
+        glUniformBlockBinding(*program, block0, 0);
+
+        for (GLint i = 0; i < numVsBlocks; ++i)
+        {
+            std::string name = "VBlock" + std::to_string(i);
+            GLuint index     = glGetUniformBlockIndex(*program, name.c_str());
+            ASSERT_NE(GL_INVALID_INDEX, index);
+            glUniformBlockBinding(*program, index, 1);
+        }
+        for (GLint i = 1; i < numFsBlocks; ++i)
+        {
+            std::string name = "FBlock" + std::to_string(i);
+            GLuint index     = glGetUniformBlockIndex(*program, name.c_str());
+            ASSERT_NE(GL_INVALID_INDEX, index);
+            glUniformBlockBinding(*program, index, 1);
+        }
+    }
+
+    static std::array<float, kBufferFloatCount> MakeColorUboData(float r, float g, float b)
+    {
+        std::array<float, kBufferFloatCount> data = {};
+        data[0]                                   = r;
+        data[1]                                   = g;
+        data[2]                                   = b;
+        data[3]                                   = 0.0f;
+        // Put alpha in the trailing 16 bytes preserved by the partial update.
+        data[15] = 1.0f;
+        return data;
+    }
+
+    void ghostBuffer(GLuint buffer, GhostMethod method)
+    {
+        const auto overwriteData = MakeColorUboData(1.0f, 0.0f, 0.0f);
+        glBindBuffer(GL_UNIFORM_BUFFER, buffer);
+        if (method == GhostMethod::BufferSubData)
+        {
+            glBufferSubData(GL_UNIFORM_BUFFER, 0, kPartialUpdateSize, overwriteData.data());
+        }
+        else
+        {
+            const Span<uint8_t> mapped =
+                MapBufferRange<uint8_t>(GL_UNIFORM_BUFFER, 0, kPartialUpdateSize, GL_MAP_WRITE_BIT);
+            ASSERT_FALSE(mapped.empty());
+            mapped.copy_from(as_byte_span(overwriteData).first(kPartialUpdateSize));
+            EXPECT_TRUE(glUnmapBuffer(GL_UNIFORM_BUFFER));
+        }
+    }
+
+    void setupFullscreenTriangle(GLVertexArray *vao, GLBuffer *vbo)
+    {
+        constexpr std::array<float, 6> kTriangle = {-1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f};
+        glBindVertexArray(*vao);
+        glBindBuffer(GL_ARRAY_BUFFER, *vbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(kTriangle), kTriangle.data(), GL_STATIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    }
+
+    void setupOffscreenFbo(GLTexture *colorTex, GLFramebuffer *fbo)
+    {
+        glBindTexture(GL_TEXTURE_2D, *colorTex);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, kFboSize, kFboSize);
+        glBindFramebuffer(GL_FRAMEBUFFER, *fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *colorTex, 0);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+    }
+
+    void runGhostAndDeleteInOpenRenderPass(GhostMethod method)
+    {
+        GLProgram program;
+        ASSERT_NO_FATAL_FAILURE(createNonDynamicUboProgram(&program));
+
+        GLVertexArray vao;
+        GLBuffer vbo;
+        setupFullscreenTriangle(&vao, &vbo);
+
+        GLTexture colorTex;
+        GLFramebuffer fbo;
+        ASSERT_NO_FATAL_FAILURE(setupOffscreenFbo(&colorTex, &fbo));
+
+        const std::array<float, kBufferFloatCount> kZeroData  = {};
+        const std::array<float, kBufferFloatCount> kGreenData = MakeColorUboData(0.0f, 1.0f, 0.0f);
+        const std::array<float, kBufferFloatCount> kBlueData  = MakeColorUboData(0.0f, 0.0f, 1.0f);
+
+        GLBuffer filler;
+        glBindBuffer(GL_UNIFORM_BUFFER, filler);
+        glBufferData(GL_UNIFORM_BUFFER, kBufferSize, kZeroData.data(), GL_STATIC_DRAW);
+
+        std::vector<GLBuffer> victims(kFirstPoolMaxSets);
+        for (GLBuffer &victim : victims)
+        {
+            glBindBuffer(GL_UNIFORM_BUFFER, victim);
+            glBufferData(GL_UNIFORM_BUFFER, kBufferSize, kGreenData.data(), GL_DYNAMIC_DRAW);
+        }
+
+        GLBuffer keeper;
+        glBindBuffer(GL_UNIFORM_BUFFER, keeper);
+        glBufferData(GL_UNIFORM_BUFFER, kBufferSize, kBlueData.data(), GL_DYNAMIC_DRAW);
+        glBindBuffer(GL_UNIFORM_BUFFER, 0);
+
+        glUseProgram(program);
+        glBindBufferBase(GL_UNIFORM_BUFFER, 1, filler);
+
+        // Open a single render pass and fill the first VkDescriptorPool with distinct cached
+        // descriptor sets, one per victim UBO.
+        glViewport(0, 0, kFboSize, kFboSize);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glEnable(GL_SCISSOR_TEST);
+
+        for (size_t i = 0; i < victims.size(); ++i)
+        {
+            glScissor(static_cast<GLint>(i), 0, 1, 1);
+            glBindBufferBase(GL_UNIFORM_BUFFER, 0, victims[i]);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+        }
+
+        // Draw with the keeper UBO so a second VkDescriptorPool is allocated and the program drops
+        // its reference to the last victim descriptor set.
+        glScissor(static_cast<GLint>(victims.size()), 0, 1, 1);
+        glBindBufferBase(GL_UNIFORM_BUFFER, 0, keeper);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+
+        // Ghost every victim in the open render pass via a CPU-preserving partial update, then
+        // delete them all. If BufferHelper's move assignment leaves mDescriptorSetCacheManager on
+        // the newly allocated idle buffer, deleting the victims immediately destroys the in-use
+        // cached descriptor sets and their VkDescriptorPool before the render pass ends.
+        for (GLBuffer &victim : victims)
+        {
+            ASSERT_NO_FATAL_FAILURE(ghostBuffer(victim, method));
+        }
+        glBindBuffer(GL_UNIFORM_BUFFER, 0);
+        victims.clear();
+
+        // Close the render pass (flushing queued descriptor set updates and draws) and verify all
+        // pixels retain their pre-update colors without validation errors or use-after-free.
+        for (size_t i = 0; i < kFirstPoolMaxSets; ++i)
+        {
+            EXPECT_PIXEL_COLOR_EQ(static_cast<GLint>(i), 0, GLColor::green);
+        }
+        EXPECT_PIXEL_COLOR_EQ(static_cast<GLint>(kFirstPoolMaxSets), 0, GLColor::blue);
+        EXPECT_GL_NO_ERROR();
+    }
+};
+
+// Regression test for https://issuetracker.google.com/593473381: ghosting non-dynamic UBOs via
+// partial glBufferSubData and deleting them within the same open render pass must not destroy
+// their in-use cached descriptor sets and VkDescriptorPool.
+TEST_P(UniformBufferDescriptorSetCacheTest, PartialSubDataAndDeleteInOpenRenderPass)
+{
+    runGhostAndDeleteInOpenRenderPass(GhostMethod::BufferSubData);
+}
+
+// Regression test for https://issuetracker.google.com/593473381: same descriptor-set cache key
+// lifetime check when ghosting non-dynamic UBOs via glMapBufferRange (ghostMappedBuffer).
+TEST_P(UniformBufferDescriptorSetCacheTest, MapBufferRangeAndDeleteInOpenRenderPass)
+{
+    runGhostAndDeleteInOpenRenderPass(GhostMethod::MapBufferRange);
+}
+
+// Regression test for https://issuetracker.google.com/593473381: deleting a ghosted non-dynamic UBO
+// in an open render pass must not move its in-use descriptor set to finished garbage where a
+// subsequent draw in the same render pass can recycle and overwrite it.
+TEST_P(UniformBufferDescriptorSetCacheTest, PartialSubDataDeleteAndRecycleInOpenRenderPass)
+{
+    GLProgram program;
+    ASSERT_NO_FATAL_FAILURE(createNonDynamicUboProgram(&program));
+
+    GLVertexArray vao;
+    GLBuffer vbo;
+    setupFullscreenTriangle(&vao, &vbo);
+
+    GLTexture colorTex;
+    GLFramebuffer fbo;
+    ASSERT_NO_FATAL_FAILURE(setupOffscreenFbo(&colorTex, &fbo));
+
+    const std::array<float, kBufferFloatCount> kZeroData  = {};
+    const std::array<float, kBufferFloatCount> kGreenData = MakeColorUboData(0.0f, 1.0f, 0.0f);
+    const std::array<float, kBufferFloatCount> kRedData   = MakeColorUboData(1.0f, 0.0f, 0.0f);
+
+    GLBuffer filler;
+    glBindBuffer(GL_UNIFORM_BUFFER, filler);
+    glBufferData(GL_UNIFORM_BUFFER, kBufferSize, kZeroData.data(), GL_STATIC_DRAW);
+
+    std::vector<GLBuffer> victims(kFirstPoolMaxSets);
+    for (GLBuffer &victim : victims)
+    {
+        glBindBuffer(GL_UNIFORM_BUFFER, victim);
+        glBufferData(GL_UNIFORM_BUFFER, kBufferSize, kGreenData.data(), GL_DYNAMIC_DRAW);
+    }
+
+    GLBuffer replacement;
+    glBindBuffer(GL_UNIFORM_BUFFER, replacement);
+    glBufferData(GL_UNIFORM_BUFFER, kBufferSize, kRedData.data(), GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_UNIFORM_BUFFER, 0);
+
+    glUseProgram(program);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 1, filler);
+
+    // Fill the first descriptor pool with 16 green draws in one open render pass.
+    glViewport(0, 0, kFboSize, kFboSize);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glEnable(GL_SCISSOR_TEST);
+
+    for (size_t i = 0; i < victims.size(); ++i)
+    {
+        glScissor(static_cast<GLint>(i), 0, 1, 1);
+        glBindBufferBase(GL_UNIFORM_BUFFER, 0, victims[i]);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+
+    // Ghost and delete victim 0 (whose descriptor set is no longer referenced by the program, only
+    // by the open render pass). If prematurely placed on the finished garbage list, the next draw
+    // recycles victim 0's descriptor set and overwrites its binding with the red replacement UBO.
+    ASSERT_NO_FATAL_FAILURE(ghostBuffer(victims[0], GhostMethod::BufferSubData));
+    glBindBuffer(GL_UNIFORM_BUFFER, 0);
+    victims[0].reset();
+
+    glScissor(static_cast<GLint>(kFirstPoolMaxSets), 0, 1, 1);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, replacement);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
+    EXPECT_PIXEL_COLOR_EQ(static_cast<GLint>(kFirstPoolMaxSets), 0, GLColor::red);
+    EXPECT_GL_NO_ERROR();
+}
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(UniformBufferDescriptorSetCacheTest);
+ANGLE_INSTANTIATE_TEST_ES3_AND(UniformBufferDescriptorSetCacheTest,
+                               ES3_VULKAN().enable(Feature::PreferCPUForBufferSubData),
+                               ES3_VULKAN_SWIFTSHADER()
+                                   .enable(Feature::DescriptorSetCache)
+                                   .enable(Feature::PreferCPUForBufferSubData));
+
 }  // namespace

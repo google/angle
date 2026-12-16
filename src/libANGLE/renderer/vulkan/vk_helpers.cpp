@@ -4286,10 +4286,17 @@ void DynamicDescriptorPool::destroyCachedDescriptorSet(Renderer *renderer,
         if (descriptorSet.unique())
         {
             DescriptorPoolWeakPointer pool = descriptorSet->getPool();
-            pool->addFinishedGarbage(std::move(descriptorSet));
-            if (pool->canDestroy())
+            if (renderer->hasResourceUseFinished(descriptorSet->getResourceUse()))
             {
-                destroyUnusedPool(renderer, pool);
+                pool->addFinishedGarbage(std::move(descriptorSet));
+                if (pool->canDestroy())
+                {
+                    destroyUnusedPool(renderer, pool);
+                }
+            }
+            else
+            {
+                pool->addPendingGarbage(std::move(descriptorSet));
             }
         }
     }
@@ -4979,6 +4986,7 @@ BufferHelper &BufferHelper::operator=(BufferHelper &&other)
     }
     mXFBOrComputeWriteHeuristicBits = std::move(other.mXFBOrComputeWriteHeuristicBits);
     mSerial                         = other.mSerial;
+    mDescriptorSetCacheManager      = std::move(other.mDescriptorSetCacheManager);
 
     // BufferHelper is usually std::move()'ed when the GL buffer backing is internally recreated as
     // an optimization, or for other internal buffer allocation reasons.  It should never happen for
@@ -4993,6 +5001,7 @@ angle::Result BufferHelper::init(ErrorContext *context,
                                  const VkBufferCreateInfo &requestedCreateInfo,
                                  VkMemoryPropertyFlags memoryPropertyFlags)
 {
+    ASSERT(mDescriptorSetCacheManager.empty());
     Renderer *renderer         = context->getRenderer();
     const Allocator &allocator = renderer->getAllocator();
 
@@ -5067,6 +5076,7 @@ angle::Result BufferHelper::initExternal(ErrorContext *context,
                                          GLeglClientBufferEXT clientBuffer)
 {
     ASSERT(IsAndroid());
+    ASSERT(mDescriptorSetCacheManager.empty());
 
     Renderer *renderer = context->getRenderer();
 
@@ -5110,6 +5120,7 @@ angle::Result BufferHelper::initAndAcquireFromExternalMemory(
     const VkExternalMemoryHandleTypeFlagBits externalMemoryHandleType,
     const int32_t sharedBufferFD)
 {
+    ASSERT(mDescriptorSetCacheManager.empty());
     Renderer *renderer = context->getRenderer();
     ASSERT(renderer);
 
@@ -5149,6 +5160,7 @@ angle::Result BufferHelper::initHostExternal(ErrorContext *context,
                                              const VkBufferCreateInfo &requestedCreateInfo,
                                              void *hostPtr)
 {
+    ASSERT(mDescriptorSetCacheManager.empty());
     Renderer *renderer = context->getRenderer();
 
     initializeBarrierTracker(context);
@@ -5188,6 +5200,7 @@ VkResult BufferHelper::initSuballocation(Context *context,
 {
     ASSERT(pool != nullptr);
     ASSERT(size != 0);
+    ASSERT(mDescriptorSetCacheManager.empty());
     Renderer *renderer = context->getRenderer();
 
     // We should reset these in case the BufferHelper object has been released and called

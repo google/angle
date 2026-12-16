@@ -36,7 +36,7 @@ RenderTargetVk::RenderTargetVk(RenderTargetVk &&other)
       mLevelIndexGL(other.mLevelIndexGL),
       mLayerIndex(other.mLayerIndex),
       mLayerCount(other.mLayerCount),
-      mFramebufferCacheManager(other.mFramebufferCacheManager)
+      mFramebufferCacheManager(std::move(other.mFramebufferCacheManager))
 {
     other.reset();
 }

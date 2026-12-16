@@ -3115,7 +3115,12 @@ angle::Result StateManager11::syncUniformBuffersForShader(const gl::Context *con
             continue;
         }
 
+        // registerIndex is the absolute HLSL cbuffer register, which includes the slots reserved
+        // for default uniforms and driver constants.
         ASSERT(cache.registerIndex >= d3d11::RESERVED_CONSTANT_BUFFER_SLOT_COUNT);
+        ASSERT(cache.registerIndex <
+               d3d11::RESERVED_CONSTANT_BUFFER_SLOT_COUNT +
+                   static_cast<unsigned int>(glState.getCaps().maxShaderUniformBlocks[shaderType]));
         if (cache.registerIndex < d3d11::RESERVED_CONSTANT_BUFFER_SLOT_COUNT)
         {
             continue;
