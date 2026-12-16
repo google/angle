@@ -1,6 +1,7 @@
 {
   "gn_args": {
     "angle_enable_cl": true,
+    "angle_enable_lavapipe": true,
     "angle_with_capture_by_default": true,
     "dcheck_always_on": true,
     "is_clang": true,

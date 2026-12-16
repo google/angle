@@ -107,7 +107,7 @@
       },
       {
         "args": [
-          "--gtest_filter=-*Vulkan_SwiftShader*",
+          "--gtest_filter=-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
           "--flaky-retries=2"
         ],
         "merge": {
@@ -264,7 +264,7 @@
       },
       {
         "args": [
-          "--gtest_filter=-*Vulkan_SwiftShader*",
+          "--gtest_filter=-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
           "--flaky-retries=2"
         ],
         "merge": {
@@ -413,7 +413,7 @@
       },
       {
         "args": [
-          "--gtest_filter=-*Vulkan_SwiftShader*",
+          "--gtest_filter=-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
           "--flaky-retries=2"
         ],
         "merge": {

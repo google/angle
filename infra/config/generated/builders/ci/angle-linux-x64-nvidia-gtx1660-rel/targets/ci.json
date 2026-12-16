@@ -988,7 +988,7 @@
       {
         "args": [
           "--max-processes=4",
-          "--gtest_filter=-*Vulkan_SwiftShader*",
+          "--gtest_filter=-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
           "--no-xvfb"
         ],
         "merge": {
@@ -1061,6 +1061,7 @@
       },
       {
         "args": [
+          "--gtest_filter=-*Vulkan_Lavapipe*",
           "--no-xvfb"
         ],
         "merge": {

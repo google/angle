@@ -371,6 +371,7 @@ gpu.ci.linux_builder(
     gn_args = gn_args.config(
         configs = [
             "component",
+            "lavapipe",
             "linux_clang",
             "opencl",
             "release_with_dchecks",
@@ -1418,6 +1419,42 @@ angle_thin_tester(
     console_view_entry = consoles.console_view_entry(
         category = "test|linux|x64|rel",
         short_name = "630",
+    ),
+)
+
+angle_thin_tester(
+    name = "angle-linux-x64-lvp-rel",
+    description_html = "Tests release ANGLE on Linux/x64 with Lavapipe",
+    parent = "angle-linux-x64-builder-rel",
+    builder_spec = builder_config.builder_spec(
+        execution_mode = builder_config.execution_mode.TEST,
+        gclient_config = builder_config.gclient_config(
+            config = "angle",
+        ),
+        chromium_config = builder_config.chromium_config(
+            config = "angle_clang",
+            build_config = builder_config.build_config.RELEASE,
+            target_arch = builder_config.target_arch.INTEL,
+            target_bits = 64,
+            target_platform = builder_config.target_platform.LINUX,
+        ),
+        use_test_trigger_cas = True,
+        run_tests_serially = True,
+    ),
+    targets = targets.bundle(
+        targets = [],
+        mixins = [
+            "gpu_linux_gce_stable",
+            "timeout_15m",
+        ],
+    ),
+    targets_settings = targets.settings(
+        browser_config = targets.browser_config.RELEASE,
+        os_type = targets.os_type.LINUX,
+    ),
+    console_view_entry = consoles.console_view_entry(
+        category = "test|linux|x64|rel",
+        short_name = "lvp",
     ),
 )
 

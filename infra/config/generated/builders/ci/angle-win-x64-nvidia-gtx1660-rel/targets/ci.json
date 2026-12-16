@@ -752,7 +752,7 @@
       },
       {
         "args": [
-          "--gtest_filter=-*Vulkan_SwiftShader*",
+          "--gtest_filter=-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
           "--max-processes=2"
         ],
         "merge": {
@@ -820,6 +820,9 @@
         "use_isolated_scripts_api": true
       },
       {
+        "args": [
+          "--gtest_filter=-*Vulkan_Lavapipe*"
+        ],
         "merge": {
           "script": "//testing/merge_scripts/standard_isolated_script_merge.py"
         },

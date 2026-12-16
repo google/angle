@@ -88,6 +88,15 @@ targets.mixin(
     ],
 )
 
+# Excludes the software Vulkan configs (SwiftShader and Lavapipe), which run
+# on their own dedicated test suites.
+targets.mixin(
+    name = "gtest_filter_no_software_vulkan",
+    args = [
+        "--gtest_filter=-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
+    ],
+)
+
 targets.mixin(
     name = "gtest_filter_no_vulkan",
     args = [
@@ -96,16 +105,16 @@ targets.mixin(
 )
 
 targets.mixin(
-    name = "gtest_filter_no_vulkan_swiftshader",
+    name = "gtest_filter_no_vulkan_lavapipe",
     args = [
-        "--gtest_filter=-*Vulkan_SwiftShader*",
+        "--gtest_filter=-*Vulkan_Lavapipe*",
     ],
 )
 
 targets.mixin(
     name = "gtest_filter_only_real_vulkan",
     args = [
-        "--gtest_filter=*Vulkan*:-*Vulkan_SwiftShader*",
+        "--gtest_filter=*Vulkan*:-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
     ],
 )
 

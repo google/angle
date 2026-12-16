@@ -102,6 +102,13 @@ gn_args.config(
 )
 
 gn_args.config(
+    name = "lavapipe",
+    args = {
+        "angle_enable_lavapipe": True,
+    },
+)
+
+gn_args.config(
     name = "linux_clang",
     configs = [
         "clang",
@@ -291,6 +298,7 @@ gn_args.config(
     configs = [
         "capture",
         "component",
+        "lavapipe",
         "linux_clang",
         "opencl",
         "release_with_dchecks",

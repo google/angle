@@ -778,7 +778,7 @@ targets.tests.gtest_test(
     name = "angle_end2end_tests",
     mixins = [
         "angle_end2end_tests_common_args",
-        "gtest_filter_no_vulkan_swiftshader",
+        "gtest_filter_no_software_vulkan",
         "no_xvfb_angle",
         "use_isolated_scripts_api_angle",
         targets.mixin(
@@ -978,6 +978,7 @@ targets.tests.gtest_test(
 targets.tests.gtest_test(
     name = "angle_white_box_tests",
     mixins = [
+        "gtest_filter_no_vulkan_lavapipe",
         "no_xvfb_angle",
         "use_isolated_scripts_api_angle",
         targets.mixin(

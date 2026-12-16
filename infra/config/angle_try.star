@@ -550,6 +550,16 @@ gpu.try_.linux_manual_builder(
 )
 
 gpu.try_.linux_manual_builder(
+    name = "angle-try-linux-x64-lvp-rel",
+    description_html = "Tests release ANGLE on Linux/x64 with Lavapipe. Manual only.",
+    mirrors = [
+        "ci/angle-linux-x64-builder-rel",
+        "ci/angle-linux-x64-lvp-rel",
+    ],
+    gn_args = "ci/angle-linux-x64-builder-rel",
+)
+
+gpu.try_.linux_manual_builder(
     name = "angle-try-linux-x64-nvidia-gtx1660-exp-rel",
     description_html = "Tests release ANGLE on Linux/x64 on experimental NVIDIA GTX 1660 configs. Manual only.",
     mirrors = [

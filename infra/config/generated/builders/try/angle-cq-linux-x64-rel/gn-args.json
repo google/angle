@@ -1,6 +1,7 @@
 {
   "gn_args": {
     "angle_enable_cl": true,
+    "angle_enable_lavapipe": true,
     "angle_restricted_traces": [
       "ace_racer",
       "antutu_refinery",

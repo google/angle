@@ -30,7 +30,7 @@
       {
         "args": [
           "--max-processes=1",
-          "--gtest_filter=-*Vulkan_SwiftShader*",
+          "--gtest_filter=-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
           "--no-xvfb"
         ],
         "merge": {
@@ -103,6 +103,7 @@
       },
       {
         "args": [
+          "--gtest_filter=-*Vulkan_Lavapipe*",
           "--no-xvfb"
         ],
         "merge": {
@@ -269,6 +270,7 @@
       }
     ]
   },
+  "angle-linux-x64-lvp-rel": {},
   "angle-linux-x64-nvidia-gtx1660-exp-rel": {},
   "angle-linux-x64-nvidia-gtx1660-rel": {
     "gtest_tests": [
@@ -1259,7 +1261,7 @@
       {
         "args": [
           "--max-processes=4",
-          "--gtest_filter=-*Vulkan_SwiftShader*",
+          "--gtest_filter=-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
           "--no-xvfb"
         ],
         "merge": {
@@ -1332,6 +1334,7 @@
       },
       {
         "args": [
+          "--gtest_filter=-*Vulkan_Lavapipe*",
           "--no-xvfb"
         ],
         "merge": {

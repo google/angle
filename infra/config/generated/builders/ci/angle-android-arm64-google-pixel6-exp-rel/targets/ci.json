@@ -546,7 +546,7 @@
       },
       {
         "args": [
-          "--gtest_filter=*Vulkan*:-*Vulkan_SwiftShader*",
+          "--gtest_filter=*Vulkan*:-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
           "--shard-timeout=300",
           "-v",
           "--render-test-output-dir=${ISOLATED_OUTDIR}"

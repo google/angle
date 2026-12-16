@@ -610,7 +610,7 @@
           "--shard-timeout=180",
           "-v",
           "--render-test-output-dir=${ISOLATED_OUTDIR}",
-          "--gtest_filter=-*Vulkan_SwiftShader*"
+          "--gtest_filter=-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*"
         ],
         "merge": {
           "script": "//testing/merge_scripts/standard_isolated_script_merge.py"
@@ -1573,7 +1573,7 @@
       },
       {
         "args": [
-          "--gtest_filter=*Vulkan*:-*Vulkan_SwiftShader*",
+          "--gtest_filter=*Vulkan*:-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
           "--shard-timeout=300",
           "-v",
           "--render-test-output-dir=${ISOLATED_OUTDIR}"
@@ -2215,7 +2215,7 @@
       },
       {
         "args": [
-          "--gtest_filter=*Vulkan*:-*Vulkan_SwiftShader*",
+          "--gtest_filter=*Vulkan*:-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
           "--shard-timeout=300",
           "-v",
           "--render-test-output-dir=${ISOLATED_OUTDIR}"
@@ -2891,7 +2891,7 @@
       },
       {
         "args": [
-          "--gtest_filter=*Vulkan*:-*Vulkan_SwiftShader*",
+          "--gtest_filter=*Vulkan*:-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*",
           "--shard-timeout=300",
           "-v",
           "--render-test-output-dir=${ISOLATED_OUTDIR}",

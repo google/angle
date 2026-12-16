@@ -610,7 +610,7 @@
           "--shard-timeout=180",
           "-v",
           "--render-test-output-dir=${ISOLATED_OUTDIR}",
-          "--gtest_filter=-*Vulkan_SwiftShader*"
+          "--gtest_filter=-*Vulkan_SwiftShader*:*Vulkan_Lavapipe*"
         ],
         "merge": {
           "script": "//testing/merge_scripts/standard_isolated_script_merge.py"
