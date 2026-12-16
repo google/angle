@@ -4074,25 +4074,25 @@ TEST_P(ComputeShaderTest, InvalidMemoryBarrier)
     EXPECT_GL_ERROR(GL_INVALID_VALUE);
 }
 
-// test atomic counter increment
+// Test atomic counter increment when a user SSBO uses the internal block and instance names.
 // http://anglebug.com/42261924
 TEST_P(ComputeShaderTest, AtomicCounterIncrement)
 {
     constexpr char kComputeShader[] = R"(#version 310 es
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
-layout(binding = 1, std430) buffer Output {
+layout(binding = 1, std430) buffer ANGLEAtomicCounters {
   uint preGet[1];
   uint increment[1];
   uint postGet[1];
-} sb_in;
+} atomicCounters;
 layout(binding=0) uniform atomic_uint counter0;
 
 void main(void)
 {
   uint id = (gl_GlobalInvocationID.x);
-  sb_in.preGet[0u]    = atomicCounter(counter0);
-  sb_in.increment[0u] = atomicCounterIncrement(counter0);
-  sb_in.postGet[0u]   = atomicCounter(counter0);
+  atomicCounters.preGet[0u]    = atomicCounter(counter0);
+  atomicCounters.increment[0u] = atomicCounterIncrement(counter0);
+  atomicCounters.postGet[0u]   = atomicCounter(counter0);
 }
 )";
     ANGLE_GL_COMPUTE_PROGRAM(program, kComputeShader);

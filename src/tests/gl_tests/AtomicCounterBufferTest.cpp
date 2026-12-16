@@ -659,45 +659,47 @@ TEST_P(AtomicCounterBufferTest31, AtomicCounterBufferRepeatedBindUnbind)
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::white);
 }
 
-// Test atomic counter increment and decrement.
+// Test increment and decrement on a dynamically indexed row of atomic counters.
 TEST_P(AtomicCounterBufferTest31, AtomicCounterIncrementAndDecrement)
 {
-    constexpr char kCS[] =
-        "#version 310 es\n"
-        "layout(local_size_x=1, local_size_y=1, local_size_z=1) in;\n"
-        "layout(binding = 0, offset = 4) uniform atomic_uint ac[2];\n"
-        "void main()\n"
-        "{\n"
-        "    atomicCounterIncrement(ac[0]);\n"
-        "    atomicCounterDecrement(ac[1]);\n"
-        "}\n";
+    constexpr char kCS[] = R"(#version 310 es
+layout(local_size_x = 1) in;
+layout(binding = 0, offset = 4) uniform atomic_uint ac[2][2];
+
+void updateCounters(in atomic_uint row[2])
+{
+    uint value = atomicCounterDecrement(row[1]);
+    memoryBarrierAtomicCounter();
+    if (value == atomicCounter(row[1]))
+        atomicCounterIncrement(row[0]);
+}
+
+void main()
+{
+    updateCounters(ac[gl_WorkGroupID.x]);
+})";
 
     ANGLE_GL_COMPUTE_PROGRAM(program, kCS);
 
     glUseProgram(program);
 
-    // The initial value of 'ac[0]' is 3u, 'ac[1]' is 1u.
-    unsigned int bufferData[3] = {11u, 3u, 1u};
+    constexpr GLuint kInitial[]  = {11u, 3u, 0u, 7u, 1u};
+    constexpr GLuint kExpected[] = {11u, 4u, 0xFFFFFFFFu, 8u, 0u};
     GLBuffer atomicCounterBuffer;
     glBindBuffer(GL_ATOMIC_COUNTER_BUFFER, atomicCounterBuffer);
-    glBufferData(GL_ATOMIC_COUNTER_BUFFER, sizeof(bufferData), bufferData, GL_STATIC_DRAW);
-
+    glBufferData(GL_ATOMIC_COUNTER_BUFFER, sizeof(kInitial), kInitial, GL_STATIC_DRAW);
     glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 0, atomicCounterBuffer);
 
-    glDispatchCompute(1, 1, 1);
+    glDispatchCompute(2, 1, 1);
     EXPECT_GL_NO_ERROR();
 
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 
     glBindBuffer(GL_ATOMIC_COUNTER_BUFFER, atomicCounterBuffer);
     const Span<const GLuint> mappedBuffer = MapBufferRange<const GLuint>(
-        GL_ATOMIC_COUNTER_BUFFER, 0, sizeof(GLuint) * 3, GL_MAP_READ_BIT);
-    Span(bufferData).copy_from(mappedBuffer);
+        GL_ATOMIC_COUNTER_BUFFER, 0, sizeof(kInitial), GL_MAP_READ_BIT);
+    EXPECT_EQ(Span(kExpected), mappedBuffer);
     glUnmapBuffer(GL_ATOMIC_COUNTER_BUFFER);
-
-    EXPECT_EQ(11u, bufferData[0]);
-    EXPECT_EQ(4u, bufferData[1]);
-    EXPECT_EQ(0u, bufferData[2]);
 }
 
 // Test that dispatching with an atomic counter buffer that has no data store does not crash, and
@@ -972,22 +974,19 @@ TEST_P(AtomicCounterBufferTest31, AtomicCounterInactive)
     EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::green);
 }
 
-// Test inactive memoryBarrierAtomicCounter
+// Test memoryBarrierAtomicCounter() with no active atomic counters.
 TEST_P(AtomicCounterBufferTest31, AtomicCounterMemoryBarrier)
 {
-    constexpr char kFS[] =
-        "#version 310 es\n"
-        "precision highp float;\n"
-        // This inactive atomic counter should be removed by RemoveInactiveInterfaceVariables
-        "layout(binding = 0) uniform atomic_uint inactive;\n"
-        "out highp vec4 my_color;\n"
-        "void main()\n"
-        "{\n"
-        "    my_color = vec4(0.0, 1.0, 0.0, 1.0);\n"
-        // This barrier should be removed by RemoveAtomicCounterBuiltins because
-        // there are no active atomic counters
-        "    memoryBarrierAtomicCounter();\n"
-        "}\n";
+    constexpr char kFS[] = R"(#version 310 es
+precision highp float;
+layout(binding = 0) uniform atomic_uint inactive;
+out highp vec4 my_color;
+void main()
+{
+    my_color = vec4(0.0, 1.0, 0.0, 1.0);
+    memoryBarrierAtomicCounter();
+}
+)";
 
     ANGLE_GL_PROGRAM(program, essl31_shaders::vs::Simple(), kFS);
     glUseProgram(program);

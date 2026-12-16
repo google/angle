@@ -482,12 +482,33 @@ impl DriverUniforms {
         self.load_field(ir_meta, self.field_index.base_instance.unwrap(), builder)
     }
 
-    pub fn acb_buffer_offsets<Container: instruction::InstructionContainer>(
+    pub fn acb_buffer_offset<Container: instruction::InstructionContainer>(
         &self,
         ir_meta: &mut IRMeta,
+        binding: u32,
         builder: &mut instruction::Builder<Container>,
     ) -> TypedId {
-        self.load_field(ir_meta, self.field_index.acb_buffer_offsets.unwrap(), builder)
+        // Each uint component of `acbBufferOffsets` packs four 8-bit offsets (in units of uint),
+        // one per atomic counter buffer binding, representing the remainder between the GL binding
+        // offset and Vulkan's aligned SSBO offset (see UpdateAtomicCounterBufferOffset in
+        // renderer/vulkan/DriverUniforms.h).
+        //
+        // Extract `(acbBufferOffsets[binding / 4] >> ((binding % 4) * 8)) & 0xFF` by generating:
+        //
+        //    offset  = ExtractVectorComponent offsets (binding / 4)
+        //    // Apply shift only if (binding % 4) != 0:
+        //    offset' = BitShiftRight offset ((binding % 4) * 8)
+        //    result  = BitwiseAnd offset' 0xFF
+        let offsets =
+            self.load_field(ir_meta, self.field_index.acb_buffer_offsets.unwrap(), builder);
+        let mut offset = builder.vector_component(ir_meta, offsets, binding / 4);
+        let shift = (binding % 4) * 8;
+        if shift != 0 {
+            let shift = ir_meta.get_constant_uint_typed(shift, Precision::Low);
+            offset = builder.bit_shift_right(ir_meta, offset, shift);
+        }
+        let mask = ir_meta.get_constant_uint_typed(0xFF, Precision::Low);
+        builder.bitwise_and(ir_meta, offset, mask)
     }
 
     pub fn transform_xy<Container: instruction::InstructionContainer>(

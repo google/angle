@@ -19,9 +19,8 @@ namespace sh
 {
 namespace
 {
-constexpr ImmutableString kAtomicCountersVarName   = ImmutableString("atomicCounters");
-constexpr ImmutableString kAtomicCountersBlockName = ImmutableString("ANGLEAtomicCounters");
-constexpr ImmutableString kAtomicCounterFieldName  = ImmutableString("counters");
+constexpr ImmutableString kAtomicCountersVarName  = ImmutableString("atomicCounters");
+constexpr ImmutableString kAtomicCounterFieldName = ImmutableString("counters");
 
 // DeclareAtomicCountersBuffer adds a storage buffer array that's used with atomic counters.
 const TVariable *DeclareAtomicCountersBuffers(TIntermBlock *root, TSymbolTable *symbolTable)

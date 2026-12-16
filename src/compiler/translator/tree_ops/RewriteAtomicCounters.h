@@ -10,6 +10,7 @@
 #define COMPILER_TRANSLATOR_TREEOPS_REWRITEATOMICCOUNTERS_H_
 
 #include "common/angleutils.h"
+#include "compiler/translator/ImmutableString.h"
 
 namespace sh
 {
@@ -18,6 +19,8 @@ class TIntermBlock;
 class TIntermTyped;
 class TSymbolTable;
 class TVariable;
+
+constexpr ImmutableString kAtomicCountersBlockName = ImmutableString("ANGLEAtomicCounters");
 
 [[nodiscard]] bool RewriteAtomicCounters(TCompiler *compiler,
                                          TIntermBlock *root,

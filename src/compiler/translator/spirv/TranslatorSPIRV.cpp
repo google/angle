@@ -645,7 +645,7 @@ bool IsOnlyOpaqueType(const ShaderVariable &uniform)
     return IsOnlyOpaqueType(uniform.fields[0]);
 }
 
-const TVariable *FindDefaultUniformsAddedByIR(TIntermBlock *root)
+const TVariable *FindInterfaceBlockAddedByIR(TIntermBlock *root, const ImmutableString &blockName)
 {
     TIntermSequence *original = root->getSequence();
 
@@ -663,21 +663,14 @@ const TVariable *FindDefaultUniformsAddedByIR(TIntermBlock *root)
             continue;
         }
 
-        const TVariable &variable = symbol->variable();
-        const TType &type         = variable.getType();
-        if (type.getInterfaceBlock() == nullptr)
+        const TInterfaceBlock *block = symbol->getType().getInterfaceBlock();
+        if (block != nullptr && block->symbolType() == SymbolType::AngleInternal &&
+            block->name() == blockName)
         {
-            continue;
-        }
-
-        if (type.getInterfaceBlock()->symbolType() == SymbolType::AngleInternal &&
-            type.getInterfaceBlock()->name() == kDefaultUniformsBlockName)
-        {
-            return &variable;
+            return &symbol->variable();
         }
     }
 
-    // If this function is called, default uniforms must have been gathered by the IR into a block.
     ASSERT(false);
     return nullptr;
 }
@@ -795,7 +788,8 @@ bool TranslatorSPIRV::translateImpl(TIntermBlock *root,
         // id.
         if (defaultUniformCount > 0)
         {
-            const TVariable *uniformBlock = FindDefaultUniformsAddedByIR(root);
+            const TVariable *uniformBlock =
+                FindInterfaceBlockAddedByIR(root, kDefaultUniformsBlockName);
             uniformBlock->getType().getInterfaceBlock()->setDefaultUniformBlock();
             assignSpirvId(uniformBlock->getType().getInterfaceBlock()->uniqueId(),
                           vk::spirv::kIdDefaultUniformsBlock);
@@ -806,6 +800,7 @@ bool TranslatorSPIRV::translateImpl(TIntermBlock *root,
         driverUniforms->getDriverUniformsVariable()->getType().getInterfaceBlock()->uniqueId(),
         vk::spirv::kIdDriverUniformsBlock);
 
+    const TVariable *atomicCounters = nullptr;
     if (!compileOptions.useIR)
     {
         if (getShaderType() == GL_VERTEX_SHADER)
@@ -832,30 +827,34 @@ bool TranslatorSPIRV::translateImpl(TIntermBlock *root,
                 return false;
             }
         }
+
+        if (atomicCounterCount > 0)
+        {
+            if (!RewriteAtomicCounters(this, root, &getSymbolTable(),
+                                       driverUniforms->getAcbBufferOffsets(), &atomicCounters))
+            {
+                return false;
+            }
+        }
+        else if (getShaderVersion() >= 310)
+        {
+            // Vulkan does not support the AtomicCounter storage class.  With no active counters,
+            // calls to memoryBarrierAtomicCounter() can be removed.
+            if (!RemoveAtomicCounterBuiltins(this, root))
+            {
+                return false;
+            }
+        }
+    }
+    else if (atomicCounterCount > 0)
+    {
+        atomicCounters = FindInterfaceBlockAddedByIR(root, kAtomicCountersBlockName);
     }
 
-    if (atomicCounterCount > 0)
+    if (atomicCounters != nullptr)
     {
-        // ANGLEUniforms.acbBufferOffsets
-        const TIntermTyped *acbBufferOffsets = driverUniforms->getAcbBufferOffsets();
-        const TVariable *atomicCounters      = nullptr;
-        if (!RewriteAtomicCounters(this, root, &getSymbolTable(), acbBufferOffsets,
-                                   &atomicCounters))
-        {
-            return false;
-        }
         assignSpirvId(atomicCounters->getType().getInterfaceBlock()->uniqueId(),
                       vk::spirv::kIdAtomicCounterBlock);
-    }
-    else if (getShaderVersion() >= 310)
-    {
-        // Vulkan doesn't support Atomic Storage as a Storage Class, but we've seen
-        // cases where builtins are using it even with no active atomic counters.
-        // This pass simply removes those builtins in that scenario.
-        if (!RemoveAtomicCounterBuiltins(this, root))
-        {
-            return false;
-        }
     }
 
     if (packedShaderType != gl::ShaderType::Compute)

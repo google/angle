@@ -91,4 +91,12 @@ pub fn generate(ir: &mut IR, options: &compile::Options) {
     if stats.has_r32f_image_uniform && options.emulate_r32f_image_atomic_exchange {
         transform::run!(spirv::rewrite_r32f_images, ir);
     }
+
+    if options.shader_version >= 310 {
+        let transform_options = transform::spirv::rewrite_atomic_counters::Options {
+            driver_uniforms: &driver_uniforms,
+            has_atomic_counters: stats.has_atomic_counter_uniform,
+        };
+        transform::run!(spirv::rewrite_atomic_counters, ir, &transform_options);
+    }
 }
