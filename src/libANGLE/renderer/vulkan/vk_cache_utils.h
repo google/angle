@@ -2174,11 +2174,22 @@ class RenderPassHelper final : angle::NonCopyable
 // Helper class manages the lifetime of various cache objects so that the cache entry can be
 // destroyed when one of the components becomes invalid.
 template <class SharedCacheKeyT>
-class SharedCacheKeyManager
+class SharedCacheKeyManager : angle::NonCopyable
 {
   public:
     SharedCacheKeyManager() = default;
     ~SharedCacheKeyManager() { ASSERT(empty()); }
+    SharedCacheKeyManager(SharedCacheKeyManager &&other) { *this = std::move(other); }
+    SharedCacheKeyManager &operator=(SharedCacheKeyManager &&other)
+    {
+        // Since this is a swap, any keys still tracked here would silently be handed to |other|
+        // instead of being released.
+        ASSERT(empty());
+        std::swap(mSharedCacheKeys, other.mSharedCacheKeys);
+        std::swap(mLastAddedSharedCacheKey, other.mLastAddedSharedCacheKey);
+        std::swap(mEmptySlotBits, other.mEmptySlotBits);
+        return *this;
+    }
     // Store the pointer to the cache key and retains it
     void addKey(const SharedCacheKeyT &key);
     // Iterate over the descriptor array and release the descriptor and cache.
