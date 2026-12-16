@@ -8,9 +8,12 @@
 //
 
 #include "matrix_utils.h"
-#include <array>
-#include "common/span.h"
 
+#include <array>
+#include <limits>
+
+#include "common/span.h"
+#include "common/unsafe_buffers.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
@@ -2382,6 +2385,46 @@ TEST(MatrixUtilsTest, ExactEquality)
     Matrix<float> c(std::vector<float>(16), 4, 4);
     c(0, 0) += 0.000001f;
     EXPECT_NE(a, c);
+}
+
+// Tests that near equality fails when one element differs by more than epsilon (in either
+// direction) or is NaN.
+TEST(MatrixUtilsTest, NearInequality)
+{
+    const Matrix<float> a(std::vector<float>(16), 4, 4);
+    Matrix<float> b(std::vector<float>(16), 4, 4);
+    b(1, 2) = 0.11f;
+    EXPECT_FALSE(a.nearlyEqual(0.1f, b));
+    EXPECT_FALSE(b.nearlyEqual(0.1f, a));
+
+    constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+    Matrix<float> nanMatrix(std::vector<float>(16), 4, 4);
+    nanMatrix(1, 2) = kNaN;
+    EXPECT_FALSE(a.nearlyEqual(0.1f, nanMatrix));
+    EXPECT_FALSE(nanMatrix.nearlyEqual(0.1f, a));
+    EXPECT_FALSE(nanMatrix.nearlyEqual(0.1f, nanMatrix));
+
+    const Mat4 c;
+    Mat4 d;
+    d(1, 2) = 0.11f;
+    EXPECT_FALSE(c.nearlyEqual(0.1f, d));
+    EXPECT_FALSE(d.nearlyEqual(0.1f, c));
+
+    Mat4 e;
+    e(1, 2) = 0.09f;
+    EXPECT_TRUE(c.nearlyEqual(0.1f, e));
+
+    Mat4 f;
+    f(1, 2) = -0.11f;
+    EXPECT_FALSE(c.nearlyEqual(0.1f, f));
+    f(1, 2) = 0.1f;  // Exactly epsilon: still nearly equal.
+    EXPECT_TRUE(c.nearlyEqual(0.1f, f));
+
+    Mat4 nanMat4;
+    nanMat4(1, 2) = kNaN;
+    EXPECT_FALSE(c.nearlyEqual(0.1f, nanMat4));
+    EXPECT_FALSE(nanMat4.nearlyEqual(0.1f, c));
+    EXPECT_FALSE(nanMat4.nearlyEqual(0.1f, nanMat4));
 }
 
 // Tests near equality.

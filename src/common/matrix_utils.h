@@ -15,6 +15,7 @@
 #define COMMON_MATRIX_UTILS_H_
 
 #include <array>
+#include <cmath>
 #include <utility>
 #include <vector>
 #include "common/unsafe_buffers.h"
@@ -178,8 +179,10 @@ class Matrix
         const auto &otherElts = m.elements();
         for (size_t i = 0; i < otherElts.size(); i++)
         {
-            if ((mElements[i] - otherElts[i] > epsilon) && (otherElts[i] - mElements[i] > epsilon))
+            if (!(std::abs(mElements[i] - otherElts[i]) <= epsilon))
+            {
                 return false;
+            }
         }
         return true;
     }
@@ -463,8 +466,10 @@ class Mat4
         const auto &otherElts = m.elements();
         for (size_t i = 0; i < otherElts.size(); i++)
         {
-            if ((mElements[i] - otherElts[i] > epsilon) && (otherElts[i] - mElements[i] > epsilon))
+            if (!(std::abs(mElements[i] - otherElts[i]) <= epsilon))
+            {
                 return false;
+            }
         }
         return true;
     }
