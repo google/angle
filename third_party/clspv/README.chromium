@@ -3,7 +3,7 @@ Short Name: clspv
 URL: https://github.com/google/clspv
 Version: N/A
 Revision: e6ddedf9e8f82d5a53177e312b9195433b89c06e
-Update Mechanism: Manual
+Update Mechanism: Manual (https://crbug.com/597608902)
 Security Critical: no
 Shipped: no
 License: Apache-2.0, Apache-with-LLVM-Exception, MIT, NCSA
