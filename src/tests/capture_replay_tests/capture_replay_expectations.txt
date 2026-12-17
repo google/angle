@@ -331,3 +331,7 @@
 
 595839013 : MultithreadingTestES3.ConcurrentGLFinishAmongSharedContexts/* = SKIP_FOR_CAPTURE
 595839013 : VulkanMultithreadingEnd2EndTest.ConcurrentGLFinishAmongSharedContextsProperlyCleanResource/* = SKIP_FOR_CAPTURE
+
+# Relies on an intentional VK_ERROR_OUT_OF_DEVICE_MEMORY draw, which does not replay
+584070570 : EGLContextSharingTestVulkan.RespecifyTextureAfterDrawOOM/* = SKIP_FOR_CAPTURE
+584070570 : EGLContextSharingTestVulkan.DeleteTextureAfterDrawOOM/* = SKIP_FOR_CAPTURE

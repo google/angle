@@ -386,6 +386,7 @@ class EventArray final : angle::NonCopyable
 
     bool empty() const { return mBitMask.none(); }
     void flushSetEvents(PrimaryCommandBuffer *primary);
+    void clear();
 
   private:
     // The mask is used to accelerate the loop of map

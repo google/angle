@@ -1522,10 +1522,15 @@ angle::Result VertexArrayVk::updateStreamedAttribs(
             // Instanced attrib
             if (divisor > renderer->getMaxVertexAttribDivisor())
             {
-                // Divisor will be set to 1 & so update buffer to have 1 attrib per instance. Make
-                // sure we do multiplication with uint64_t in case the result is more than 32 bit.
-                // We will let buffer allocation code handle the failure if needed.
-                size_t bytesToAllocate = static_cast<size_t>(baseInstance + instanceCount) * stride;
+                // Divisor will be set to 1 & so update buffer to have 1 attrib per instance. The
+                // size may not fit in size_t (e.g. on 32-bit builds), so use checked math and
+                // report OOM on overflow. Otherwise let buffer allocation code handle the failure.
+                angle::CheckedNumeric<size_t> checkedBytesToAllocate =
+                    angle::CheckedNumeric<size_t>(baseInstance) + instanceCount;
+                checkedBytesToAllocate *= stride;
+                size_t bytesToAllocate = 0;
+                ANGLE_VK_CHECK(contextVk, checkedBytesToAllocate.AssignIfValid(&bytesToAllocate),
+                               VK_ERROR_OUT_OF_DEVICE_MEMORY);
 
                 // Allocate buffer for results
                 ANGLE_TRY(contextVk->allocateStreamedVertexBuffer(attribIndex, bytesToAllocate,

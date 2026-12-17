@@ -315,6 +315,13 @@ class CommandsState : angle::NonCopyable
 
     angle::Result insertSubmitDebugMarker(ErrorContext *context, QueueSubmitReason reason);
 
+    // Ensures the primary command buffer is valid, then records vkCmdSetEvent for each event in
+    // |eventsToSet|.  Used to signal events left unsignaled when command buffers were abandoned on
+    // error, before any subsequently flushed command waits on them.
+    angle::Result ensurePrimaryCommandBufferValidAndSetEvents(
+        ErrorContext *context,
+        const RefCountedEventCollector &eventsToSet);
+
   private:
     angle::Result ensurePrimaryCommandBufferValidLocked(ErrorContext *context);
 

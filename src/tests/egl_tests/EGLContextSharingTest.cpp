@@ -2563,6 +2563,234 @@ TEST_P(EGLPriorityContextSharingTestNoFixture, MultiContextsCreateDestroy)
     eglReleaseThread();
     ASSERT_EGL_SUCCESS();
 }
+
+// Defines |tex| as a |size|x|size| RGBA8 2D texture filled with |pixels|, with nearest filtering.
+void InitNearestTexture2D(GLuint tex, GLsizei size, const std::vector<GLColor> &pixels)
+{
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 pixels.data());
+}
+
+class EGLContextSharingTestVulkan : public EGLContextSharingTest
+{
+  protected:
+    enum class PostOOMTextureAction
+    {
+        RespecifyAsRenderTarget,
+        DeleteTexture,
+    };
+
+    // Regression test helper for https://anglebug.com/584070570.
+    // Draw #1 queues share-group descriptor set writes that reference a texture's VkImageView, and
+    // draw #2 then fails with OOM, abandoning the open render pass. Handling that error must drain
+    // the pending descriptor set updates, so respecifying or deleting the texture on a shared
+    // context afterwards does not leave dangling VkImageView handles for vkUpdateDescriptorSets.
+    void testPendingDescriptorUpdateAfterDrawOOM(PostOOMTextureAction action)
+    {
+        EGLWindow *eglWindow   = getEGLWindow();
+        EGLDisplay display     = eglWindow->getDisplay();
+        EGLSurface surface     = eglWindow->getSurface();
+        EGLContext mainContext = eglWindow->getContext();
+
+        // Create a second context in the same share group ahead of time.
+        mContexts[0] = eglWindow->createContext(mainContext, nullptr);
+        ASSERT_NE(EGL_NO_CONTEXT, mContexts[0]);
+        ASSERT_EGL_SUCCESS();
+
+        constexpr GLsizei kTexSize = 4;
+        const GLColor kInitColor(0x7f, 0x7f, 0x7f, 0x7f);
+        const std::vector<GLColor> kPixels(kTexSize * kTexSize, kInitColor);
+
+        // Same as essl1_shaders::fs::Texture2D(), but with a different output so that it uses a
+        // different program (and texture descriptor set) than the warm-up draws.
+        constexpr char kFSMain[] = R"(precision mediump float;
+uniform sampler2D u_tex2D;
+varying vec2 v_texCoord;
+void main()
+{
+    gl_FragColor = texture2D(u_tex2D, v_texCoord) * vec4(1.0, 0.5, 0.25, 1.0);
+})";
+
+        // Texture whose VkImageView would dangle if pending descriptor writes are left queued.
+        GLTexture primary;
+        // Bound in place of `primary` so later draws do not reference it.
+        GLTexture placeholderTexture;
+        GLTexture fboColor;
+        InitNearestTexture2D(primary, kTexSize, kPixels);
+        InitNearestTexture2D(placeholderTexture, kTexSize, kPixels);
+        InitNearestTexture2D(fboColor, kTexSize, kPixels);
+
+        GLFramebuffer fbo;
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fboColor, 0);
+        ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+        glViewport(0, 0, kTexSize, kTexSize);
+
+        ANGLE_GL_PROGRAM(warmupProg, essl1_shaders::vs::Texture2D(),
+                         essl1_shaders::fs::Texture2D());
+        ANGLE_GL_PROGRAM(mainProg, essl1_shaders::vs::Texture2D(), kFSMain);
+        glUseProgram(warmupProg);
+        glUniform1i(glGetUniformLocation(warmupProg, essl1_shaders::Texture2DUniform()), 0);
+        glUseProgram(mainProg);
+        glUniform1i(glGetUniformLocation(mainProg, essl1_shaders::Texture2DUniform()), 0);
+
+        // Both programs share the same vertex shader; the VAOs below use the same position
+        // attribute location for both.
+        const GLint posLoc = glGetAttribLocation(warmupProg, essl1_shaders::PositionAttrib());
+        ASSERT_NE(-1, posLoc);
+        ASSERT_EQ(posLoc, glGetAttribLocation(mainProg, essl1_shaders::PositionAttrib()));
+
+        // VAO #1: an ordinary 3-vertex fullscreen triangle.
+        constexpr std::array<GLfloat, 12> kTriangleVerts = {
+            -1.0f, -1.0f, 0.0f, 1.0f, 3.0f, -1.0f, 0.0f, 1.0f, -1.0f, 3.0f, 0.0f, 1.0f,
+        };
+        GLVertexArray vaoRegular;
+        GLBuffer regularVbo;
+        glBindVertexArray(vaoRegular);
+        glBindBuffer(GL_ARRAY_BUFFER, regularVbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(kTriangleVerts), kTriangleVerts.data(),
+                     GL_STATIC_DRAW);
+        glEnableVertexAttribArray(posLoc);
+        glVertexAttribPointer(posLoc, 4, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), nullptr);
+
+        // VAO #2: a single instanced vec4 with divisor 0x7fffffff (> ANGLE's 255 Vulkan cap).
+        // One element in the buffer satisfies 1 * divisor >= instanceCount validation, while the
+        // emulated streamed vertex buffer fails with VK_ERROR_OUT_OF_DEVICE_MEMORY before
+        // allocating any device memory.
+        constexpr GLuint kHugeDivisor                   = 0x7fffffff;
+        constexpr std::array<GLfloat, 4> kInstancedVert = {0.0f, 0.0f, 0.0f, 1.0f};
+        GLVertexArray vaoInstanced;
+        GLBuffer instancedVbo;
+        glBindVertexArray(vaoInstanced);
+        glBindBuffer(GL_ARRAY_BUFFER, instancedVbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(kInstancedVert), kInstancedVert.data(),
+                     GL_STATIC_DRAW);
+        glEnableVertexAttribArray(posLoc);
+        glVertexAttribPointer(posLoc, 4, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), nullptr);
+        glVertexAttribDivisor(posLoc, kHugeDivisor);
+        glBindVertexArray(0);
+
+        // Warm-up: draw with both textures using warmupProg and finish so all image uploads and
+        // commands are retired before the OOM sequence.
+        glUseProgram(warmupProg);
+        glBindVertexArray(vaoRegular);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, primary);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindTexture(GL_TEXTURE_2D, placeholderTexture);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glFinish();
+        ASSERT_GL_NO_ERROR();
+
+        // 1. Draw #1 with mainProg: allocates a new texture descriptor set for `primary`, queuing
+        //    a deferred VkWriteDescriptorSet referencing primary's VkImageView while leaving the
+        //    render pass open.
+        glUseProgram(mainProg);
+        glBindVertexArray(vaoRegular);
+        glBindTexture(GL_TEXTURE_2D, primary);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+
+        // 2. Prepare `primary` for destruction of its current VkImageView without syncing it in
+        //    Draw #2. For RespecifyAsRenderTarget, define mip levels 1..2 and enable mipmap
+        //    minification; for DeleteTexture, simply unbind `primary` from unit 0 so deleting it
+        //    on the shared context releases it immediately.
+        switch (action)
+        {
+            case PostOOMTextureAction::RespecifyAsRenderTarget:
+                glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                             nullptr);
+                glTexImage2D(GL_TEXTURE_2D, 2, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                             nullptr);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+                glActiveTexture(GL_TEXTURE1);
+                glBindTexture(GL_TEXTURE_2D, primary);
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, placeholderTexture);
+                glActiveTexture(GL_TEXTURE1);
+                break;
+            case PostOOMTextureAction::DeleteTexture:
+                glBindTexture(GL_TEXTURE_2D, placeholderTexture);
+                break;
+            default:
+                UNREACHABLE();
+                break;
+        }
+
+        // 3. Draw #2: emulated divisor buffer (~32 GiB on 64-bit) fails with
+        //    VK_ERROR_OUT_OF_DEVICE_MEMORY; ContextVk::handleError abandons the open render pass
+        //    and advances mLastFlushedQueueSerial.
+        glBindVertexArray(vaoInstanced);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, 3, static_cast<GLsizei>(kHugeDivisor));
+        EXPECT_GL_ERROR(GL_OUT_OF_MEMORY);
+
+        // Submit the abandoned render pass's queue serial (empty/fenceless batch) and wait for it
+        // to retire deterministically before switching contexts.
+        glFinish();
+
+        // 4. Switch to the shared context, synchronously destroy `primary`'s old VkImageView (via
+        //    render-target respecification or deletion), then draw and flush to invoke
+        //    vkUpdateDescriptorSets on the share group's UpdateDescriptorSetsBuilder.
+        ASSERT_EGL_TRUE(eglMakeCurrent(display, surface, surface, mContexts[0]));
+        {
+            GLuint targetTex = 0;
+            switch (action)
+            {
+                case PostOOMTextureAction::RespecifyAsRenderTarget:
+                    targetTex = primary;
+                    break;
+                case PostOOMTextureAction::DeleteTexture:
+                    primary.reset();
+                    targetTex = fboColor;
+                    break;
+                default:
+                    UNREACHABLE();
+                    break;
+            }
+
+            GLFramebuffer sharedFbo;
+            glBindFramebuffer(GL_FRAMEBUFFER, sharedFbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, targetTex,
+                                   0);
+            ASSERT_GL_FRAMEBUFFER_COMPLETE(GL_FRAMEBUFFER);
+            glViewport(0, 0, kTexSize, kTexSize);
+            glClearColor(0.2f, 0.4f, 0.6f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+
+            GLVertexArray sharedVao;
+            glBindVertexArray(sharedVao);
+            glBindBuffer(GL_ARRAY_BUFFER, regularVbo);
+            glEnableVertexAttribArray(posLoc);
+            glVertexAttribPointer(posLoc, 4, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), nullptr);
+            glUseProgram(warmupProg);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, placeholderTexture);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glFinish();
+            EXPECT_PIXEL_COLOR_EQ(0, 0, kInitColor);
+            EXPECT_GL_NO_ERROR();
+        }
+
+        // Restore mainContext before its per-context RAII objects are destroyed.
+        ASSERT_EGL_TRUE(eglMakeCurrent(display, surface, surface, mainContext));
+    }
+};
+
+// Verify that respecifying a texture on a shared context after an OOM draw does not flush a
+// dangling VkImageView via vkUpdateDescriptorSets. https://anglebug.com/584070570
+TEST_P(EGLContextSharingTestVulkan, RespecifyTextureAfterDrawOOM)
+{
+    testPendingDescriptorUpdateAfterDrawOOM(PostOOMTextureAction::RespecifyAsRenderTarget);
+}
+
+// Verify that deleting a texture on a shared context after an OOM draw does not flush a dangling
+// VkImageView via vkUpdateDescriptorSets. https://anglebug.com/584070570
+TEST_P(EGLContextSharingTestVulkan, DeleteTextureAfterDrawOOM)
+{
+    testPendingDescriptorUpdateAfterDrawOOM(PostOOMTextureAction::DeleteTexture);
+}
 }  // anonymous namespace
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(EGLContextSharingTest);
@@ -2593,3 +2821,10 @@ ANGLE_INSTANTIATE_TEST(EGLContextSharingTestNoSyncTextureUploads,
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(EGLPriorityContextSharingTestNoFixture);
 ANGLE_INSTANTIATE_TEST(EGLPriorityContextSharingTestNoFixture, WithNoFixture(ES3_VULKAN()));
+
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(EGLContextSharingTestVulkan);
+ANGLE_INSTANTIATE_TEST(EGLContextSharingTestVulkan,
+                       ES3_VULKAN(),
+                       ES3_VULKAN().disable(Feature::UseVkEventForImageBarrier),
+                       ES3_VULKAN_SWIFTSHADER(),
+                       ES3_VULKAN_SWIFTSHADER().disable(Feature::UseVkEventForImageBarrier));
