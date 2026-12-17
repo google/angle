@@ -1523,6 +1523,13 @@ class CommandBufferHelperCommon : angle::NonCopyable
         mAcquireNextImageSemaphore.setHandle(semaphore);
     }
 
+    bool hasPendingState() const
+    {
+        return !mPipelineBarriers.isEmpty() || !mEventBarriers.isEmpty() ||
+               !mRefCountedEvents.empty() || !mRefCountedEventCollector.empty() ||
+               mAcquireNextImageSemaphore.valid() || mIsAnyHostVisibleBufferWritten;
+    }
+
   protected:
     CommandBufferHelperCommon();
     ~CommandBufferHelperCommon();
@@ -1530,6 +1537,8 @@ class CommandBufferHelperCommon : angle::NonCopyable
     void initializeImpl();
 
     void resetImpl(ErrorContext *context);
+
+    void abandonImpl(RefCountedEventCollector *abandonedEventsOut);
 
     template <class DerivedT>
     angle::Result attachCommandPoolImpl(ErrorContext *context, SecondaryCommandPool *commandPool);
@@ -1627,7 +1636,9 @@ class OutsideRenderPassCommandBufferHelper final : public CommandBufferHelperCom
     angle::Result reset(ErrorContext *context,
                         SecondaryCommandBufferCollector *commandBufferCollector);
     // abandon is the reset under error handling situation.
-    void abandon(ErrorContext *context, SecondaryCommandBufferCollector *commandBufferCollector);
+    void abandon(ErrorContext *context,
+                 SecondaryCommandBufferCollector *commandBufferCollector,
+                 RefCountedEventCollector *abandonedEventsOut);
 
     static constexpr bool ExecutesInline()
     {
@@ -1637,6 +1648,11 @@ class OutsideRenderPassCommandBufferHelper final : public CommandBufferHelperCom
     OutsideRenderPassCommandBuffer &getCommandBuffer() { return mCommandBuffer; }
 
     bool empty() const { return mCommandBuffer.empty(); }
+
+    bool hasPendingState() const
+    {
+        return CommandBufferHelperCommon::hasPendingState() || mIsCommandBufferEnded;
+    }
 
     angle::Result attachCommandPool(ErrorContext *context, SecondaryCommandPool *commandPool);
     angle::Result detachCommandPool(ErrorContext *context, SecondaryCommandPool **commandPoolOut);
@@ -1706,9 +1722,12 @@ class OutsideRenderPassCommandBufferHelper final : public CommandBufferHelperCom
         mQueueSerial = QueueSerial(index, serial);
     }
 
+    // Ends the secondary command buffer. Called before flushToPrimary() when the caller needs to
+    // know recording can no longer fail; otherwise flushToPrimary() ends it.
+    angle::Result endCommandBuffer(ErrorContext *context);
+
   private:
     angle::Result initializeCommandBuffer(ErrorContext *context);
-    angle::Result endCommandBuffer(ErrorContext *context);
 
     OutsideRenderPassCommandBuffer mCommandBuffer;
     bool mIsCommandBufferEnded = false;
@@ -1875,7 +1894,14 @@ class RenderPassCommandBufferHelper final : public CommandBufferHelperCommon
     angle::Result reset(ErrorContext *context,
                         SecondaryCommandBufferCollector *commandBufferCollector);
     // abandon is the reset under error handling situation.
-    void abandon(ErrorContext *context, SecondaryCommandBufferCollector *commandBufferCollector);
+    void abandon(ErrorContext *context,
+                 SecondaryCommandBufferCollector *commandBufferCollector,
+                 RefCountedEventCollector *abandonedEventsOut);
+
+    bool hasPendingState() const
+    {
+        return CommandBufferHelperCommon::hasPendingState() || !mVkEventArray.empty();
+    }
 
     static constexpr bool ExecutesInline() { return RenderPassCommandBuffer::ExecutesInline(); }
 

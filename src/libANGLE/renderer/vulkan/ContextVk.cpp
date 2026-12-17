@@ -1400,6 +1400,13 @@ void ContextVk::onDestroy(const gl::Context *context)
     // Everything must be finished
     ASSERT(mRenderer->hasResourceUseFinished(mSubmittedResourceUse));
 
+    // Abandoned events that could not be signaled (e.g. due to device loss) are no longer needed.
+    for (vk::RefCountedEvent &event : mAbandonedEvents)
+    {
+        event.release(this);
+    }
+    mAbandonedEvents.clear();
+
     mShareGroupVk->cleanupRefCountedEventGarbage();
 
     mDefaultUniformStorage.release(this);
@@ -7526,18 +7533,62 @@ void ContextVk::handleError(VkResult errorCode,
 
     getRenderer()->getMemoryAllocationTracker()->logMemoryStatsOnError();
 
-    // Command buffers maybe left in limbo state, we need to reset them.
-    vk::SecondaryCommandBufferCollector collector;
-    if (!mOutsideRenderPassCommands->empty())
+    const bool isDeviceLost = errorCode == VK_ERROR_DEVICE_LOST || mRenderer->isDeviceLost();
+
+    // Drain pending share-group descriptor set writes before advancing mLastFlushedQueueSerial.
+    // Otherwise handles (e.g. VkImageView) referenced by queued writes might be destroyed before
+    // vkUpdateDescriptorSets runs.
+    if (isDeviceLost)
     {
-        mLastFlushedQueueSerial = mOutsideRenderPassCommands->getQueueSerial();
-        mOutsideRenderPassCommands->abandon(this, &collector);
+        mShareGroupVk->getUpdateDescriptorSetsBuilder()->clear();
     }
-    if (mRenderPassCommands->started())
+    else
     {
-        mLastFlushedQueueSerial = mRenderPassCommands->getQueueSerial();
-        mRenderPassCommands->abandon(this, &collector);
-        mRenderPassCommandBuffer = nullptr;
+        // On recoverable errors, flush rather than clear because the builder is shared across all
+        // contexts in the share group and descriptor sets are already cached.
+        flushDescriptorSetUpdates();
+    }
+
+    // Command buffers may be left in limbo state, so reset them and collect any abandoned VkEvents
+    // so vkCmdSetEvent can be recorded before subsequent waits.
+    vk::SecondaryCommandBufferCollector collector;
+    vk::RefCountedEventCollector abandonedEvents;
+    if (mOutsideRenderPassCommands != nullptr &&
+        (!mOutsideRenderPassCommands->empty() || mOutsideRenderPassCommands->hasPendingState()))
+    {
+        const QueueSerial &queueSerial = mOutsideRenderPassCommands->getQueueSerial();
+        if (queueSerial.valid() &&
+            QueueSerialsHaveDifferentIndexOrSmaller(mLastFlushedQueueSerial, queueSerial))
+        {
+            mLastFlushedQueueSerial = queueSerial;
+        }
+        mOutsideRenderPassCommands->abandon(this, &collector, &abandonedEvents);
+    }
+    if (mRenderPassCommands != nullptr &&
+        (mRenderPassCommands->started() || mRenderPassCommands->hasPendingState()))
+    {
+        if (mRenderPassCommandBuffer != nullptr)
+        {
+            pauseRenderPassQueriesIfActive();
+            pauseTransformFeedbackIfActiveUnpaused();
+            mRenderPassCommandBuffer = nullptr;
+            mGraphicsPipelineDesc->resetSubpass(&mGraphicsPipelineTransition);
+        }
+        else if (mRenderPassCommands->isTransformFeedbackActiveUnpaused())
+        {
+            mGraphicsDirtyBits.set(DIRTY_BIT_TRANSFORM_FEEDBACK_RESUME);
+        }
+        mImageWithTileMemory                 = nullptr;
+        mHasDeferredRenderPassFlush          = false;
+        mCurrentTransformFeedbackQueueSerial = QueueSerial();
+
+        const QueueSerial &queueSerial = mRenderPassCommands->getQueueSerial();
+        if (queueSerial.valid() &&
+            QueueSerialsHaveDifferentIndexOrSmaller(mLastFlushedQueueSerial, queueSerial))
+        {
+            mLastFlushedQueueSerial = queueSerial;
+        }
+        mRenderPassCommands->abandon(this, &collector, &abandonedEvents);
     }
     collector.releaseCommandBuffers();
 
@@ -7545,7 +7596,38 @@ void ContextVk::handleError(VkResult errorCode,
     mComputeDirtyBits |= mNewComputeCommandBufferDirtyBits;
 
     mOutsideRenderPassSerialFactory.reset();
-    generateOutsideRenderPassCommandsQueueSerial();
+    if (mCurrentQueueSerialIndex != kInvalidQueueSerialIndex &&
+        mOutsideRenderPassCommands != nullptr)
+    {
+        generateOutsideRenderPassCommandsQueueSerial();
+    }
+
+    // Defer vkCmdSetEvent for abandoned events to the next flush (see
+    // ensurePrimaryCommandBufferValidAndFlushAbandonedEvents()). They cannot be flushed here since
+    // handleError() may be called with the command pool lock held.
+    mAbandonedEvents.insert(mAbandonedEvents.end(),
+                            std::make_move_iterator(abandonedEvents.begin()),
+                            std::make_move_iterator(abandonedEvents.end()));
+    abandonedEvents.clear();
+    if (!mAbandonedEvents.empty())
+    {
+        if (isDeviceLost)
+        {
+            // Nothing will execute anymore, and the abandoned queue serial will never be submitted
+            // (so it would never be considered finished), so release the events directly instead
+            // of tying them to a queue serial.
+            for (vk::RefCountedEvent &event : mAbandonedEvents)
+            {
+                event.release(this);
+            }
+            mAbandonedEvents.clear();
+        }
+        else
+        {
+            // Make sure the next flush submits the vkCmdSetEvent calls.
+            mHasAnyCommandsPendingSubmission = true;
+        }
+    }
 
     if (errorCode == VK_ERROR_DEVICE_LOST)
     {
@@ -8171,6 +8253,12 @@ angle::Result ContextVk::flushAndSubmitCommandsImpl(const vk::Semaphore *signalS
         generateOutsideRenderPassCommandsQueueSerial();
     }
 
+    // Signal any events abandoned by handleError() that were not picked up by a flush above.
+    if (!mAbandonedEvents.empty())
+    {
+        ANGLE_TRY(ensurePrimaryCommandBufferValidAndFlushAbandonedEvents(mLastFlushedQueueSerial));
+    }
+
     // We must add the per context dynamic buffers into resourceUseList before submission so that
     // they get retained properly until GPU completes. We do not add current buffer into
     // resourceUseList since they never get reused or freed until context gets destroyed, at which
@@ -8564,9 +8652,6 @@ angle::Result ContextVk::flushCommandsAndEndRenderPassWithoutSubmit(RenderPassCl
     }
 
     flushDescriptorSetUpdates();
-    // Collect RefCountedEvent garbage before submitting to renderer
-    mRenderPassCommands->collectRefCountedEventsGarbage(
-        mRenderer, mShareGroupVk->getRefCountedEventsGarbageRecycler());
 
     // Save the queueSerial before calling flushRenderPassCommands, which may return a new
     // mRenderPassCommands
@@ -8603,6 +8688,16 @@ angle::Result ContextVk::flushCommandsAndEndRenderPassWithoutSubmit(RenderPassCl
     // flush.
     mCommandsPendingSubmissionCount +=
         mRenderPassCommands->getCommandBuffer().getRenderPassWriteCommandCount();
+
+    // Make sure the primary command buffer is valid before events are handed off to the garbage
+    // recycler, so a failure here leaves them in mRenderPassCommands for abandon().
+    ANGLE_TRY(ensurePrimaryCommandBufferValidAndFlushAbandonedEvents(
+        mRenderPassCommands->getQueueSerial()));
+
+    // Collect RefCountedEvent garbage right before flushing so that if any earlier step above
+    // fails, abandon() can still salvage mRefCountedEvents to be signaled later.
+    mRenderPassCommands->collectRefCountedEventsGarbage(
+        mRenderer, mShareGroupVk->getRefCountedEventsGarbageRecycler());
 
     ANGLE_TRY(mCommandState.flushRenderPassCommands(this, *renderPass, framebufferOverride,
                                                     &mRenderPassCommands));
@@ -8881,6 +8976,23 @@ angle::Result ContextVk::flushAndSubmitOutsideRenderPassCommands(QueueSubmitReas
     return angle::Result::Continue;
 }
 
+angle::Result ContextVk::ensurePrimaryCommandBufferValidAndFlushAbandonedEvents(
+    const QueueSerial &queueSerial)
+{
+    ANGLE_TRY(mCommandState.ensurePrimaryCommandBufferValidAndSetEvents(this, mAbandonedEvents));
+
+    if (!mAbandonedEvents.empty())
+    {
+        // The vkCmdSetEvent calls are now in the primary command buffer, which is submitted along
+        // with |queueSerial|.
+        mShareGroupVk->getRefCountedEventsGarbageRecycler()->collectGarbage(
+            queueSerial, std::move(mAbandonedEvents));
+        mAbandonedEvents.clear();
+    }
+
+    return angle::Result::Continue;
+}
+
 angle::Result ContextVk::flushOutsideRenderPassCommands()
 {
     if (mOutsideRenderPassCommands->empty())
@@ -8896,8 +9008,16 @@ angle::Result ContextVk::flushOutsideRenderPassCommands()
 
     flushDescriptorSetUpdates();
 
+    // Make sure the primary command buffer is valid before events are handed off to the garbage
+    // recycler, so a failure here leaves them in mOutsideRenderPassCommands for abandon().
+    ANGLE_TRY(ensurePrimaryCommandBufferValidAndFlushAbandonedEvents(
+        mOutsideRenderPassCommands->getQueueSerial()));
+
     // Track completion of this command buffer.
     mOutsideRenderPassCommands->flushSetEvents(this);
+    // End the command buffer (which can fail) before events are handed off to the garbage
+    // recycler, so a failure here leaves them in mOutsideRenderPassCommands for abandon().
+    ANGLE_TRY(mOutsideRenderPassCommands->endCommandBuffer(this));
     mOutsideRenderPassCommands->collectRefCountedEventsGarbage(
         mShareGroupVk->getRefCountedEventsGarbageRecycler());
 

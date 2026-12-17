@@ -553,6 +553,23 @@ angle::Result CommandsState::insertSubmitDebugMarker(ErrorContext *context,
     return angle::Result::Continue;
 }
 
+angle::Result CommandsState::ensurePrimaryCommandBufferValidAndSetEvents(
+    ErrorContext *context,
+    const RefCountedEventCollector &eventsToSet)
+{
+    Renderer *renderer = context->getRenderer();
+
+    std::lock_guard<angle::SimpleMutex> lock(mCmdPoolMutex);
+    ANGLE_TRY(ensurePrimaryCommandBufferValidLocked(context));
+
+    for (const RefCountedEvent &event : eventsToSet)
+    {
+        mPrimaryCommands.setEvent(event.getEvent().getHandle(),
+                                  event.getPipelineStageMask(renderer));
+    }
+    return angle::Result::Continue;
+}
+
 // CommandPoolAccess public API implementation. These must be thread safe and never called from
 // CommandPoolAccess class itself.
 CommandPoolAccess::CommandPoolAccess()  = default;

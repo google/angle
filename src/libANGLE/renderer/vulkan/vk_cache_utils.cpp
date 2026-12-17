@@ -7255,13 +7255,17 @@ uint32_t UpdateDescriptorSetsBuilder::flushDescriptorSetUpdates(VkDevice device)
     }
 
     uint32_t totalSize = mWriteDescriptorSets.updateDescriptorSets(device);
+    clear();
 
+    return totalSize;
+}
+
+void UpdateDescriptorSetsBuilder::clear()
+{
     mWriteDescriptorSets.clear();
     mDescriptorBufferInfos.clear();
     mDescriptorImageInfos.clear();
     mBufferViews.clear();
-
-    return totalSize;
 }
 
 void UpdateDescriptorSetsBuilder::updateWriteDescriptorSet(
