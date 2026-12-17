@@ -266,6 +266,7 @@ angle_win_functional_cq_tester(
     description_html = "Tests release ANGLE on Win/x64 on multiple hardware configs. Blocks CL submission.",
     mirrors = [
         "ci/angle-win-x64-builder-rel",
+        "ci/angle-win-x64-amd-5500xt-rel",
         "ci/angle-win-x64-intel-uhd630-rel",
         "ci/angle-win-x64-nvidia-gtx1660-rel",
     ],
