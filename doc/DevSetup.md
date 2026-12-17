@@ -325,3 +325,38 @@ In both cases, `OpenCL_ANGLE` works by using `LoadLibrary/dlopen` on the `GLESv2
 dispatch table using the entrypoints/symbols from `GLESv2` library. From then on, that API dispatch table is either
 given to the system ICD Loader, or if app is linked directly to the `OpenCL_ANGLE` lib, it just uses its
 singular dispatch table to forward onto `GLESv2` OpenCL entrypoints.
+
+## Lavapipe Support
+
+ANGLE can build and run against Mesa's [Lavapipe](https://docs.mesa3d.org/drivers/llvmpipe.html)
+software Vulkan driver as a Vulkan backend device type in standalone ANGLE checkouts (currently
+Linux x64).
+
+### Building with Lavapipe
+
+Standalone Linux checkouts pull Mesa, LLVM, and clspv automatically via `checkout_angle_mesa`
+during `gclient sync`. Add the following GN args to enable Lavapipe:
+
+```
+angle_enable_vulkan = true
+angle_enable_lavapipe = true
+```
+
+See [`third_party/mesa/gn_generator/README.md`](../third_party/mesa/gn_generator/README.md) for
+details on the Mesa GN build and updating Mesa.
+
+### Running with Lavapipe
+
+Applications can select Lavapipe through EGL using
+`EGL_PLATFORM_ANGLE_DEVICE_TYPE_LAVAPIPE_ANGLE` (see
+[`extensions/EGL_ANGLE_platform_angle_device_type_lavapipe.txt`](../extensions/EGL_ANGLE_platform_angle_device_type_lavapipe.txt)).
+
+ANGLE's test suites support Lavapipe via `--lavapipe`, `--use-angle=lavapipe`, or
+`*_Vulkan_Lavapipe*` test filters:
+
+```
+out/Debug/angle_system_info_test --vulkan --lavapipe
+out/Debug/angle_end2end_tests --gtest_filter="*Vulkan_Lavapipe*"
+out/Debug/angle_deqp_gles3_tests --use-angle=lavapipe
+out/Debug/angle_trace_tests --use-angle=lavapipe --gtest_filter="*among_us*"
+```
