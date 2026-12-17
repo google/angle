@@ -2868,6 +2868,7 @@ class UpdateDescriptorSetsBuilder final : angle::NonCopyable
 
     // Returns the number of written descriptor sets.
     uint32_t flushDescriptorSetUpdates(VkDevice device);
+    void clear();
 
     void updateWriteDescriptorSet(vk::Renderer *renderer,
                                   const vk::DescriptorSetDescBuilder &descriptorSetDescBuilder,

@@ -679,6 +679,17 @@ void DeriveImageViewFormatsFromExternalCreateInfo(const void *externalCreateInfo
         }
     }
 }
+
+// Removes the usage flags that |renderPassCommands| recorded on |attachment|'s image, if any.
+void ResetAttachmentRenderPassUsage(const void *renderPassCommands,
+                                    RenderPassAttachment *attachment)
+{
+    ImageHelper *image = attachment->getImage();
+    if (image != nullptr)
+    {
+        image->getRenderPassUsage().reset(renderPassCommands);
+    }
+}
 }  // anonymous namespace
 
 // This is an arbitrary max. We can change this later if necessary.
@@ -1091,6 +1102,28 @@ void CommandBufferHelperCommon::resetImpl(ErrorContext *context)
     ASSERT(mEventBarriers.isEmpty());
 }
 
+void CommandBufferHelperCommon::abandonImpl(RefCountedEventCollector *abandonedEventsOut)
+{
+    // resetImpl() assumes barriers, semaphores, host-visible write tracking, and events have been
+    // flushed. Drain or clear them before resetting an abandoned command buffer.
+    mPipelineBarriers.reset();
+    mEventBarriers.reset();
+    mIsAnyHostVisibleBufferWritten = false;
+    mAcquireNextImageSemaphore.release();
+
+    // Move un-flushed events into abandonedEventsOut so the caller can signal them on a fresh
+    // command buffer (recoverable error) or recycle them (device loss).
+    mRefCountedEvents.releaseToEventCollector(&mRefCountedEventCollector);
+    if (!mRefCountedEventCollector.empty())
+    {
+        ASSERT(abandonedEventsOut != nullptr);
+        abandonedEventsOut->insert(abandonedEventsOut->end(),
+                                   std::make_move_iterator(mRefCountedEventCollector.begin()),
+                                   std::make_move_iterator(mRefCountedEventCollector.end()));
+        mRefCountedEventCollector.clear();
+    }
+}
+
 template <class DerivedT>
 angle::Result CommandBufferHelperCommon::attachCommandPoolImpl(ErrorContext *context,
                                                                SecondaryCommandPool *commandPool)
@@ -1396,12 +1429,10 @@ angle::Result OutsideRenderPassCommandBufferHelper::reset(
 
 void OutsideRenderPassCommandBufferHelper::abandon(
     ErrorContext *context,
-    SecondaryCommandBufferCollector *commandBufferCollector)
+    SecondaryCommandBufferCollector *commandBufferCollector,
+    RefCountedEventCollector *abandonedEventsOut)
 {
-    // reset call assumes we have flushed out barriers. But this may not be the case when error
-    // happened.
-    mPipelineBarriers.reset();
-    mEventBarriers.reset();
+    abandonImpl(abandonedEventsOut);
 
     (void)reset(context, commandBufferCollector);
 }
@@ -1501,7 +1532,11 @@ angle::Result OutsideRenderPassCommandBufferHelper::flushToPrimary(
     // Commands that are added to primary before beginRenderPass command
     executeBarriers(renderer, commandsState, primaryCommands);
 
-    ANGLE_TRY(endCommandBuffer(context));
+    // The caller may have already ended the command buffer (see ContextVk).
+    if (!mIsCommandBufferEnded)
+    {
+        ANGLE_TRY(endCommandBuffer(context));
+    }
     ASSERT(mIsCommandBufferEnded);
     mCommandBuffer.executeCommands(primaryCommands);
 
@@ -1730,12 +1765,25 @@ angle::Result RenderPassCommandBufferHelper::reset(
 }
 
 void RenderPassCommandBufferHelper::abandon(ErrorContext *context,
-                                            SecondaryCommandBufferCollector *commandBufferCollector)
+                                            SecondaryCommandBufferCollector *commandBufferCollector,
+                                            RefCountedEventCollector *abandonedEventsOut)
 {
-    // reset call assumes we have flushed out barriers. But this may not be the case when error
-    // happened.
-    mPipelineBarriers.reset();
-    mEventBarriers.reset();
+    for (PackedAttachmentIndex index = kAttachmentIndexZero; index < mColorAttachmentsCount;
+         ++index)
+    {
+        ResetAttachmentRenderPassUsage(this, &mColorAttachments[index]);
+        ResetAttachmentRenderPassUsage(this, &mColorResolveAttachments[index]);
+    }
+    ResetAttachmentRenderPassUsage(this, &mDepthAttachment);
+    ResetAttachmentRenderPassUsage(this, &mDepthResolveAttachment);
+    ResetAttachmentRenderPassUsage(this, &mStencilAttachment);
+    ResetAttachmentRenderPassUsage(this, &mStencilResolveAttachment);
+    ResetAttachmentRenderPassUsage(this, &mFragmentShadingRateAtachment);
+
+    mIsTransformFeedbackActiveUnpaused = false;
+    mVkEventArray.clear();
+
+    abandonImpl(abandonedEventsOut);
 
     (void)reset(context, commandBufferCollector);
 }
@@ -3171,6 +3219,10 @@ angle::Result DynamicBuffer::allocate(Context *context,
                                       bool *newBufferAllocatedOut)
 {
     ASSERT(sizeInBytes != 0);
+    // Make sure rounding up to the alignment cannot wrap around to a tiny (or zero) size.
+    size_t sizeToAllocate = 0;
+    ANGLE_VK_CHECK(context, CheckedRoundUp(sizeInBytes, mAlignment).AssignIfValid(&sizeToAllocate),
+                   VK_ERROR_OUT_OF_DEVICE_MEMORY);
     bool newBuffer = !allocateFromCurrentBuffer(sizeInBytes, bufferHelperOut);
     if (newBufferAllocatedOut)
     {
@@ -3181,8 +3233,6 @@ angle::Result DynamicBuffer::allocate(Context *context,
     {
         return angle::Result::Continue;
     }
-
-    size_t sizeToAllocate = roundUp(sizeInBytes, mAlignment);
 
     if (mBuffer)
     {

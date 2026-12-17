@@ -220,6 +220,15 @@ void EventArray::flushSetEvents(PrimaryCommandBuffer *primary)
     mBitMask.reset();
 }
 
+void EventArray::clear()
+{
+    for (EventStage eventStage : mBitMask)
+    {
+        mEvents[eventStage] = VK_NULL_HANDLE;
+    }
+    mBitMask.reset();
+}
+
 // RefCountedEventsGarbage implementation.
 void RefCountedEventsGarbage::destroy(Renderer *renderer)
 {
