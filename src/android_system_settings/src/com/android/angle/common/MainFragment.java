@@ -70,10 +70,7 @@ public class MainFragment extends PreferenceFragmentCompat
             Log.d(TAG, "ro.hardware.egl = " + eglDriver);
         }
 
-        final AngleRuleHelper angleRuleHelper = new AngleRuleHelper(getContext());
-        mGlobalSettings = new GlobalSettings(getContext(),
-                angleRuleHelper.getPackageNamesForAngle(),
-                angleRuleHelper.getPackageNamesForNative());
+        mGlobalSettings = new GlobalSettings(getContext());
 
         createInstalledAppsListPreference();
 
@@ -163,11 +160,7 @@ public class MainFragment extends PreferenceFragmentCompat
                                         public void onClick(android.content.DialogInterface dialog,
                                                 int which) {
                                             GlobalSettings.clearGlobalSettings(getContext());
-                                            final AngleRuleHelper angleRuleHelper = new AngleRuleHelper(
-                                                    getContext());
-                                            mGlobalSettings = new GlobalSettings(getContext(),
-                                                    angleRuleHelper.getPackageNamesForAngle(),
-                                                    angleRuleHelper.getPackageNamesForNative());
+                                            mGlobalSettings = new GlobalSettings(getContext());
                                         }
                                     })
                             .setNegativeButton(R.string.reset_dialog_negative, null)

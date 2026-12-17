@@ -25,7 +25,6 @@
         android:targetSdkVersion="37" />
 
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
     <application android:allowBackup="false"
@@ -68,15 +67,6 @@
             <meta-data android:name="com.android.settings.profile" android:value="primary_profile_only" />
             <meta-data android:name="instantapps.clients.allowed" android:value="true" />
         </activity>
-
-        <receiver android:name="com.android.angle.common.Receiver"
-                  android:directBootAware="true"
-                  android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
 
         <provider
             android:name="com.android.angle.common.SearchProvider"

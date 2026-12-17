@@ -43,55 +43,10 @@ class GlobalSettings
     private List<String> mDriverSelectionPackages = new ArrayList<>();
     private List<String> mDriverSelectionValues = new ArrayList<>();
 
-    GlobalSettings(Context context, List<String> predeterminedAnglePackages,
-            List<String> predeterminedNativePackages)
+    GlobalSettings(Context context)
     {
         mContext = context;
-        initGlobalSettings(predeterminedAnglePackages, predeterminedNativePackages);
-    }
-
-    /**
-     * Initialize the global settings by loading the current state from Settings.Global and checking
-     * if the packages with predetermined selections currently have unset or default driver
-     * selection. If so, apply the predetermined selections back to the global settings.
-     *
-     * For example, if a package A is predetermined to use ANGLE, and the current driver selection
-     * for package A is unset or default, then the global settings will be updated to use ANGLE for
-     * package A. On the other hand, if a package B is predetermined to use the native driver,
-     * but the current driver selection is ANGLE, then we preserve the existing selection without
-     * applying the predetermined selection.
-     *
-     * @param predeterminedAnglePackages  The packages predetermined to use ANGLE.
-     * @param predeterminedNativePackages The packages predetermined to use native driver.
-     */
-    void initGlobalSettings(List<String> predeterminedAnglePackages,
-            List<String> predeterminedNativePackages)
-    {
         syncFromGlobalSettings();
-
-        boolean rulesChanged = false;
-        for (String packageName : predeterminedAnglePackages)
-        {
-            if (getDriverSelectionValue(packageName).equals(DRIVER_SELECTION_DEFAULT))
-            {
-                mDriverSelectionPackages.add(packageName);
-                mDriverSelectionValues.add(DRIVER_SELECTION_ANGLE);
-                rulesChanged = true;
-            }
-        }
-        for (String packageName : predeterminedNativePackages)
-        {
-            if (getDriverSelectionValue(packageName).equals(DRIVER_SELECTION_DEFAULT))
-            {
-                mDriverSelectionPackages.add(packageName);
-                mDriverSelectionValues.add(DRIVER_SELECTION_NATIVE);
-                rulesChanged = true;
-            }
-        }
-        if (rulesChanged)
-        {
-            writeGlobalSettings();
-        }
     }
 
     void syncFromGlobalSettings()

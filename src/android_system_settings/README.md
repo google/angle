@@ -2,50 +2,8 @@
 
 ## Introduction
 
-ANGLE Settings UI is a UI shipped as part of the ANGLE apk. The ANGLE apk can ship with a list rules
-of applications using different OpenGL ES driver. The UI allows to select driver choice for
-applications.
-
-## The rule file
-
-Currently the ANGLE apk supports two rules: ANGLE and native OpenGL ES driver.
-
-The rule file is a file that contains a JSON string, the format is shown below:
-
-```
-{
-    "rules":[
-        {
-            "description": "Applications in this list will use ANGLE",
-            "choice": "angle",
-            "apps": [
-                {
-                    "packageName": "com.android.example.a"
-                },
-                {
-                    "packageName": "com.android.example.b"
-                }
-            ]
-        },
-        {
-            "description": "Applications in this list will not use ANGLE",
-            "choice": "native",
-            "apps":[
-                {
-                    "packageName": "com.android.example.c"
-                }
-            ]
-        }
-    ]
-}
-```
-
-The ANGLE JSON rules are parsed only when `ACTION_BOOT_COMPLETED` or `ACTION_MY_PACKAGE_REPLACED` is
-received. After the JSON rules are parsed, the result will be merged into `Settings.Global` if no
-conflicting user preference exists. The JSON parsing code is in `AngleRuleHelper`.
-
-After parsing, the rules are synchronized to global settings variables. This is done in `Receiver`
-and `GlobalSettings`.
+ANGLE Settings UI is a UI shipped in ANGLE_settings apk. The UI allows to select driver
+choice for applications.
 
 The UI logic is mainly in `MainFragment`. `GlobalSettings` handles reading from and writing to
 `Settings.Global`. When a user changes the driver choice of an application, the update is written
@@ -56,8 +14,7 @@ directly to `Settings.Global`.
 reads from `Settings.Global`.
 
 The settings global variables may also be changed via `adb` command by the users.
-Note that every time a boot event happens, defaults from the ANGLE JSON rule file are applied ONLY if
-there is no existing setting for that package, preserving user preferences.
+Every time a boot event happens, the settings change prior to rebooting is preserved.
 
 ## Developer options
 
@@ -95,12 +52,6 @@ To install/update it on a device:
 adb install -r -g out/target/product/<device>/system/priv-app/ANGLE_settings/ANGLE_settings.apk
 ```
 
-You can also build the entire ANGLE project with:
-
-```bash
-m ANGLE
-```
-
 ## Using ADB to Manage Settings
 
 You can view and modify the ANGLE settings directly using `adb`. Because the generic system UI
@@ -122,11 +73,9 @@ adb shell settings put global angle_gl_driver_selection_values "angle"
 ```
 
 To **reset** settings to their default values, please use the "Reset to default values" button in
-the Developer Options UI. This ensures all settings are cleared and default rules are correctly
-re-applied.
+the Developer Options UI. This ensures all settings are cleared.
 
-Alternatively, you can manually delete the global settings and reboot the device to trigger the
-initialization logic:
+Alternatively, you can manually delete the global settings:
 
 ```bash
 adb shell settings delete global angle_gl_driver_selection_pkgs
