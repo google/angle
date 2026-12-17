@@ -2,7 +2,7 @@ Name: LunarG VulkanTools
 Short Name: VulkanTools
 Version: N/A
 URL: https://github.com/LunarG/VulkanTools
-Revision: DEPS
+Revision: a0159d22f8dac172a1793728628cff71427b1163
 Update Mechanism: Autoroll
 Security Critical: no
 Shipped: no
