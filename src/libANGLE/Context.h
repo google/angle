@@ -918,7 +918,12 @@ class Context final : public egl::LabeledObject, angle::NonCopyable, public angl
     bool noopDrawProgram() const;
     bool noopDraw(PrimitiveMode mode, GLsizei count) const;
     bool noopDrawInstanced(PrimitiveMode mode, GLsizei count, GLsizei instanceCount) const;
-    bool noopMultiDraw(GLsizei drawcount) const;
+    bool noopMultiDraw(PrimitiveMode mode, const GLsizei *counts, GLsizei drawcount) const;
+    bool noopMultiDrawInstanced(PrimitiveMode mode,
+                                const GLsizei *counts,
+                                const GLsizei *instanceCounts,
+                                GLsizei drawcount) const;
+    bool noopMultiDrawIndirect(GLsizei drawcount) const;
 
     bool isClearBufferMaskedOut(GLenum buffer,
                                 GLint drawbuffer,

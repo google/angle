@@ -37,6 +37,7 @@ constexpr angle::PackedEnumMap<PrimitiveMode, GLsizei> kMinimumPrimitiveCounts =
     {PrimitiveMode::LineStripAdjacency, 2},
     {PrimitiveMode::TrianglesAdjacency, 3},
     {PrimitiveMode::TriangleStripAdjacency, 3},
+    {PrimitiveMode::Patches, 1},
 }};
 
 // All bits except |DIRTY_BIT_READ_FRAMEBUFFER_BINDING| because |mDrawDirtyObjects| does not contain
@@ -115,7 +116,64 @@ ANGLE_INLINE bool Context::noopDrawInstanced(PrimitiveMode mode,
     return noopDraw(mode, count);
 }
 
-ANGLE_INLINE bool Context::noopMultiDraw(GLsizei drawcount) const
+ANGLE_INLINE bool Context::noopMultiDraw(PrimitiveMode mode,
+                                         const GLsizei *counts,
+                                         GLsizei drawcount) const
+{
+    if (ANGLE_UNLIKELY(drawcount < 1))
+    {
+        return true;
+    }
+
+    if (isWebGL())
+    {
+        const GLsizei minCount = kMinimumPrimitiveCounts[mode];
+        for (GLsizei drawID = 0; drawID < drawcount; ++drawID)
+        {
+            // SAFETY: `counts` is an array for number of indices for the draws.
+            if (ANGLE_LIKELY(ANGLE_UNSAFE_BUFFERS(counts[drawID]) >= minCount))
+            {
+                return noopDrawProgram();
+            }
+        }
+
+        return true;
+    }
+
+    return noopDrawProgram();
+}
+
+ANGLE_INLINE bool Context::noopMultiDrawInstanced(PrimitiveMode mode,
+                                                  const GLsizei *counts,
+                                                  const GLsizei *instanceCounts,
+                                                  GLsizei drawcount) const
+{
+    if (ANGLE_UNLIKELY(drawcount < 1))
+    {
+        return true;
+    }
+
+    if (isWebGL())
+    {
+        const GLsizei minCount = kMinimumPrimitiveCounts[mode];
+        for (GLsizei drawID = 0; drawID < drawcount; ++drawID)
+        {
+            // SAFETY: `counts` and `instanceCounts` are arrays for number of indices and instances
+            // for the draws.
+            if (ANGLE_LIKELY(ANGLE_UNSAFE_BUFFERS(counts[drawID]) >= minCount &&
+                             ANGLE_UNSAFE_BUFFERS(instanceCounts[drawID]) >= 1))
+            {
+                return noopDrawProgram();
+            }
+        }
+
+        return true;
+    }
+
+    return noopDrawProgram();
+}
+
+ANGLE_INLINE bool Context::noopMultiDrawIndirect(GLsizei drawcount) const
 {
     if (ANGLE_UNLIKELY(drawcount < 1))
     {
