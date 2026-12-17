@@ -2404,6 +2404,16 @@
             ]
         },
         {
+            "name": "initialize_acquired_swapchain_images_with_black",
+            "category": "AppWorkarounds",
+            "description": [
+                "Clear the window surface color image to opaque black when a new swapchain image",
+                "is acquired and its contents are undefined (EGL_BUFFER_DESTROYED), instead of",
+                "using loadOp=DONT_CARE. Works around apps that do not clear or fully cover the",
+                "default framebuffer every frame, which would otherwise show garbage."
+            ]
+        },
+        {
             "name": "enable_alpha_channel_images",
             "category": "Workarounds",
             "description": [

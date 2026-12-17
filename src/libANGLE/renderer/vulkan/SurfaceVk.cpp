@@ -3324,6 +3324,18 @@ VkResult WindowSurfaceVk::acquireNextSwapchainImage(vk::ErrorContext *context)
         {
             mAncillaryColorImage.invalidateEntireLevelContent(context, gl::OwnerLevel(0));
         }
+
+        // App workaround for apps that don't clear the default framebuffer: clear it to black.  If
+        // multisampled, only the ancillary image is rendered to.
+        vk::ImageHelper &colorImage = hasAncillaryColor() ? mAncillaryColorImage : *image.image;
+        if (context->getFeatures().initializeAcquiredSwapchainImagesWithBlack.enabled &&
+            !colorImage.hasStagedUpdatesInAllocatedLevels())
+        {
+            VkClearValue opaqueBlack     = {};
+            opaqueBlack.color.float32[3] = 1.0f;
+            colorImage.stageClear(gl::OwnerImageIndex::Make2D(gl::OwnerLevel(0)),
+                                  VK_IMAGE_ASPECT_COLOR_BIT, opaqueBlack);
+        }
     }
     // Depth buffer (excluding emulated channel) should have been invalidated before the last
     // submission of previous frame

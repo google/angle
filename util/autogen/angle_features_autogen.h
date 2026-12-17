@@ -262,6 +262,7 @@ enum class Feature
     HasStencilAutoResolve,
     HasTextureSwizzle,
     InitFragmentOutputVariables,
+    InitializeAcquiredSwapchainImagesWithBlack,
     InitializeColorAttachmentWithWhite,
     InitializeCurrentVertexAttributes,
     IsVertexSyncDeferred,
