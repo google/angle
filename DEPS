@@ -1348,17 +1348,17 @@ deps = {
   },
 
   'third_party/vulkan-deps': {
-    'url': Var('chromium_git') + '/vulkan-deps@87ec3af92725da9e151b359bbc9b7f55dff7e353',
+    'url': Var('chromium_git') + '/vulkan-deps@7e3b1047364686724fae26c7f1ed900ed2916741',
     'condition': 'not build_with_chromium',
   },
 
   'third_party/glslang/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/glslang@77380f9ed994c8b8da96e36f503841440a8daf29',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/glslang@3bd74a3775e0a65710cbc2d40e9e5e1fc9046342',
     'condition': 'not build_with_chromium',
   },
 
   'third_party/lunarg-vulkantools/src': {
-    'url': '{chromium_git}/external/github.com/LunarG/VulkanTools@a0159d22f8dac172a1793728628cff71427b1163',
+    'url': '{chromium_git}/external/github.com/LunarG/VulkanTools@bdb6159d613374bebd6c7f62ace42697bebb7ef6',
     'condition': 'not build_with_chromium',
   },
 
@@ -1378,27 +1378,27 @@ deps = {
   },
 
   'third_party/vulkan-headers/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Headers@27673755cc88467e5d201001df7152475275a97f',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Headers@b32b336a4e540ca06c830c48deee337b6f5bca20',
     'condition': 'not build_with_chromium',
   },
 
   'third_party/vulkan-loader/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Loader@85adf3bc5b88235396bdd3f9c057d8aa83c9c7b6',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Loader@624db06fcf3e47160a13aa9651601dc0f147c0dd',
     'condition': 'not build_with_chromium',
   },
 
   'third_party/vulkan-tools/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Tools@38b67334fdec800f76680d365c9dfc4595f1f78b',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Tools@547852be87d09cc2d1ce6828e557f066a96f1c3d',
     'condition': 'not build_with_chromium',
   },
 
   'third_party/vulkan-utility-libraries/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Utility-Libraries@0e444b0ae29a920801d1eb5df1046a4932b96131',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Utility-Libraries@3152ce4fde68276ce3fd650af2fb97efccc87ab5',
     'condition': 'not build_with_chromium',
   },
 
   'third_party/vulkan-validation-layers/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-ValidationLayers@b69c96123f4ad86de6db0b4c3344cb7bf3d93708',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-ValidationLayers@32bc4c92ecccba308b4bdab5e0c0cd707a7016db',
     'condition': 'not build_with_chromium',
   },
 

@@ -2,7 +2,7 @@ Name: Khronos Vulkan Tools Components
 Short Name: Vulkan Tools
 Version: N/A
 URL: https://github.com/KhronosGroup/Vulkan-Tools
-Revision: 38b67334fdec800f76680d365c9dfc4595f1f78b
+Revision: 547852be87d09cc2d1ce6828e557f066a96f1c3d
 Update Mechanism: Autoroll
 Security Critical: no
 Shipped: no
