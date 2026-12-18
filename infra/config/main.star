@@ -221,6 +221,21 @@ luci.bucket(
             ],
         ),
     ],
+    bindings = [
+        # Allow LED users and users with ANGLE tryjob access to trigger raw
+        # Swarming tasks in the try realm (e.g. via `led get-swarm` on shared
+        # testing pools). Pool-level ACLs still enforce which pools a caller can
+        # target.
+        luci.binding(
+            roles = "role/swarming.taskTriggerer",
+            groups = [
+                "mdb/chrome-build-access-sphinx",
+                "mdb/chrome-troopers",
+                "chromium-led-users",
+                "project-angle-tryjob-access",
+            ],
+        ),
+    ],
 )
 
 # Shadow buckets for LED jobs.
