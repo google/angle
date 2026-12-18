@@ -3612,6 +3612,7 @@
 564547806 WIN AMD VULKAN : FramebufferTest_ES31.MultisampleResolveWithBlitIntoMixedTextures/* = SKIP
 564547806 WIN AMD VULKAN : FramebufferTest_ES31.MultisampleResolveWithBlitIntoMixedTexturesAfterFinish/* = SKIP
 564547806 WIN AMD VULKAN : FramebufferTest_ES31.RenderingLimitToDefaultFBOSizeWithNoAttachments/* = SKIP
+564547806 WIN AMD VULKAN : GLSLTest_ES3.PointCoordBeforeFragCoord/* = SKIP
 564547806 WIN AMD VULKAN : ImageTestES3.NonZeroLevelGetCompressedTexImage/* = SKIP
 564547806 WIN AMD VULKAN : ImageTestES3.SourceYUVTextureTargetExternalRGBSample/* = SKIP
 564547806 WIN AMD VULKAN : RobustFragmentShaderOutputTest.ChangingFramebufferAttachments/* = SKIP
