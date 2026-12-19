@@ -2,6 +2,31 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+import("system.gni")
+
+if (use_system_libxnvctrl) {
+  assert(is_linux || is_chromeos)
+
+  config("system_libxnvctrl") {
+    defines = [ "ANGLE_USE_SYSTEM_LIBXNVCTRL" ]
+
+    # libXNVCtrl ships no pkg-config file. xcb matches the bundled target,
+    # which other X11 code relies on.
+    libs = [
+      "XNVCtrl",
+      "xcb",
+    ]
+  }
+}
+
+group("libxnvctrl") {
+  if (use_system_libxnvctrl) {
+    public_configs = [ ":system_libxnvctrl" ]
+  } else {
+    public_deps = [ ":libxnvctrl_bundled" ]
+  }
+}
+
 # This warning disable must be appended to the command line after the general
 # warnings setup, so must be in a config.
 config("libXNVCtrl_config") {
@@ -14,7 +39,8 @@ config("libXNVCtrl_config") {
   ]
 }
 
-source_set("libxnvctrl") {
+source_set("libxnvctrl_bundled") {
+  visibility = [ ":libxnvctrl" ]
   sources = [
     "src/NVCtrl.c",
     "src/NVCtrl.h",

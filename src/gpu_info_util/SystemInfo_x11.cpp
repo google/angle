@@ -11,8 +11,14 @@
 #include <X11/Xlib.h>
 
 #include "common/debug.h"
-#include "third_party/libxnvctrl/src/NVCtrl.h"
-#include "third_party/libxnvctrl/src/NVCtrlLib.h"
+
+#if defined(ANGLE_USE_SYSTEM_LIBXNVCTRL)
+#    include <NVCtrl/NVCtrl.h>
+#    include <NVCtrl/NVCtrlLib.h>
+#else
+#    include "third_party/libxnvctrl/src/NVCtrl.h"     // nogncheck
+#    include "third_party/libxnvctrl/src/NVCtrlLib.h"  // nogncheck
+#endif
 
 #if !defined(GPU_INFO_USE_X11)
 #    error SystemInfo_x11.cpp compiled without GPU_INFO_USE_X11

@@ -1,0 +1,10 @@
+# Copyright 2026 The ANGLE Project Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# This file must only declare use_system_* args: Chromium's
+# build/linux/unbundle replaces it wholesale to flip the default.
+declare_args() {
+  # Link against the system libXNVCtrl instead of the bundled copy.
+  use_system_libxnvctrl = false
+}
