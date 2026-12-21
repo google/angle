@@ -481,6 +481,9 @@
 40096690 WIN INTEL VULKAN : TransformFeedbackTest.VertexOnly/* = SKIP
 40096690 WIN INTEL VULKAN : TransformFeedbackTestES32.PrimitivesWrittenAndGenerated/* = SKIP
 
+599361213 WIN INTEL VULKAN : ProgramPipelineXFBTest31.BindProgramDuringPauseAndResume/* = SKIP
+599361213 WIN INTEL VULKAN : TransformFeedbackTest.QueryActiveNoXfbDrawThenXfbBeginEnd/* = SKIP
+
 // Texture border clamp ES 3.2 test failures
 390710636 LINUX NVIDIA VULKAN : TextureBorderClampTestES32.CustomBorderColorWithStencil/* = SKIP
 
