@@ -595,7 +595,8 @@ void main() {
     angle::GLColor color;
     BlendEquationFuncAdd<GL_SRC1_COLOR_EXT, GL_SRC_ALPHA, GL_ONE_MINUS_SRC1_COLOR_EXT,
                          GL_ONE_MINUS_SRC1_ALPHA_EXT>(kDst, kSrc0, kSrc1, &color);
-    EXPECT_PIXEL_COLOR_NEAR(0, 0, color, 8);
+    // Allow 1 RGBA4 ULP (255 / 15 = 17) because GL_DITHER is enabled.
+    EXPECT_PIXEL_COLOR_NEAR(0, 0, color, 17);
     ASSERT_GL_NO_ERROR();
 
     // Render again, this time with blend disabled
@@ -604,7 +605,8 @@ void main() {
 
     glClear(GL_COLOR_BUFFER_BIT);
     glDrawArrays(GL_TRIANGLES, 0, 6);
-    EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(85, 153, 221, 170), 8);
+    // Allow 1 RGBA4 ULP (255 / 15 = 17) because GL_DITHER is enabled.
+    EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(85, 153, 221, 170), 17);
     ASSERT_GL_NO_ERROR();
 }
 
@@ -674,7 +676,8 @@ void main() {
     glDrawArrays(GL_TRIANGLES, 0, 6);
     ASSERT_GL_NO_ERROR();
 
-    EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(85, 153, 221, 170), 8);
+    // Allow 1 RGBA4 ULP (255 / 15 = 17) because GL_DITHER is enabled.
+    EXPECT_PIXEL_COLOR_NEAR(0, 0, GLColor(85, 153, 221, 170), 17);
     ASSERT_GL_NO_ERROR();
 }
 
