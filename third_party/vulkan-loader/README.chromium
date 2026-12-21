@@ -2,7 +2,7 @@ Name: Vulkan Loader Components
 Short Name: Vulkan Loader
 Version: N/A
 URL: https://github.com/KhronosGroup/Vulkan-Loader
-Revision: 624db06fcf3e47160a13aa9651601dc0f147c0dd
+Revision: 90d565276cbc7d7b50cebe24882ca7ee6515f009
 Update Mechanism: Autoroll
 Security Critical: no
 Shipped: yes
