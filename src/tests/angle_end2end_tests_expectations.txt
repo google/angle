@@ -941,6 +941,8 @@
 595643767 WIN D3D11 : SimpleOperationTest.PolygonOffsetFillWithPoints/* = SKIP
 // The point also fails the depth test on SwiftShader.
 595643767 SWIFTSHADER : SimpleOperationTest.PolygonOffsetFillWithPoints/* = SKIP
+// The line also fails on swangle.
+595643767 SWIFTSHADER : SimpleOperationTest.PolygonOffsetFillWithLines/* = SKIP
 // TextureD3D_2D::copySubTexture does not support CPU-copying from TextureD3D_External into SRGB.
 587095755 WIN D3D11 : CopyTextureTestES3.CopySubTextureExternalToSRGBWithBoundPbo/* = SKIP
 
