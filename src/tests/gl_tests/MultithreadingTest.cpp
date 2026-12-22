@@ -3176,7 +3176,8 @@ TEST_P(MultithreadingTestES3, CreateNewContextAfterTextureUploadOnNewThread)
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture2, 0);
         EXPECT_PIXEL_RECT_EQ(0, 0, kTexSize, kTexSize, GLColor::green);
 
-        // Destroy the contexts.
+        // Unbind and destroy the contexts.
+        EXPECT_EGL_TRUE(eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT));
         EXPECT_EGL_TRUE(eglDestroyContext(dpy, ctx2));
         EXPECT_EGL_TRUE(eglDestroyContext(dpy, ctx1));
     });
