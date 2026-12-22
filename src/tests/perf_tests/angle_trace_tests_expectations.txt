@@ -437,6 +437,7 @@
 573754432 WIN QUALCOMM VULKAN : isekai_slow_life = SKIP
 583987431 WIN QUALCOMM VULKAN : last_fortress_underground = SKIP
 585692886 WIN QUALCOMM VULKAN : i_am_security = SKIP
+599850051 WIN QUALCOMM VULKAN : age_of_empires = SKIP
 
 562108896 WIN AMD VULKAN : odin_valhalla_rising = SKIP
 
