@@ -3577,6 +3577,8 @@
 580873376 WIN QUALCOMM VULKAN : GLSLTest_ES3.InterpolateOnArrayVaryingWithPrecisionMismatch/ES3_Vulkan_VaryingsRequireMatchingPrecisionInSpirv = SKIP
 575891833 WIN QUALCOMM VULKAN : StateChangeTestES3.BlendFunciBlendEquationiAdvanced/* = SKIP
 575891833 WIN QUALCOMM VULKAN : StateChangeTestES3.DrawBuffersWithAdvancedBlend/* = SKIP
+592268167 WIN QUALCOMM VULKAN : GLSLTest_ES3.MixedPrecisionFragmentInputArrayCopy/* = SKIP
+349994211 WIN QUALCOMM VULKAN : GLSLTest_R32fImages.LoadStoreAtomicExchange2DMediump/* = SKIP
 
 558505634 WIN QUALCOMM D3D11 : Texture2DTestES3RobustInit.InvalidateDepthOnly/* = SKIP
 558505634 WIN QUALCOMM D3D11 : Texture2DTestES3RobustInit.InvalidateStencilOnly/* = SKIP
@@ -3590,6 +3592,9 @@
 546640309 WIN QUALCOMM D3D11 : TransformFeedbackTest.CopyWhileRecordingDoesNotContribute/* = SKIP
 546640309 WIN QUALCOMM D3D11 : TransformFeedbackTest.TransformFeedbackQueryPausedDrawThenResume/* = SKIP
 569910766 WIN QUALCOMM D3D11 : RobustResourceInitWithInvalidationTest.InvalidateAfterDrawAndClearZeroDepth/* = SKIP
+579595687 WIN QUALCOMM D3D11 : DeleteBuffersTest.DeleteBufferFollowedByQueryPollingAndFenceSync/* = SKIP
+569160124 WIN QUALCOMM D3D11 : Texture2DTestES3PBORobustInit.DepthLevel0InitWithoutPBO/* = SKIP
+569162690 WIN QUALCOMM D3D11 : RobustInitSplitPBOTest.*/* = SKIP
 
 // Win/AMD RX 5500 XT
 564547806 WIN AMD VULKAN : BuiltinVariableFragDepthClampingFloatRBOTest.Above0/* = SKIP
