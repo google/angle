@@ -2234,19 +2234,12 @@ Error Display::createContext(const Config *configuration,
     }
 
     gl::MemoryProgramCache *programCachePointer = &mMemoryProgramCache;
-    // Check context creation attributes to see if we are using EGL_ANGLE_program_cache_control.
-    // If not, keep caching enabled for EGL_ANDROID_blob_cache, which can have its callbacks set
-    // at any time.
-    bool usesProgramCacheControl = attribs.contains(EGL_CONTEXT_PROGRAM_BINARY_CACHE_ENABLED_ANGLE);
-    if (usesProgramCacheControl)
+    // Only disable program caching when explicitly requested.  When the internal cache size is 0,
+    // MemoryProgramCache checks BlobCache::isCachingEnabled() so EGL_ANDROID_blob_cache callbacks
+    // can still be used.
+    if (attribs.get(EGL_CONTEXT_PROGRAM_BINARY_CACHE_ENABLED_ANGLE, EGL_TRUE) == EGL_FALSE)
     {
-        bool programCacheControlEnabled =
-            (attribs.get(EGL_CONTEXT_PROGRAM_BINARY_CACHE_ENABLED_ANGLE, GL_FALSE) == GL_TRUE);
-        // A program cache size of zero indicates it should be disabled.
-        if (!programCacheControlEnabled || mMemoryProgramCache.maxSize() == 0)
-        {
-            programCachePointer = nullptr;
-        }
+        programCachePointer = nullptr;
     }
 
     gl::MemoryShaderCache *shaderCachePointer = &mMemoryShaderCache;

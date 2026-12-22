@@ -318,6 +318,43 @@ TEST_P(EGLProgramCacheControlTest, DisableProgramCache)
     EXPECT_TRUE(mCachedBinary.empty());
 }
 
+// Tests that resizing the program cache to 0 disables caching even when
+// EGL_CONTEXT_PROGRAM_BINARY_CACHE_ENABLED_ANGLE is EGL_TRUE (when no blob cache callbacks are
+// installed).
+TEST_P(EGLProgramCacheControlTest, ZeroSizeCache)
+{
+    ANGLE_SKIP_TEST_IF(!extensionAvailable() || !programBinaryAvailable());
+
+    EGLDisplay display = getEGLWindow()->getDisplay();
+    EGLSurface surface = getEGLWindow()->getSurface();
+
+    // Resize the internal program cache to 0 and create a new context with
+    // EGL_CONTEXT_PROGRAM_BINARY_CACHE_ENABLED_ANGLE = EGL_TRUE.
+    eglProgramCacheResizeANGLE(display, 0, EGL_PROGRAM_CACHE_RESIZE_ANGLE);
+    ASSERT_EGL_SUCCESS();
+
+    EGLContext context = getEGLWindow()->createContext(EGL_NO_CONTEXT, nullptr);
+    ASSERT_NE(context, EGL_NO_CONTEXT);
+    ASSERT_EGL_TRUE(eglMakeCurrent(display, surface, surface, context));
+
+    mCachedBinary.clear();
+    {
+        ANGLE_GL_PROGRAM(program, essl1_shaders::vs::Simple(), essl1_shaders::fs::Red());
+        drawQuad(program, essl1_shaders::PositionAttrib(), 0.5f);
+        EXPECT_GL_NO_ERROR();
+        EXPECT_PIXEL_COLOR_EQ(0, 0, GLColor::red);
+    }
+
+    // Expect that no program binary was inserted into the cache or passed to cacheProgram().
+    EXPECT_TRUE(mCachedBinary.empty());
+    EXPECT_EQ(0, eglProgramCacheGetAttribANGLE(display, EGL_PROGRAM_CACHE_SIZE_ANGLE));
+    ASSERT_EGL_SUCCESS();
+
+    ASSERT_EGL_TRUE(eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT));
+    ASSERT_EGL_TRUE(eglDestroyContext(display, context));
+    ASSERT_TRUE(getEGLWindow()->makeCurrent());
+}
+
 // Tests concurrent access to all EGL_ANGLE_program_cache_control entry points alongside program
 // linking on another thread.
 TEST_P(EGLProgramCacheControlTest, ConcurrentProgramCacheControl)

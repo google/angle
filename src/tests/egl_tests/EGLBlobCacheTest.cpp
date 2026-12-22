@@ -827,6 +827,152 @@ TEST_P(EGLBlobCacheTest, ConcurrentSetBlobCacheFuncs)
     }
 }
 
+// Tests that explicitly passing EGL_CONTEXT_PROGRAM_BINARY_CACHE_ENABLED_ANGLE = EGL_TRUE behaves
+// the same as omitting it when EGL_ANDROID_blob_cache callbacks are installed and the internal
+// program cache max size is 0.
+TEST_P(EGLBlobCacheTest, ProgramCacheEnabledWithZeroInternalCacheSize)
+{
+    ANGLE_SKIP_TEST_IF(!mHasBlobCache);
+    ANGLE_SKIP_TEST_IF(getEGLWindow()->isFeatureEnabled(Feature::DisableProgramCaching));
+    ANGLE_SKIP_TEST_IF(!programBinaryAvailable());
+
+    EGLDisplay display = getEGLWindow()->getDisplay();
+    EGLSurface surface = getEGLWindow()->getSurface();
+    ANGLE_SKIP_TEST_IF(!IsEGLDisplayExtensionEnabled(display, "EGL_ANGLE_program_cache_control"));
+
+    // Resize internal program cache to 0 (matching builds where debug layers are disabled) and
+    // install EGL_ANDROID_blob_cache callbacks.
+    eglProgramCacheResizeANGLE(display, 0, EGL_PROGRAM_CACHE_RESIZE_ANGLE);
+    ASSERT_EGL_SUCCESS();
+    eglSetBlobCacheFuncsANDROID(display, SetBlob, GetBlob);
+    ASSERT_EGL_SUCCESS();
+
+    // EGLWindow::createContext() explicitly passes
+    // EGL_CONTEXT_PROGRAM_BINARY_CACHE_ENABLED_ANGLE = EGL_TRUE when the extension is available.
+    EGLContext context = getEGLWindow()->createContext(EGL_NO_CONTEXT, nullptr);
+    ASSERT_NE(context, EGL_NO_CONTEXT);
+    ASSERT_EGL_TRUE(eglMakeCurrent(display, surface, surface, context));
+
+    // GL_PROGRAM_CACHE_ENABLED_ANGLE should reflect EGL_TRUE.
+    GLboolean cacheEnabled = GL_FALSE;
+    glGetBooleanv(GL_PROGRAM_CACHE_ENABLED_ANGLE, &cacheEnabled);
+    EXPECT_GL_TRUE(cacheEnabled);
+
+    // Link a program and verify the program binary itself is stored in the blob cache.
+    {
+        GLuint vs = CompileShader(GL_VERTEX_SHADER, essl1_shaders::vs::Simple());
+        GLuint fs = CompileShader(GL_FRAGMENT_SHADER, essl1_shaders::fs::Red());
+        ASSERT_NE(vs, 0u);
+        ASSERT_NE(fs, 0u);
+        GLuint program = glCreateProgram();
+        ASSERT_NE(program, 0u);
+        glAttachShader(program, vs);
+        glAttachShader(program, fs);
+
+        gLastCacheOpResult = CacheOpResult::ValueNotSet;
+        glLinkProgram(program);
+        GLint status = GL_FALSE;
+        glGetProgramiv(program, GL_LINK_STATUS, &status);
+        EXPECT_GL_TRUE(status);
+        WaitProgramBinaryReady(program);
+        EXPECT_EQ(CacheOpResult::SetSuccess, gLastCacheOpResult);
+
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+        glDeleteProgram(program);
+    }
+
+    // Relink the same program and verify it hits the program binary blob cache.
+    {
+        GLuint vs = CompileShader(GL_VERTEX_SHADER, essl1_shaders::vs::Simple());
+        GLuint fs = CompileShader(GL_FRAGMENT_SHADER, essl1_shaders::fs::Red());
+        ASSERT_NE(vs, 0u);
+        ASSERT_NE(fs, 0u);
+        GLuint program = glCreateProgram();
+        ASSERT_NE(program, 0u);
+        glAttachShader(program, vs);
+        glAttachShader(program, fs);
+
+        gLastCacheOpResult = CacheOpResult::ValueNotSet;
+        glLinkProgram(program);
+        GLint status = GL_FALSE;
+        glGetProgramiv(program, GL_LINK_STATUS, &status);
+        EXPECT_GL_TRUE(status);
+        EXPECT_EQ(CacheOpResult::GetSuccess, gLastCacheOpResult);
+
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+        glDeleteProgram(program);
+    }
+
+    EXPECT_GL_NO_ERROR();
+
+    ASSERT_EGL_TRUE(eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT));
+    ASSERT_EGL_TRUE(eglDestroyContext(display, context));
+    ASSERT_TRUE(getEGLWindow()->makeCurrent());
+}
+
+// Tests that explicitly passing EGL_CONTEXT_PROGRAM_BINARY_CACHE_ENABLED_ANGLE = EGL_FALSE
+// disables program binary caching even when EGL_ANDROID_blob_cache callbacks are installed.
+TEST_P(EGLBlobCacheTest, ProgramCacheDisabled)
+{
+    ANGLE_SKIP_TEST_IF(!mHasBlobCache);
+    ANGLE_SKIP_TEST_IF(getEGLWindow()->isFeatureEnabled(Feature::DisableProgramCaching));
+    ANGLE_SKIP_TEST_IF(!programBinaryAvailable());
+
+    EGLDisplay display = getEGLWindow()->getDisplay();
+    EGLConfig config   = getEGLWindow()->getConfig();
+    EGLSurface surface = getEGLWindow()->getSurface();
+    ANGLE_SKIP_TEST_IF(!IsEGLDisplayExtensionEnabled(display, "EGL_ANGLE_program_cache_control"));
+
+    eglSetBlobCacheFuncsANDROID(display, SetBlob, GetBlob);
+    ASSERT_EGL_SUCCESS();
+
+    const EGLint contextAttribs[] = {
+        EGL_CONTEXT_CLIENT_VERSION, getEGLWindow()->getClientMajorVersion(),
+        EGL_CONTEXT_PROGRAM_BINARY_CACHE_ENABLED_ANGLE, EGL_FALSE, EGL_NONE};
+    EGLContext context = eglCreateContext(display, config, EGL_NO_CONTEXT, contextAttribs);
+    ASSERT_NE(context, EGL_NO_CONTEXT);
+    ASSERT_EGL_TRUE(eglMakeCurrent(display, surface, surface, context));
+
+    // GL_PROGRAM_CACHE_ENABLED_ANGLE should reflect EGL_FALSE.
+    GLboolean cacheEnabled = GL_TRUE;
+    glGetBooleanv(GL_PROGRAM_CACHE_ENABLED_ANGLE, &cacheEnabled);
+    EXPECT_GL_FALSE(cacheEnabled);
+
+    // Linking and deleting a program should neither look up nor store a program binary in the blob
+    // cache.
+    GLuint vs = CompileShader(GL_VERTEX_SHADER, essl1_shaders::vs::Simple());
+    GLuint fs = CompileShader(GL_FRAGMENT_SHADER, essl1_shaders::fs::Red());
+    ASSERT_NE(vs, 0u);
+    ASSERT_NE(fs, 0u);
+    GLuint program = glCreateProgram();
+    ASSERT_NE(program, 0u);
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+
+    gLastCacheOpResult = CacheOpResult::ValueNotSet;
+    glLinkProgram(program);
+    GLint status = GL_FALSE;
+    glGetProgramiv(program, GL_LINK_STATUS, &status);
+    EXPECT_GL_TRUE(status);
+    WaitProgramBinaryReady(program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    glDeleteProgram(program);
+    // DisplayEGL forwards blob cache callbacks to the native GL/GLES driver, which may query or
+    // populate the cache independently of ANGLE's program cache setting.
+    if (!IsOpenGL() && !IsOpenGLES())
+    {
+        EXPECT_EQ(CacheOpResult::ValueNotSet, gLastCacheOpResult);
+    }
+    EXPECT_GL_NO_ERROR();
+
+    ASSERT_EGL_TRUE(eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT));
+    ASSERT_EGL_TRUE(eglDestroyContext(display, context));
+    ASSERT_TRUE(getEGLWindow()->makeCurrent());
+}
+
 class EGLBlobCacheNoFixtureTest : public ANGLETest<>
 {
   protected:
