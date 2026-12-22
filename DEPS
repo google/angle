@@ -1348,12 +1348,12 @@ deps = {
   },
 
   'third_party/vulkan-deps': {
-    'url': Var('chromium_git') + '/vulkan-deps@0371c014431df0efa30043aa993f4f66add4fab9',
+    'url': Var('chromium_git') + '/vulkan-deps@97f74e810ced992f65f167b69ae91afc27d14617',
     'condition': 'not build_with_chromium',
   },
 
   'third_party/glslang/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/glslang@3bd74a3775e0a65710cbc2d40e9e5e1fc9046342',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/glslang@09a3ada069909a4d14d9a52567fff79a36237400',
     'condition': 'not build_with_chromium',
   },
 
@@ -1373,7 +1373,7 @@ deps = {
   },
 
   'third_party/spirv-tools/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/SPIRV-Tools@97524272e2ed43bb8787f09c3101ea05f981f067',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/SPIRV-Tools@893d515ff6a15780e0e08702984e839fe3833ddc',
     'condition': 'not build_with_chromium',
   },
 
@@ -1383,12 +1383,12 @@ deps = {
   },
 
   'third_party/vulkan-loader/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Loader@90d565276cbc7d7b50cebe24882ca7ee6515f009',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Loader@b56f13ff99988510f25a1a902ad24b78baee49cf',
     'condition': 'not build_with_chromium',
   },
 
   'third_party/vulkan-tools/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Tools@f2dd2336c6f0a158a03fc2c0e2b1d0956aeff17b',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Tools@4eb1dfe850835bfef494592cea78b4c2da700ef9',
     'condition': 'not build_with_chromium',
   },
 
@@ -1398,7 +1398,7 @@ deps = {
   },
 
   'third_party/vulkan-validation-layers/src': {
-    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-ValidationLayers@4d02a708490ac1acd9dc6b4e8fff2265d7f0afb1',
+    'url': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-ValidationLayers@c1e93ec850aea2a143536a36ec894a5cf60026cb',
     'condition': 'not build_with_chromium',
   },
 
