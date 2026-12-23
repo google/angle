@@ -57,7 +57,7 @@ vars = {
   'checkout_angle_partition_alloc': False,
 
   # Version of Chromium our Chromium-based DEPS are mirrored from.
-  'chromium_revision': '4f84cbf44149ed62341f2573bcbdc5af93cefdc3',
+  'chromium_revision': '0c524d18ae97794d5b87c708dd8007f1e10cbaee',
   # We never want to checkout chromium,
   # but need a dummy DEPS entry for the autoroller
   'dummy_checkout_chromium': False,
@@ -86,11 +86,11 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling catapult
   # and whatever else without interference from each other.
-  'catapult_revision': '16e8fecd06ee3484203956319796b18f101f6dbb',
+  'catapult_revision': '356533b521bc20bd931af74c160a7346e10b86f8',
 
   # the commit queue can handle CLs rolling Fuchsia sdk
   # and whatever else without interference from each other.
-  'fuchsia_version': 'version:34.20261215.1.1',
+  'fuchsia_version': 'version:34.20261222.3.1',
 
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling luci-go
@@ -641,7 +641,7 @@ vars = {
 deps = {
 
   'build': {
-    'url': Var('chromium_git') + '/chromium/src/build.git@1504234a8920fd75c947a025ef56522a3d17288e',
+    'url': Var('chromium_git') + '/chromium/src/build.git@a3103763916cf0347629c812cef599bd63f6271f',
     'condition': 'not build_with_chromium',
   },
 
@@ -689,7 +689,7 @@ deps = {
   },
 
   'testing': {
-    'url': '{chromium_git}/chromium/src/testing@53aadfef983c0afeca15aa2501864efb1eac4857',
+    'url': '{chromium_git}/chromium/src/testing@72e37d4b147606ef5566beaaadef1e658f28e866',
     'condition': 'not build_with_chromium',
   },
 
@@ -809,7 +809,7 @@ deps = {
   },
 
   'third_party/android_deps': {
-    'url': Var('chromium_git') + '/chromium/src/third_party/android_deps@9cd78916d0d5faf8a92c1a0d635538a33c1b1672',
+    'url': Var('chromium_git') + '/chromium/src/third_party/android_deps@76e433594e10c084215305ca8c058c215b3c92ea',
     'condition': 'checkout_android and not build_with_chromium',
   },
 
@@ -912,7 +912,7 @@ deps = {
   },
 
   'third_party/depot_tools': {
-    'url': Var('chromium_git') + '/chromium/tools/depot_tools.git@5aa429223a9311d10460e5e96947e68abb591119',
+    'url': Var('chromium_git') + '/chromium/tools/depot_tools.git@f16280dcfa3b87960a46ddd57f019f0f6a66c683',
     'condition': 'not build_with_chromium',
   },
 
@@ -1190,7 +1190,7 @@ deps = {
   },
 
   'third_party/llvm-libc/src': {
-    'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project/libc.git@5c4af656b9b18251a2a06575863faf64a254e280',
+    'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project/libc.git@db950514fb0e695a940a7757e945223ef9ffbe75',
     'condition': 'not build_with_chromium',
   },
 
@@ -1258,7 +1258,7 @@ deps = {
   },
 
   'third_party/protobuf': {
-    'url': Var('chromium_git') + '/chromium/src/third_party/protobuf@e3105b59e30dccfcffd7e121aaf189e17425bb4f',
+    'url': Var('chromium_git') + '/chromium/src/third_party/protobuf@15d27b33865c148fe07a5c9ab27156cb45cf0187',
     'condition': 'not build_with_chromium',
   },
 
@@ -1307,7 +1307,7 @@ deps = {
   },
 
   'third_party/rust': {
-    'url': Var('chromium_git') + '/chromium/src/third_party/rust@06dc29afbb436b5f22a5ae5aa44cf08f969109ba',
+    'url': Var('chromium_git') + '/chromium/src/third_party/rust@ad87592065b05a5789c893b0aac0d02154e28271',
     'condition': 'not build_with_chromium',
   },
 
@@ -1430,7 +1430,7 @@ deps = {
   },
 
   'tools/android': {
-    'url': Var('chromium_git') + '/chromium/src/tools/android@e777a66e2733510c6e058a38ad53f802b820d2f9',
+    'url': Var('chromium_git') + '/chromium/src/tools/android@c95ca04b9efb4596325bb17709992b0209cbaa70',
     'condition': 'checkout_android and not build_with_chromium',
   },
 
@@ -1477,7 +1477,7 @@ deps = {
   },
 
   'tools/perf': {
-    'url': Var('chromium_git') + '/chromium/src/tools/perf@80498d471ec0e482c31ccc73ca5a77e8587485ee',
+    'url': Var('chromium_git') + '/chromium/src/tools/perf@c7f9783214f7a1275022dd218e7c74178b163c5e',
     'condition': 'not build_with_chromium',
   },
 
