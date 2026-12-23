@@ -124,26 +124,43 @@ _GLES_EXT_STRINGS_TEMPLATE = """\
 // {filename}: GLES extension strings information.
 
 #include "anglebase/no_destructor.h"
+#include "common/angleutils.h"
 #include "libANGLE/Caps.h"
 
 namespace gl
 {{
+namespace
+{{
+// Out-of-line to avoid duplicating std::string and std::map insertions at every call site.
+ANGLE_NOINLINE void AddExtension(ExtensionInfoMap *map,
+                                 const char *name,
+                                 bool requestable,
+                                 ExtensionBool member)
+{{
+    ExtensionInfo info;
+    info.Requestable      = requestable;
+    info.ExtensionsMember = member;
+    map->emplace(name, info);
+}}
+
+ANGLE_NOINLINE void AddEnableableExtension(ExtensionInfoMap *map,
+                                           const char *name,
+                                           ExtensionBool member)
+{{
+    AddExtension(map, name, true, member);
+}}
+
+ANGLE_NOINLINE void AddESOnlyExtension(ExtensionInfoMap *map,
+                                       const char *name,
+                                       ExtensionBool member)
+{{
+    AddExtension(map, name, false, member);
+}}
+}}  // namespace
+
 const ExtensionInfoMap &GetExtensionInfoMap()
 {{
     auto buildExtensionInfoMap = []() {{
-        auto enableableExtension = [](ExtensionBool member) {{
-            ExtensionInfo info;
-            info.Requestable      = true;
-            info.ExtensionsMember = member;
-            return info;
-        }};
-
-        auto esOnlyExtension = [](ExtensionBool member) {{
-            ExtensionInfo info;
-            info.ExtensionsMember = member;
-            return info;
-        }};
-
         // clang-format off
         ExtensionInfoMap map;
 
@@ -178,10 +195,10 @@ const ExtensionInfoMap &GetExtensionInfoMap()
 """
 
 _EXT_STRING_TEMPLATE = """\
-        map["{full_name}"] = {mode}Extension(&Extensions::{name_camel_case}{vendor});"""
+        Add{mode}Extension(&map, "{full_name}", &Extensions::{name_camel_case}{vendor});"""
 
-ESONLY = 'esOnly'
-REQUESTABLE = 'enableable'
+ESONLY = 'ESOnly'
+REQUESTABLE = 'Enableable'
 
 _MARKDOWN_TEMPLATE = """\
 # ANGLE Supported Extensions

@@ -24,9 +24,9 @@
   "scripts/registry_xml.py":
     "85deffe6a39e4f4bddf964cbd537e4aa",
   "src/libANGLE/gen_extensions.py":
-    "b633607f7ec8333cd64234e5e10af145",
+    "dc641c4dbd12d50c040920c816eb9ae6",
   "src/libANGLE/gles_extensions_autogen.cpp":
-    "1015ce0d3f565cf4e9326bae277d3fb7",
+    "ca9ea4ccd5af71d524a333c3d05efdd9",
   "src/libANGLE/gles_extensions_autogen.h":
     "858622cc23b4c3baa8a15f1706d7e828",
   "third_party/EGL-Registry/src/api/egl.xml":
