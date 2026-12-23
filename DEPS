@@ -70,7 +70,7 @@ vars = {
 
   # Current revision of jsoncpp.
   # Note: this dep cannot be auto-rolled b/c of nesting.
-  'jsoncpp_revision': '42e892d96e47b1f6e29844cc705e148ec4856448',
+  'jsoncpp_revision': 'b4599d326dc9a7657b864ed5e84af199e2f48757',
 
   # Current revision of Chrome's third_party jsoncpp directory. This repository
   # is mirrored as a separate repository, with separate git hashes that
@@ -81,7 +81,7 @@ vars = {
   # https://chromium.googlesource.com/chromium/src/third_party/jsoncpp/
   # Then get the new hash for jsoncpp_revision from the root Chrome DEPS file:
   # https://source.chromium.org/chromium/chromium/src/+/main:DEPS
-  'chromium_jsoncpp_revision': 'f62d44704b4da6014aa231cfc116e7fd29617d2a',
+  'chromium_jsoncpp_revision': 'f93430d8b6f0779ec7cdabecda57008cfd3a47cd',
 
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling catapult
