@@ -802,19 +802,20 @@ constexpr FormatBits FB()
     return formatBits;
 }
 
-void AddRGBAXFormat(InternalFormatInfoMap *map,
-                    GLenum internalFormat,
-                    bool sized,
-                    const FormatBits &formatBits,
-                    GLenum format,
-                    GLenum type,
-                    GLenum componentType,
-                    bool srgb,
-                    InternalFormat::SupportCheckFunction textureSupport,
-                    InternalFormat::SupportCheckFunction filterSupport,
-                    InternalFormat::SupportCheckFunction textureAttachmentSupport,
-                    InternalFormat::SupportCheckFunction renderbufferSupport,
-                    InternalFormat::SupportCheckFunction blendSupport)
+ANGLE_NOINLINE static void AddRGBAXFormat(
+    InternalFormatInfoMap *map,
+    GLenum internalFormat,
+    bool sized,
+    const FormatBits &formatBits,
+    GLenum format,
+    GLenum type,
+    GLenum componentType,
+    bool srgb,
+    InternalFormat::SupportCheckFunction textureSupport,
+    InternalFormat::SupportCheckFunction filterSupport,
+    InternalFormat::SupportCheckFunction textureAttachmentSupport,
+    InternalFormat::SupportCheckFunction renderbufferSupport,
+    InternalFormat::SupportCheckFunction blendSupport)
 {
     ASSERT(formatBits.valid());
 
@@ -843,39 +844,40 @@ void AddRGBAXFormat(InternalFormatInfoMap *map,
     InsertFormatInfo(map, formatInfo);
 }
 
-void AddRGBAFormat(InternalFormatInfoMap *map,
-                   GLenum internalFormat,
-                   bool sized,
-                   GLuint red,
-                   GLuint green,
-                   GLuint blue,
-                   GLuint alpha,
-                   GLuint shared,
-                   GLenum format,
-                   GLenum type,
-                   GLenum componentType,
-                   bool srgb,
-                   InternalFormat::SupportCheckFunction textureSupport,
-                   InternalFormat::SupportCheckFunction filterSupport,
-                   InternalFormat::SupportCheckFunction textureAttachmentSupport,
-                   InternalFormat::SupportCheckFunction renderbufferSupport,
-                   InternalFormat::SupportCheckFunction blendSupport)
+ANGLE_NOINLINE static void AddRGBAFormat(
+    InternalFormatInfoMap *map,
+    GLenum internalFormat,
+    bool sized,
+    GLuint red,
+    GLuint green,
+    GLuint blue,
+    GLuint alpha,
+    GLuint shared,
+    GLenum format,
+    GLenum type,
+    GLenum componentType,
+    bool srgb,
+    InternalFormat::SupportCheckFunction textureSupport,
+    InternalFormat::SupportCheckFunction filterSupport,
+    InternalFormat::SupportCheckFunction textureAttachmentSupport,
+    InternalFormat::SupportCheckFunction renderbufferSupport,
+    InternalFormat::SupportCheckFunction blendSupport)
 {
     return AddRGBAXFormat(map, internalFormat, sized, {red, green, blue, alpha, 0, shared}, format,
                           type, componentType, srgb, textureSupport, filterSupport,
                           textureAttachmentSupport, renderbufferSupport, blendSupport);
 }
 
-static void AddLUMAFormat(InternalFormatInfoMap *map,
-                          GLenum internalFormat,
-                          bool sized,
-                          GLuint luminance,
-                          GLuint alpha,
-                          GLenum format,
-                          GLenum type,
-                          GLenum componentType,
-                          InternalFormat::SupportCheckFunction textureSupport,
-                          InternalFormat::SupportCheckFunction filterSupport)
+ANGLE_NOINLINE static void AddLUMAFormat(InternalFormatInfoMap *map,
+                                         GLenum internalFormat,
+                                         bool sized,
+                                         GLuint luminance,
+                                         GLuint alpha,
+                                         GLenum format,
+                                         GLenum type,
+                                         GLenum componentType,
+                                         InternalFormat::SupportCheckFunction textureSupport,
+                                         InternalFormat::SupportCheckFunction filterSupport)
 {
     InternalFormat formatInfo;
     formatInfo.internalFormat = internalFormat;
@@ -898,18 +900,19 @@ static void AddLUMAFormat(InternalFormatInfoMap *map,
     InsertFormatInfo(map, formatInfo);
 }
 
-void AddDepthStencilFormat(InternalFormatInfoMap *map,
-                           GLenum internalFormat,
-                           bool sized,
-                           GLuint depthBits,
-                           GLuint stencilBits,
-                           GLuint unusedBits,
-                           GLenum format,
-                           GLenum type,
-                           GLenum componentType,
-                           InternalFormat::SupportCheckFunction textureSupport,
-                           InternalFormat::SupportCheckFunction textureAttachmentSupport,
-                           InternalFormat::SupportCheckFunction renderbufferSupport)
+ANGLE_NOINLINE static void AddDepthStencilFormat(
+    InternalFormatInfoMap *map,
+    GLenum internalFormat,
+    bool sized,
+    GLuint depthBits,
+    GLuint stencilBits,
+    GLuint unusedBits,
+    GLenum format,
+    GLenum type,
+    GLenum componentType,
+    InternalFormat::SupportCheckFunction textureSupport,
+    InternalFormat::SupportCheckFunction textureAttachmentSupport,
+    InternalFormat::SupportCheckFunction renderbufferSupport)
 {
     InternalFormat formatInfo;
     formatInfo.internalFormat = internalFormat;
@@ -933,15 +936,15 @@ void AddDepthStencilFormat(InternalFormatInfoMap *map,
     InsertFormatInfo(map, formatInfo);
 }
 
-void AddCompressedFormat(InternalFormatInfoMap *map,
-                         GLenum internalFormat,
-                         GLuint compressedBlockWidth,
-                         GLuint compressedBlockHeight,
-                         GLuint compressedBlockDepth,
-                         GLuint compressedBlockSize,
-                         GLuint componentCount,
-                         bool srgb,
-                         InternalFormat::SupportCheckFunction textureSupport)
+ANGLE_NOINLINE static void AddCompressedFormat(InternalFormatInfoMap *map,
+                                               GLenum internalFormat,
+                                               GLuint compressedBlockWidth,
+                                               GLuint compressedBlockHeight,
+                                               GLuint compressedBlockDepth,
+                                               GLuint compressedBlockSize,
+                                               GLuint componentCount,
+                                               bool srgb,
+                                               InternalFormat::SupportCheckFunction textureSupport)
 {
     InternalFormat formatInfo;
     formatInfo.internalFormat           = internalFormat;
@@ -965,13 +968,13 @@ void AddCompressedFormat(InternalFormatInfoMap *map,
     InsertFormatInfo(map, formatInfo);
 }
 
-void AddPalettedFormat(InternalFormatInfoMap *map,
-                       GLenum internalFormat,
-                       GLuint paletteBits,
-                       GLuint pixelBytes,
-                       GLenum format,
-                       GLuint componentCount,
-                       InternalFormat::SupportCheckFunction textureSupport)
+ANGLE_NOINLINE static void AddPalettedFormat(InternalFormatInfoMap *map,
+                                             GLenum internalFormat,
+                                             GLuint paletteBits,
+                                             GLuint pixelBytes,
+                                             GLenum format,
+                                             GLuint componentCount,
+                                             InternalFormat::SupportCheckFunction textureSupport)
 {
     InternalFormat formatInfo;
     formatInfo.internalFormat           = internalFormat;
@@ -993,14 +996,14 @@ void AddPalettedFormat(InternalFormatInfoMap *map,
     InsertFormatInfo(map, formatInfo);
 }
 
-void AddYUVFormat(InternalFormatInfoMap *map,
-                  GLenum internalFormat,
-                  GLuint cr,
-                  GLuint y,
-                  GLuint cb,
-                  GLenum format,
-                  GLenum type,
-                  InternalFormat::SupportCheckFunction textureSupport)
+ANGLE_NOINLINE static void AddYUVFormat(InternalFormatInfoMap *map,
+                                        GLenum internalFormat,
+                                        GLuint cr,
+                                        GLuint y,
+                                        GLuint cb,
+                                        GLenum format,
+                                        GLenum type,
+                                        InternalFormat::SupportCheckFunction textureSupport)
 {
     InternalFormat formatInfo;
     formatInfo.internalFormat      = internalFormat;
@@ -2410,512 +2413,515 @@ const VertexFormat &GetVertexFormatFromID(angle::FormatID vertexFormatID)
     {
         case angle::FormatID::R8_SSCALED:
         {
-            static const VertexFormat format(GL_BYTE, GL_FALSE, 1, false);
+            static constexpr VertexFormat format(GL_BYTE, GL_FALSE, 1, false);
             return format;
         }
         case angle::FormatID::R8_SNORM:
         {
-            static const VertexFormat format(GL_BYTE, GL_TRUE, 1, false);
+            static constexpr VertexFormat format(GL_BYTE, GL_TRUE, 1, false);
             return format;
         }
         case angle::FormatID::R8G8_SSCALED:
         {
-            static const VertexFormat format(GL_BYTE, GL_FALSE, 2, false);
+            static constexpr VertexFormat format(GL_BYTE, GL_FALSE, 2, false);
             return format;
         }
         case angle::FormatID::R8G8_SNORM:
         {
-            static const VertexFormat format(GL_BYTE, GL_TRUE, 2, false);
+            static constexpr VertexFormat format(GL_BYTE, GL_TRUE, 2, false);
             return format;
         }
         case angle::FormatID::R8G8B8_SSCALED:
         {
-            static const VertexFormat format(GL_BYTE, GL_FALSE, 3, false);
+            static constexpr VertexFormat format(GL_BYTE, GL_FALSE, 3, false);
             return format;
         }
         case angle::FormatID::R8G8B8_SNORM:
         {
-            static const VertexFormat format(GL_BYTE, GL_TRUE, 3, false);
+            static constexpr VertexFormat format(GL_BYTE, GL_TRUE, 3, false);
             return format;
         }
         case angle::FormatID::R8G8B8A8_SSCALED:
         {
-            static const VertexFormat format(GL_BYTE, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_BYTE, GL_FALSE, 4, false);
             return format;
         }
         case angle::FormatID::R8G8B8A8_SNORM:
         {
-            static const VertexFormat format(GL_BYTE, GL_TRUE, 4, false);
+            static constexpr VertexFormat format(GL_BYTE, GL_TRUE, 4, false);
             return format;
         }
         case angle::FormatID::R8_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 1, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 1, false);
             return format;
         }
         case angle::FormatID::R8_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_BYTE, GL_TRUE, 1, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_BYTE, GL_TRUE, 1, false);
             return format;
         }
         case angle::FormatID::R8G8_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 2, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 2, false);
             return format;
         }
         case angle::FormatID::R8G8_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_BYTE, GL_TRUE, 2, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_BYTE, GL_TRUE, 2, false);
             return format;
         }
         case angle::FormatID::R8G8B8_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 3, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 3, false);
             return format;
         }
         case angle::FormatID::R8G8B8_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_BYTE, GL_TRUE, 3, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_BYTE, GL_TRUE, 3, false);
             return format;
         }
         case angle::FormatID::R8G8B8A8_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 4, false);
             return format;
         }
         case angle::FormatID::R8G8B8A8_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_BYTE, GL_TRUE, 4, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_BYTE, GL_TRUE, 4, false);
             return format;
         }
         case angle::FormatID::R16_SSCALED:
         {
-            static const VertexFormat format(GL_SHORT, GL_FALSE, 1, false);
+            static constexpr VertexFormat format(GL_SHORT, GL_FALSE, 1, false);
             return format;
         }
         case angle::FormatID::R16_SNORM:
         {
-            static const VertexFormat format(GL_SHORT, GL_TRUE, 1, false);
+            static constexpr VertexFormat format(GL_SHORT, GL_TRUE, 1, false);
             return format;
         }
         case angle::FormatID::R16G16_SSCALED:
         {
-            static const VertexFormat format(GL_SHORT, GL_FALSE, 2, false);
+            static constexpr VertexFormat format(GL_SHORT, GL_FALSE, 2, false);
             return format;
         }
         case angle::FormatID::R16G16_SNORM:
         {
-            static const VertexFormat format(GL_SHORT, GL_TRUE, 2, false);
+            static constexpr VertexFormat format(GL_SHORT, GL_TRUE, 2, false);
             return format;
         }
         case angle::FormatID::R16G16B16_SSCALED:
         {
-            static const VertexFormat format(GL_SHORT, GL_FALSE, 3, false);
+            static constexpr VertexFormat format(GL_SHORT, GL_FALSE, 3, false);
             return format;
         }
         case angle::FormatID::R16G16B16_SNORM:
         {
-            static const VertexFormat format(GL_SHORT, GL_TRUE, 3, false);
+            static constexpr VertexFormat format(GL_SHORT, GL_TRUE, 3, false);
             return format;
         }
         case angle::FormatID::R16G16B16A16_SSCALED:
         {
-            static const VertexFormat format(GL_SHORT, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_SHORT, GL_FALSE, 4, false);
             return format;
         }
         case angle::FormatID::R16G16B16A16_SNORM:
         {
-            static const VertexFormat format(GL_SHORT, GL_TRUE, 4, false);
+            static constexpr VertexFormat format(GL_SHORT, GL_TRUE, 4, false);
             return format;
         }
         case angle::FormatID::R16_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 1, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 1, false);
             return format;
         }
         case angle::FormatID::R16_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_SHORT, GL_TRUE, 1, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_SHORT, GL_TRUE, 1, false);
             return format;
         }
         case angle::FormatID::R16G16_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 2, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 2, false);
             return format;
         }
         case angle::FormatID::R16G16_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_SHORT, GL_TRUE, 2, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_SHORT, GL_TRUE, 2, false);
             return format;
         }
         case angle::FormatID::R16G16B16_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 3, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 3, false);
             return format;
         }
         case angle::FormatID::R16G16B16_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_SHORT, GL_TRUE, 3, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_SHORT, GL_TRUE, 3, false);
             return format;
         }
         case angle::FormatID::R16G16B16A16_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 4, false);
             return format;
         }
         case angle::FormatID::R16G16B16A16_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_SHORT, GL_TRUE, 4, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_SHORT, GL_TRUE, 4, false);
             return format;
         }
         case angle::FormatID::R32_SSCALED:
         {
-            static const VertexFormat format(GL_INT, GL_FALSE, 1, false);
+            static constexpr VertexFormat format(GL_INT, GL_FALSE, 1, false);
             return format;
         }
         case angle::FormatID::R32_SNORM:
         {
-            static const VertexFormat format(GL_INT, GL_TRUE, 1, false);
+            static constexpr VertexFormat format(GL_INT, GL_TRUE, 1, false);
             return format;
         }
         case angle::FormatID::R32G32_SSCALED:
         {
-            static const VertexFormat format(GL_INT, GL_FALSE, 2, false);
+            static constexpr VertexFormat format(GL_INT, GL_FALSE, 2, false);
             return format;
         }
         case angle::FormatID::R32G32_SNORM:
         {
-            static const VertexFormat format(GL_INT, GL_TRUE, 2, false);
+            static constexpr VertexFormat format(GL_INT, GL_TRUE, 2, false);
             return format;
         }
         case angle::FormatID::R32G32B32_SSCALED:
         {
-            static const VertexFormat format(GL_INT, GL_FALSE, 3, false);
+            static constexpr VertexFormat format(GL_INT, GL_FALSE, 3, false);
             return format;
         }
         case angle::FormatID::R32G32B32_SNORM:
         {
-            static const VertexFormat format(GL_INT, GL_TRUE, 3, false);
+            static constexpr VertexFormat format(GL_INT, GL_TRUE, 3, false);
             return format;
         }
         case angle::FormatID::R32G32B32A32_SSCALED:
         {
-            static const VertexFormat format(GL_INT, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_INT, GL_FALSE, 4, false);
             return format;
         }
         case angle::FormatID::R32G32B32A32_SNORM:
         {
-            static const VertexFormat format(GL_INT, GL_TRUE, 4, false);
+            static constexpr VertexFormat format(GL_INT, GL_TRUE, 4, false);
             return format;
         }
         case angle::FormatID::R32_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 1, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 1, false);
             return format;
         }
         case angle::FormatID::R32_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT, GL_TRUE, 1, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT, GL_TRUE, 1, false);
             return format;
         }
         case angle::FormatID::R32G32_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 2, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 2, false);
             return format;
         }
         case angle::FormatID::R32G32_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT, GL_TRUE, 2, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT, GL_TRUE, 2, false);
             return format;
         }
         case angle::FormatID::R32G32B32_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 3, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 3, false);
             return format;
         }
         case angle::FormatID::R32G32B32_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT, GL_TRUE, 3, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT, GL_TRUE, 3, false);
             return format;
         }
         case angle::FormatID::R32G32B32A32_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 4, false);
             return format;
         }
         case angle::FormatID::R32G32B32A32_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT, GL_TRUE, 4, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT, GL_TRUE, 4, false);
             return format;
         }
         case angle::FormatID::R8_SINT:
         {
-            static const VertexFormat format(GL_BYTE, GL_FALSE, 1, true);
+            static constexpr VertexFormat format(GL_BYTE, GL_FALSE, 1, true);
             return format;
         }
         case angle::FormatID::R8G8_SINT:
         {
-            static const VertexFormat format(GL_BYTE, GL_FALSE, 2, true);
+            static constexpr VertexFormat format(GL_BYTE, GL_FALSE, 2, true);
             return format;
         }
         case angle::FormatID::R8G8B8_SINT:
         {
-            static const VertexFormat format(GL_BYTE, GL_FALSE, 3, true);
+            static constexpr VertexFormat format(GL_BYTE, GL_FALSE, 3, true);
             return format;
         }
         case angle::FormatID::R8G8B8A8_SINT:
         {
-            static const VertexFormat format(GL_BYTE, GL_FALSE, 4, true);
+            static constexpr VertexFormat format(GL_BYTE, GL_FALSE, 4, true);
             return format;
         }
         case angle::FormatID::R8_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 1, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 1, true);
             return format;
         }
         case angle::FormatID::R8G8_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 2, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 2, true);
             return format;
         }
         case angle::FormatID::R8G8B8_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 3, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 3, true);
             return format;
         }
         case angle::FormatID::R8G8B8A8_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 4, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_BYTE, GL_FALSE, 4, true);
             return format;
         }
         case angle::FormatID::R16_SINT:
         {
-            static const VertexFormat format(GL_SHORT, GL_FALSE, 1, true);
+            static constexpr VertexFormat format(GL_SHORT, GL_FALSE, 1, true);
             return format;
         }
         case angle::FormatID::R16G16_SINT:
         {
-            static const VertexFormat format(GL_SHORT, GL_FALSE, 2, true);
+            static constexpr VertexFormat format(GL_SHORT, GL_FALSE, 2, true);
             return format;
         }
         case angle::FormatID::R16G16B16_SINT:
         {
-            static const VertexFormat format(GL_SHORT, GL_FALSE, 3, true);
+            static constexpr VertexFormat format(GL_SHORT, GL_FALSE, 3, true);
             return format;
         }
         case angle::FormatID::R16G16B16A16_SINT:
         {
-            static const VertexFormat format(GL_SHORT, GL_FALSE, 4, true);
+            static constexpr VertexFormat format(GL_SHORT, GL_FALSE, 4, true);
             return format;
         }
         case angle::FormatID::R16_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 1, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 1, true);
             return format;
         }
         case angle::FormatID::R16G16_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 2, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 2, true);
             return format;
         }
         case angle::FormatID::R16G16B16_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 3, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 3, true);
             return format;
         }
         case angle::FormatID::R16G16B16A16_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 4, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_SHORT, GL_FALSE, 4, true);
             return format;
         }
         case angle::FormatID::R32_SINT:
         {
-            static const VertexFormat format(GL_INT, GL_FALSE, 1, true);
+            static constexpr VertexFormat format(GL_INT, GL_FALSE, 1, true);
             return format;
         }
         case angle::FormatID::R32G32_SINT:
         {
-            static const VertexFormat format(GL_INT, GL_FALSE, 2, true);
+            static constexpr VertexFormat format(GL_INT, GL_FALSE, 2, true);
             return format;
         }
         case angle::FormatID::R32G32B32_SINT:
         {
-            static const VertexFormat format(GL_INT, GL_FALSE, 3, true);
+            static constexpr VertexFormat format(GL_INT, GL_FALSE, 3, true);
             return format;
         }
         case angle::FormatID::R32G32B32A32_SINT:
         {
-            static const VertexFormat format(GL_INT, GL_FALSE, 4, true);
+            static constexpr VertexFormat format(GL_INT, GL_FALSE, 4, true);
             return format;
         }
         case angle::FormatID::R32_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 1, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 1, true);
             return format;
         }
         case angle::FormatID::R32G32_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 2, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 2, true);
             return format;
         }
         case angle::FormatID::R32G32B32_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 3, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 3, true);
             return format;
         }
         case angle::FormatID::R32G32B32A32_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 4, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT, GL_FALSE, 4, true);
             return format;
         }
         case angle::FormatID::R32_FIXED:
         {
-            static const VertexFormat format(GL_FIXED, GL_FALSE, 1, false);
+            static constexpr VertexFormat format(GL_FIXED, GL_FALSE, 1, false);
             return format;
         }
         case angle::FormatID::R32G32_FIXED:
         {
-            static const VertexFormat format(GL_FIXED, GL_FALSE, 2, false);
+            static constexpr VertexFormat format(GL_FIXED, GL_FALSE, 2, false);
             return format;
         }
         case angle::FormatID::R32G32B32_FIXED:
         {
-            static const VertexFormat format(GL_FIXED, GL_FALSE, 3, false);
+            static constexpr VertexFormat format(GL_FIXED, GL_FALSE, 3, false);
             return format;
         }
         case angle::FormatID::R32G32B32A32_FIXED:
         {
-            static const VertexFormat format(GL_FIXED, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_FIXED, GL_FALSE, 4, false);
             return format;
         }
         case angle::FormatID::R16_FLOAT:
         {
-            static const VertexFormat format(GL_HALF_FLOAT, GL_FALSE, 1, false);
+            static constexpr VertexFormat format(GL_HALF_FLOAT, GL_FALSE, 1, false);
             return format;
         }
         case angle::FormatID::R16G16_FLOAT:
         {
-            static const VertexFormat format(GL_HALF_FLOAT, GL_FALSE, 2, false);
+            static constexpr VertexFormat format(GL_HALF_FLOAT, GL_FALSE, 2, false);
             return format;
         }
         case angle::FormatID::R16G16B16_FLOAT:
         {
-            static const VertexFormat format(GL_HALF_FLOAT, GL_FALSE, 3, false);
+            static constexpr VertexFormat format(GL_HALF_FLOAT, GL_FALSE, 3, false);
             return format;
         }
         case angle::FormatID::R16G16B16A16_FLOAT:
         {
-            static const VertexFormat format(GL_HALF_FLOAT, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_HALF_FLOAT, GL_FALSE, 4, false);
             return format;
         }
         case angle::FormatID::R32_FLOAT:
         {
-            static const VertexFormat format(GL_FLOAT, GL_FALSE, 1, false);
+            static constexpr VertexFormat format(GL_FLOAT, GL_FALSE, 1, false);
             return format;
         }
         case angle::FormatID::R32G32_FLOAT:
         {
-            static const VertexFormat format(GL_FLOAT, GL_FALSE, 2, false);
+            static constexpr VertexFormat format(GL_FLOAT, GL_FALSE, 2, false);
             return format;
         }
         case angle::FormatID::R32G32B32_FLOAT:
         {
-            static const VertexFormat format(GL_FLOAT, GL_FALSE, 3, false);
+            static constexpr VertexFormat format(GL_FLOAT, GL_FALSE, 3, false);
             return format;
         }
         case angle::FormatID::R32G32B32A32_FLOAT:
         {
-            static const VertexFormat format(GL_FLOAT, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_FLOAT, GL_FALSE, 4, false);
             return format;
         }
         case angle::FormatID::R10G10B10A2_SSCALED:
         {
-            static const VertexFormat format(GL_INT_2_10_10_10_REV, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_INT_2_10_10_10_REV, GL_FALSE, 4, false);
             return format;
         }
         case angle::FormatID::R10G10B10A2_USCALED:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT_2_10_10_10_REV, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT_2_10_10_10_REV, GL_FALSE, 4,
+                                                 false);
             return format;
         }
         case angle::FormatID::R10G10B10A2_SNORM:
         {
-            static const VertexFormat format(GL_INT_2_10_10_10_REV, GL_TRUE, 4, false);
+            static constexpr VertexFormat format(GL_INT_2_10_10_10_REV, GL_TRUE, 4, false);
             return format;
         }
         case angle::FormatID::R10G10B10A2_UNORM:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT_2_10_10_10_REV, GL_TRUE, 4, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT_2_10_10_10_REV, GL_TRUE, 4, false);
             return format;
         }
         case angle::FormatID::R10G10B10A2_SINT:
         {
-            static const VertexFormat format(GL_INT_2_10_10_10_REV, GL_FALSE, 4, true);
+            static constexpr VertexFormat format(GL_INT_2_10_10_10_REV, GL_FALSE, 4, true);
             return format;
         }
         case angle::FormatID::R10G10B10A2_UINT:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT_2_10_10_10_REV, GL_FALSE, 4, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT_2_10_10_10_REV, GL_FALSE, 4, true);
             return format;
         }
         case angle::FormatID::A2R10G10B10_SSCALED_VERTEX:
         {
-            static const VertexFormat format(GL_INT_10_10_10_2_OES, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_INT_10_10_10_2_OES, GL_FALSE, 4, false);
             return format;
         }
         case angle::FormatID::A2R10G10B10_USCALED_VERTEX:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT_10_10_10_2_OES, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT_10_10_10_2_OES, GL_FALSE, 4,
+                                                 false);
             return format;
         }
         case angle::FormatID::A2R10G10B10_SNORM_VERTEX:
         {
-            static const VertexFormat format(GL_INT_10_10_10_2_OES, GL_TRUE, 4, false);
+            static constexpr VertexFormat format(GL_INT_10_10_10_2_OES, GL_TRUE, 4, false);
             return format;
         }
         case angle::FormatID::A2R10G10B10_UNORM_VERTEX:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT_10_10_10_2_OES, GL_TRUE, 4, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT_10_10_10_2_OES, GL_TRUE, 4, false);
             return format;
         }
         case angle::FormatID::A2R10G10B10_SINT_VERTEX:
         {
-            static const VertexFormat format(GL_INT_10_10_10_2_OES, GL_FALSE, 4, true);
+            static constexpr VertexFormat format(GL_INT_10_10_10_2_OES, GL_FALSE, 4, true);
             return format;
         }
         case angle::FormatID::A2R10G10B10_UINT_VERTEX:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT_10_10_10_2_OES, GL_FALSE, 4, true);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT_10_10_10_2_OES, GL_FALSE, 4, true);
             return format;
         }
         case angle::FormatID::X2R10G10B10_SSCALED_VERTEX:
         {
-            static const VertexFormat format(GL_INT_10_10_10_2_OES, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_INT_10_10_10_2_OES, GL_FALSE, 4, false);
             return format;
         }
         case angle::FormatID::X2R10G10B10_USCALED_VERTEX:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT_10_10_10_2_OES, GL_FALSE, 4, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT_10_10_10_2_OES, GL_FALSE, 4,
+                                                 false);
             return format;
         }
         case angle::FormatID::X2R10G10B10_SNORM_VERTEX:
         {
-            static const VertexFormat format(GL_INT_10_10_10_2_OES, GL_TRUE, 4, false);
+            static constexpr VertexFormat format(GL_INT_10_10_10_2_OES, GL_TRUE, 4, false);
             return format;
         }
         case angle::FormatID::X2R10G10B10_UNORM_VERTEX:
         {
-            static const VertexFormat format(GL_UNSIGNED_INT_10_10_10_2_OES, GL_TRUE, 4, false);
+            static constexpr VertexFormat format(GL_UNSIGNED_INT_10_10_10_2_OES, GL_TRUE, 4, false);
             return format;
         }
         case angle::FormatID::X2R10G10B10_SINT_VERTEX:
         {
-            static const VertexFormat format(GL_INT_10_10_10_2_OES, GL_FALSE, 4, true);
+            static constexpr VertexFormat format(GL_INT_10_10_10_2_OES, GL_FALSE, 4, true);
             return format;
         }
         default:
         {
-            static const VertexFormat format(GL_NONE, GL_FALSE, 0, false);
+            static constexpr VertexFormat format(GL_NONE, GL_FALSE, 0, false);
             return format;
         }
     }
@@ -3228,16 +3234,5 @@ bool ValidES3InternalFormat(GLenum internalFormat)
 {
     const InternalFormatInfoMap &formatMap = GetInternalFormatMap();
     return internalFormat != GL_NONE && formatMap.find(internalFormat) != formatMap.end();
-}
-
-VertexFormat::VertexFormat(GLenum typeIn,
-                           GLboolean normalizedIn,
-                           GLuint componentsIn,
-                           bool pureIntegerIn)
-    : type(typeIn), normalized(normalizedIn), components(componentsIn), pureInteger(pureIntegerIn)
-{
-    // float -> !normalized
-    ASSERT(!(type == GL_FLOAT || type == GL_HALF_FLOAT || type == GL_FIXED) ||
-           normalized == GL_FALSE);
 }
 }  // namespace gl

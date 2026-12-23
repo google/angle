@@ -412,7 +412,19 @@ typedef std::vector<angle::FormatID> InputLayout;
 
 struct VertexFormat : private angle::NonCopyable
 {
-    VertexFormat(GLenum typeIn, GLboolean normalizedIn, GLuint componentsIn, bool pureIntegerIn);
+    constexpr VertexFormat(GLenum typeIn,
+                           GLboolean normalizedIn,
+                           GLuint componentsIn,
+                           bool pureIntegerIn)
+        : type(typeIn),
+          normalized(normalizedIn),
+          components(componentsIn),
+          pureInteger(pureIntegerIn)
+    {
+        // float -> !normalized
+        ASSERT(!(type == GL_FLOAT || type == GL_HALF_FLOAT || type == GL_FIXED) ||
+               normalized == GL_FALSE);
+    }
 
     GLenum type;
     GLboolean normalized;
