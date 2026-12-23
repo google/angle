@@ -17,13 +17,13 @@
 #include <algorithm>
 #include <sstream>
 
-static void InsertExtensionString(const std::string &extension,
-                                  bool supported,
-                                  std::vector<std::string> *extensionVector)
+ANGLE_NOINLINE static void InsertExtensionString(const char *extension,
+                                                 bool supported,
+                                                 std::vector<std::string> *extensionVector)
 {
     if (supported)
     {
-        extensionVector->push_back(extension);
+        extensionVector->emplace_back(extension);
     }
 }
 
