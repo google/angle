@@ -12407,15 +12407,18 @@ void ImageTestES3::nonZeroLevelAndSliceCompressedTest(
 {
     EGLWindow *window = getEGLWindow();
     ANGLE_SKIP_TEST_IF(!hasOESExt() || !hasBaseExt() || !has3DTextureExt());
-    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_OES_texture_compression_astc"));
+    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_KHR_texture_compression_astc_sliced_3d"));
 
     constexpr uint32_t kBaseLevel   = 1;
     constexpr uint32_t kMipLevels   = 4;
     constexpr uint32_t kTextureSize = 4 << kMipLevels;
 
-    // Based on https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html#ASTC, a 4x4x4
+    // Based on https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html#ASTC, a 4x4
     // block of constant color has the following pattern:
     // 0xFC, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, r, r, g, g, b, b, a, a
+    //
+    // Blocks that are more than one slice deep (such as 4x4x4) are not used, because a single slice
+    // of such a block cannot be copied.
     const GLColor kColor1                      = GLColor::magenta;
     const GLColor kColor2                      = GLColor(50, 70, 90, 110);
     const std::array<uint8_t, 16> kColorBlock1 = {
@@ -12425,35 +12428,37 @@ void ImageTestES3::nonZeroLevelAndSliceCompressedTest(
         0xFC,      0xFD,      0xFF,      0xFF,      0xFF,      0xFF,      0xFF,      0xFF,
         kColor2.R, kColor2.R, kColor2.G, kColor2.G, kColor2.B, kColor2.B, kColor2.A, kColor2.A};
 
-    std::vector<uint8_t> initialColor(kTextureSize * kTextureSize * kTextureSize / 4);
-    std::vector<uint8_t> initialOther(kTextureSize * kTextureSize * kTextureSize / 4);
+    std::vector<uint8_t> initialColor(kTextureSize * kTextureSize);
+    std::vector<uint8_t> initialOther(kTextureSize * kTextureSize * kTextureSize);
 
     for (size_t block = 0; block < initialColor.size(); block += kColorBlock1.size())
     {
         std::copy(kColorBlock1.begin(), kColorBlock1.end(), initialColor.begin() + block);
+    }
+    for (size_t block = 0; block < initialOther.size(); block += kColorBlock2.size())
+    {
         std::copy(kColorBlock2.begin(), kColorBlock2.end(), initialOther.begin() + block);
     }
 
-    constexpr uint32_t kExportLevel        = 3;
-    constexpr uint32_t kExportSlice        = 5;
-    constexpr uint32_t kExportLevelOffset  = kExportLevel - kBaseLevel;
-    constexpr uint32_t kExportAlignedSlice = kExportSlice - kExportSlice % 4;
+    constexpr uint32_t kExportLevel       = 3;
+    constexpr uint32_t kExportSlice       = 5;
+    constexpr uint32_t kExportLevelOffset = kExportLevel - kBaseLevel;
 
     GLTexture source;
     glBindTexture(GL_TEXTURE_3D, source);
 
     for (uint32_t level = 0; level < kMipLevels; level++)
     {
-        glCompressedTexImage3D(GL_TEXTURE_2D, kBaseLevel + level, GL_COMPRESSED_RGBA_ASTC_4x4x4_OES,
+        glCompressedTexImage3D(GL_TEXTURE_3D, kBaseLevel + level, GL_COMPRESSED_RGBA_ASTC_4x4,
                                kTextureSize >> level, kTextureSize >> level, kTextureSize >> level,
-                               0, initialColor.size() >> (level * 3), initialOther.data());
+                               0, initialOther.size() >> (level * 3), initialOther.data());
     }
     glCompressedTexSubImage3D(
-        GL_TEXTURE_2D, kExportLevel, 0, 0, kExportAlignedSlice, kTextureSize >> kExportLevelOffset,
-        kTextureSize >> kExportLevelOffset, 4, GL_COMPRESSED_RGBA_ASTC_4x4x4_OES,
+        GL_TEXTURE_3D, kExportLevel, 0, 0, kExportSlice, kTextureSize >> kExportLevelOffset,
+        kTextureSize >> kExportLevelOffset, 1, GL_COMPRESSED_RGBA_ASTC_4x4,
         kTextureSize * kTextureSize >> (kExportLevelOffset * 2), initialColor.data());
     glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_BASE_LEVEL, kBaseLevel);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, kBaseLevel + kMipLevels - 1);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAX_LEVEL, kBaseLevel + kMipLevels - 1);
 
     ASSERT_GL_NO_ERROR();
 
@@ -12473,8 +12478,8 @@ void ImageTestES3::nonZeroLevelAndSliceCompressedTest(
 
     // Note: target is already bound to GL_TEXTURE_2D and source is already bound to
     // GL_TEXTURE_3D, so the callbacks don't have to do that.
-    testTarget(target, initialColor[0], kTextureSize >> kExportLevelOffset);
-    verifySourceAfterTest(source, kExportLevel, kExportSlice, initialColor[0],
+    testTarget(target, kColor1, kTextureSize >> kExportLevelOffset);
+    verifySourceAfterTest(source, kExportLevel, kExportSlice, kColor1,
                           kTextureSize >> kExportLevelOffset, kTextureSize >> kExportLevelOffset);
 
     // Clean up
@@ -14124,6 +14129,8 @@ TEST_P(ImageTestES3, NonZeroLevelAndFaceCopySubTextureInvertedDst)
 // Export non-zero level, use as source of glCopyTextureCHROMIUM, compressed format
 TEST_P(ImageTestES3, NonZeroLevelCopyCompressedTextureSrc)
 {
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_CHROMIUM_copy_compressed_texture"));
+
     nonZeroLevelCompressedTest(
         [this](const GLTexture &target, GLColor initColor, uint32_t size) {
             // Copy into a texture
@@ -14147,6 +14154,8 @@ TEST_P(ImageTestES3, NonZeroLevelCopyCompressedTextureSrc)
 // Export non-zero level and slice, use as source of glCopyTextureCHROMIUM, compressed format
 TEST_P(ImageTestES3, NonZeroLevelAndSliceCopyCompressedTextureSrc)
 {
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_CHROMIUM_copy_compressed_texture"));
+
     nonZeroLevelAndSliceCompressedTest(
         [this](const GLTexture &target, GLColor initColor, uint32_t size) {
             // Copy into a texture
@@ -14171,6 +14180,8 @@ TEST_P(ImageTestES3, NonZeroLevelAndSliceCopyCompressedTextureSrc)
 // Export non-zero level and face, use as source of glCopyTextureCHROMIUM, compressed format
 TEST_P(ImageTestES3, NonZeroLevelAndFaceCopyCompressedTextureSrc)
 {
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled("GL_CHROMIUM_copy_compressed_texture"));
+
     nonZeroLevelAndFaceCompressedTest(
         [this](const GLTexture &target, GLColor initColor, uint32_t size) {
             // Copy into a texture
