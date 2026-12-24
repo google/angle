@@ -177,8 +177,16 @@ TEST_P(EGLContextASANTest, DestroyContextInUse)
         nextStep(Step::Thread1Draw);
         ASSERT_TRUE(waitForStep(Step::Thread0Delete));
 
-        EXPECT_EGL_TRUE(eglMakeCurrent(display, surface, surface, localContext));
-        EXPECT_EGL_SUCCESS();
+        // The handle is invalid after eglDestroyContext (EGL 1.5 section 3.7.2), so the system
+        // libEGL may generate EGL_BAD_CONTEXT.
+        if (eglMakeCurrent(display, surface, surface, localContext) == EGL_FALSE)
+        {
+            EXPECT_EGL_ERROR(EGL_BAD_CONTEXT);
+        }
+        else
+        {
+            EXPECT_EGL_SUCCESS();
+        }
 
         // Draw again. If the context has been inappropriately deleted in thread0 this will cause a
         // use-after-free error.

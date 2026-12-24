@@ -1999,8 +1999,8 @@ TEST_P(EGLContextSharingTestNoFixture, EglTerminateMultiThreaded)
 }
 
 // Test that eglDestoryContext() can be called multiple times on the same Context without causing
-// errors.
-TEST_P(EGLContextSharingTestNoFixture, EglDestoryContextManyTimesSameContext)
+// unexpected errors.
+TEST_P(EGLContextSharingTestNoFixture, EglDestroyContextManyTimesSameContext)
 {
     mOsWindow->initialize("EGLContextSharingTestNoFixture", kWidth, kHeight);
 
@@ -2102,12 +2102,16 @@ TEST_P(EGLContextSharingTestNoFixture, EglDestoryContextManyTimesSameContext)
 
         EXPECT_EGL_TRUE(eglMakeCurrent(mDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT));
 
-        // Destroy context 0 5 times while thread1 has it current.
+        // Destroy context 0 5 times while thread1 has it current.  The handle is invalid after the
+        // first call, so the other calls may generate EGL_BAD_CONTEXT.
         EXPECT_EGL_TRUE(eglDestroyContext(mDisplay, mContexts[0]));
-        EXPECT_EGL_TRUE(eglDestroyContext(mDisplay, mContexts[0]));
-        EXPECT_EGL_TRUE(eglDestroyContext(mDisplay, mContexts[0]));
-        EXPECT_EGL_TRUE(eglDestroyContext(mDisplay, mContexts[0]));
-        EXPECT_EGL_TRUE(eglDestroyContext(mDisplay, mContexts[0]));
+        for (int i = 0; i < 4; ++i)
+        {
+            if (eglDestroyContext(mDisplay, mContexts[0]) == EGL_FALSE)
+            {
+                EXPECT_EGL_ERROR(EGL_BAD_CONTEXT);
+            }
+        }
         mContexts[0] = EGL_NO_CONTEXT;
 
         eglDestroySurface(mDisplay, mSurface);
