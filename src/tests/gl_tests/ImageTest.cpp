@@ -4049,14 +4049,20 @@ TEST_P(ImageTest, SourceAHBTarget2DExternalCycleThroughYuvSourcesNoData)
     EXPECT_NE(ycbcrSource, nullptr);
     EXPECT_NE(ycbcrImage, EGL_NO_IMAGE_KHR);
 
-    // Create YCrCb source and image but without initial data
-    AHardwareBuffer *ycrcbSource;
-    EGLImageKHR ycrcbImage;
-    ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
-        2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cr8Cb8_420_SP, kDefaultAHBYUVUsage, kDefaultAttribs, {},
-        &ycrcbSource, &ycrcbImage));
-    EXPECT_NE(ycrcbSource, nullptr);
-    EXPECT_NE(ycrcbImage, EGL_NO_IMAGE_KHR);
+    // Create YCrCb source and image but without initial data.  This format is deprecated, and
+    // allocators are not required to support it.
+    const bool hasYCrCb = isAndroidHardwareBufferConfigurationSupported(
+        2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cr8Cb8_420_SP, kDefaultAHBYUVUsage);
+    AHardwareBuffer *ycrcbSource = nullptr;
+    EGLImageKHR ycrcbImage       = EGL_NO_IMAGE_KHR;
+    if (hasYCrCb)
+    {
+        ASSERT_NO_FATAL_FAILURE(createEGLImageAndroidHardwareBufferSource(
+            2, 2, 1, AHARDWAREBUFFER_FORMAT_Y8Cr8Cb8_420_SP, kDefaultAHBYUVUsage, kDefaultAttribs,
+            {}, &ycrcbSource, &ycrcbImage));
+        EXPECT_NE(ycrcbSource, nullptr);
+        EXPECT_NE(ycrcbImage, EGL_NO_IMAGE_KHR);
+    }
 
     // Create YV12 source and image but without initial data
     AHardwareBuffer *yv12Source;
@@ -4084,12 +4090,15 @@ TEST_P(ImageTest, SourceAHBTarget2DExternalCycleThroughYuvSourcesNoData)
     ASSERT_GL_NO_ERROR();
 
     // Bind YCrCb image
-    glEGLImageTargetTexture2DOES(GL_TEXTURE_EXTERNAL_OES, ycrcbImage);
-    // Draw while sampling should result in no EGL/GL errors
-    glUseProgram(mTextureExternalProgram);
-    glUniform1i(mTextureExternalUniformLocation, 0);
-    drawQuad(mTextureExternalProgram, "position", 0.5f);
-    ASSERT_GL_NO_ERROR();
+    if (hasYCrCb)
+    {
+        glEGLImageTargetTexture2DOES(GL_TEXTURE_EXTERNAL_OES, ycrcbImage);
+        // Draw while sampling should result in no EGL/GL errors
+        glUseProgram(mTextureExternalProgram);
+        glUniform1i(mTextureExternalUniformLocation, 0);
+        drawQuad(mTextureExternalProgram, "position", 0.5f);
+        ASSERT_GL_NO_ERROR();
+    }
 
     // Bind YV12 image
     glEGLImageTargetTexture2DOES(GL_TEXTURE_EXTERNAL_OES, yv12Image);
@@ -4102,8 +4111,11 @@ TEST_P(ImageTest, SourceAHBTarget2DExternalCycleThroughYuvSourcesNoData)
     // Clean up
     eglDestroyImageKHR(window->getDisplay(), ycbcrImage);
     destroyAndroidHardwareBuffer(ycbcrSource);
-    eglDestroyImageKHR(window->getDisplay(), ycrcbImage);
-    destroyAndroidHardwareBuffer(ycrcbSource);
+    if (hasYCrCb)
+    {
+        eglDestroyImageKHR(window->getDisplay(), ycrcbImage);
+        destroyAndroidHardwareBuffer(ycrcbSource);
+    }
     eglDestroyImageKHR(window->getDisplay(), yv12Image);
     destroyAndroidHardwareBuffer(yv12Source);
 }
