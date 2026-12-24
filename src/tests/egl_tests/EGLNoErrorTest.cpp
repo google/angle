@@ -20,17 +20,13 @@ class EGLNoErrorTest : public ANGLETest<>
 // off and on.
 TEST_P(EGLNoErrorTest, EnableDisable)
 {
-    if (IsEGLClientExtensionEnabled("EGL_ANGLE_no_error"))
-    {
-        eglSetValidationEnabledANGLE(EGL_FALSE);
-        eglSetValidationEnabledANGLE(EGL_TRUE);
-        EXPECT_EGL_ERROR(EGL_SUCCESS);
-    }
-    else
-    {
-        eglSetValidationEnabledANGLE(EGL_FALSE);
-        EXPECT_EGL_ERROR(EGL_BAD_ACCESS);
-    }
+    // The behavior of eglSetValidationEnabledANGLE is undefined if the extension is not exposed.
+    // With the system EGL, it can disable validation for all following tests in the process.
+    ANGLE_SKIP_TEST_IF(!IsEGLClientExtensionEnabled("EGL_ANGLE_no_error"));
+
+    eglSetValidationEnabledANGLE(EGL_FALSE);
+    eglSetValidationEnabledANGLE(EGL_TRUE);
+    EXPECT_EGL_ERROR(EGL_SUCCESS);
 }
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(EGLNoErrorTest);
