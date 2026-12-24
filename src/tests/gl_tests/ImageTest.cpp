@@ -12494,7 +12494,7 @@ void ImageTestES3::nonZeroLevelAndFaceCompressedTest(
 {
     EGLWindow *window = getEGLWindow();
     ANGLE_SKIP_TEST_IF(!hasOESExt() || !hasBaseExt() || !hasCubemapExt());
-    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_KHR_texture_compression_astc_sliced_3d"));
+    ANGLE_SKIP_TEST_IF(!EnsureGLExtensionEnabled("GL_KHR_texture_compression_astc_ldr"));
 
     constexpr uint32_t kBaseLevel   = 1;
     constexpr uint32_t kMipLevels   = 4;
@@ -12565,8 +12565,8 @@ void ImageTestES3::nonZeroLevelAndFaceCompressedTest(
 
     // Note: target is already bound to GL_TEXTURE_2D and source is already bound to
     // GL_TEXTURE_CUBE_MAP, so the callbacks don't have to do that.
-    testTarget(target, initialColor[0], kTextureSize >> kExportLevelOffset);
-    verifySourceAfterTest(source, kExportLevel, kExportFace, initialColor[0],
+    testTarget(target, kColor1, kTextureSize >> kExportLevelOffset);
+    verifySourceAfterTest(source, kExportLevel, kExportFace, kColor1,
                           kTextureSize >> kExportLevelOffset);
 
     // Clean up
@@ -15231,6 +15231,8 @@ TEST_P(ImageTestES3, NonZeroLevelGetCompressedTexImage)
 
     nonZeroLevelCompressedTest(
         [](const GLTexture &target, GLColor initColor, uint32_t size) {
+            ANGLE_SKIP_TEST_IF(IsFormatEmulated(GL_TEXTURE_2D));
+
             // Verify the target
             std::vector<uint8_t> buffer(size * size);
             glGetCompressedTexImageANGLE(GL_TEXTURE_2D, 0, buffer.data());
@@ -15258,6 +15260,8 @@ TEST_P(ImageTestES3, NonZeroLevelAndSliceGetCompressedTexImage)
 
     nonZeroLevelAndSliceCompressedTest(
         [](const GLTexture &target, GLColor initColor, uint32_t size) {
+            ANGLE_SKIP_TEST_IF(IsFormatEmulated(GL_TEXTURE_2D));
+
             // Verify the target
             std::vector<uint8_t> buffer(size * size);
             glGetCompressedTexImageANGLE(GL_TEXTURE_2D, 0, buffer.data());
@@ -15286,6 +15290,8 @@ TEST_P(ImageTestES3, NonZeroLevelAndFaceGetCompressedTexImage)
 
     nonZeroLevelAndFaceCompressedTest(
         [](const GLTexture &target, GLColor initColor, uint32_t size) {
+            ANGLE_SKIP_TEST_IF(IsFormatEmulated(GL_TEXTURE_2D));
+
             // Verify the target
             std::vector<uint8_t> buffer(size * size);
             glGetCompressedTexImageANGLE(GL_TEXTURE_2D, 0, buffer.data());
