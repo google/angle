@@ -1254,7 +1254,6 @@
 40096826 PIXEL6 VULKAN : PointSpritesTest.PointSpriteAlternatingDrawTypes/* = SKIP
 40096826 PIXEL6 VULKAN : PointSpritesTest.PointWithoutAttributesCompliance/* = SKIP
 40096826 PIXEL6 VULKAN : PointSpritesTest.UsingPointCoordInsideFunction/* = SKIP
-40096826 PIXEL6 VULKAN : ProgramInterfaceTestES31.ReloadFromCacheShouldNotCrash/* = SKIP
 40096826 PIXEL6 VULKAN : ShaderStorageBufferTest31.CompoundAssignmentOperator/* = SKIP
 40096826 PIXEL6 VULKAN : Texture2DTest.TexStorageWithPBOMiddlePixelDifferent/* = SKIP
 40096826 PIXEL6 VULKAN : TransformFeedbackTestES32.* = SKIP
@@ -2743,7 +2742,6 @@
 42266649 MALIG710 VULKAN : ImageTestES3.SourceAHBMipTarget2DMipGenerateMipmap/* = SKIP
 42266649 MALIG710 VULKAN : PixelLocalStorageTest.DrawStateReset/* = SKIP
 42266649 MALIG710 VULKAN : PixelLocalStorageTestES31.DrawStateReset/* = SKIP
-42266649 MALIG710 VULKAN : ProgramInterfaceTestES31.ReloadFromCacheShouldNotCrash/* = SKIP
 
 // MaliG710 non-crash failures:
 42266649 MALIG710 VULKAN : ExternalBufferTestES31.BufferSubData/* = SKIP

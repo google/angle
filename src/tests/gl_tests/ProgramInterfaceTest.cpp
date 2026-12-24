@@ -1412,6 +1412,12 @@ TEST_P(ProgramInterfaceTestES31, ReloadFromCacheShouldNotCrash)
     // on d3d backend. http://anglebug.com/40644618
     ANGLE_SKIP_TEST_IF(IsD3D11());
 
+    // Check SSBO support
+    GLint numSupported;
+    glGetIntegerv(GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS, &numSupported);
+    EXPECT_GL_NO_ERROR();
+    ANGLE_SKIP_TEST_IF(numSupported < 1);
+
     constexpr char kVS[] = R"(#version 310 es
 #extension GL_ANGLE_multi_draw : require
 precision highp int;
