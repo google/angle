@@ -3588,6 +3588,9 @@ TEST_P(EGLSurfaceTest, DestroyAndRecreateWhileCurrent)
 // overflowed the unlocked tail call storage.
 TEST_P(EGLSurfaceTest, CreateMultiWindowsSurfaceNoDestroy)
 {
+    // All OSWindows share one native window on Android, which can only have one EGLSurface.
+    ANGLE_SKIP_TEST_IF(IsAndroid());
+
     initializeDisplay();
 
     // Initialize and create multi RGBA8 window surfaces
