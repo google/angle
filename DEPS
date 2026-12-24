@@ -929,7 +929,7 @@ deps = {
   },
 
   'third_party/EGL-Registry/src': {
-    'url': Var('chromium_git') + '/external/github.com/KhronosGroup/EGL-Registry@7dea2ed79187cd13f76183c4b9100159b9e3e071',
+    'url': Var('chromium_git') + '/external/github.com/KhronosGroup/EGL-Registry@aa39a34729e6d20b0b982e279c351976a5c91075',
     'condition': 'not build_with_chromium',
   },
 

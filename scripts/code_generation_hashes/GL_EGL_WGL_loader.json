@@ -12,7 +12,7 @@
   "src/libEGL/egl_loader_autogen.h":
     "d9f87a3da91ceae63b843fa06a0bf4f0",
   "third_party/EGL-Registry/src/api/egl.xml":
-    "2056d54ea07156f1988ca1366bdee21a",
+    "0ca3d8d6a13aaa65512fc2ebabb297d1",
   "third_party/OpenCL-Docs/src/xml/cl.xml":
     "3c93f136de5049f4d9eca8240df1a025",
   "third_party/OpenGL-Registry/src/xml/gl.xml":
