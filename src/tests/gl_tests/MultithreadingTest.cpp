@@ -3443,12 +3443,25 @@ void main()
 
             // Both ASTC 4x4 and BPTC have 1 byte per pixel.  The textures' contents are arbitrary
             // but distinct.
+            //
+            // Arbitrary bytes are often invalid ASTC blocks, which may be decoded as NaN.  Use a
+            // block that is valid in both formats instead:
+            //
+            // - ASTC: An LDR void-extent block, which has one constant color.  Bytes 0-7 are the
+            //   header; the 0xFF bytes mean that there are no extent coordinates.  Bytes 8-15 are
+            //   the color as 16-bit UNORM RGBA, so the last two bytes are the alpha (1.0).
+            // - BPTC: The lowest set bit of byte 0 (0xFC) selects mode 2 (here with partition 63).
+            //   This mode has no alpha bits, so alpha is 255.  The bits that are the ASTC header
+            //   make red at least 247.
+            const uint8_t gray                  = static_cast<uint8_t>(50 + i * 20);
+            const std::array<uint8_t, 16> block = {0xFC, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                                                   gray, gray, gray, gray, gray, gray, 0xFF, 0xFF};
             textureData[i].resize(kTexSize * kTexSize);
             for (int y = 0; y < kTexSize; ++y)
             {
                 for (int x = 0; x < kTexSize; ++x)
                 {
-                    textureData[i][y * kTexSize + x] = (i * 50 + y + x) % 255;
+                    textureData[i][y * kTexSize + x] = block[x % block.size()];
                 }
             }
         }
@@ -3520,7 +3533,7 @@ void main()
 
         for (uint32_t x = 0; x < 8; ++x)
         {
-            // The compressed data is gibberish, just ensure it's not all black.
+            // ASTC and BPTC decode the block to different colors, just ensure it's not all black.
             EXPECT_PIXEL_NE(x * w / 8, h / 4, 0, 0, 0, 0);
         }
         ASSERT_GL_NO_ERROR();
