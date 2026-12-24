@@ -448,6 +448,10 @@ angle::Result TextureGL::allocateTexStorage(const gl::Context *context,
     if (nativegl::UseTexImage2D(type))
     {
         ASSERT(size.depth == 1);
+        // glTexStorage2D is core in ES 3.0, but ES 2.0 drivers only have it through
+        // GL_EXT_texture_storage.  As in copyBetweenNativeLevels(), fail without it.
+        ANGLE_CHECK(contextGL, functions->texStorage2D != nullptr,
+                    "Virtualizing the mipchain requires glTexStorage2D.", GL_INVALID_OPERATION);
         ANGLE_GL_TRY_ALWAYS_CHECK(
             context, functions->texStorage2D(ToGLenum(type), static_cast<GLsizei>(levels),
                                              internalFormat, size.width, size.height));
@@ -555,13 +559,19 @@ angle::Result TextureGL::copyBetweenNativeLevels(const gl::Context *context,
 {
     const FunctionsGL *functions      = GetFunctionsGL(context);
     const angle::FeaturesGL &features = GetFeaturesGL(context);
-    ASSERT(functions->copyImageSubData != nullptr);
 
     const gl::Extents &size = dstVLevel.size;
     if (size.empty())
     {
         return angle::Result::Continue;
     }
+
+    // glCopyImageSubData is core in ES 3.2, but older drivers may only have it through
+    // GL_EXT_copy_image or GL_OES_copy_image, or not at all.  The workaround stays enabled without
+    // it, since redefining native levels in place is what triggers the driver bugs, so fail the
+    // copy instead.  On hardened contexts (such as WebGL contexts), this error loses the context.
+    ANGLE_CHECK(GetImplAs<ContextGL>(context), functions->copyImageSubData != nullptr,
+                "Virtualizing the mipchain requires glCopyImageSubData.", GL_INVALID_OPERATION);
 
     // Make sure that ContextGL::flush() submits the copy.
     GetImplAs<ContextGL>(context)->markWorkSubmitted();
