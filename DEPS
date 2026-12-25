@@ -57,7 +57,7 @@ vars = {
   'checkout_angle_partition_alloc': False,
 
   # Version of Chromium our Chromium-based DEPS are mirrored from.
-  'chromium_revision': '1991bd349bbc3486f4d2293c847020374f0857d8',
+  'chromium_revision': '129cd9d701df4949bc6b7680ba453aa719590552',
   # We never want to checkout chromium,
   # but need a dummy DEPS entry for the autoroller
   'dummy_checkout_chromium': False,
@@ -646,7 +646,7 @@ deps = {
   },
 
   'buildtools': {
-    'url': Var('chromium_git') + '/chromium/src/buildtools.git@ecb65257e61cd0fd2e61dac99b6a7c45c78b8221',
+    'url': Var('chromium_git') + '/chromium/src/buildtools.git@25201e9238718f26e754f3368b4bafb5abc9b26a',
     'condition': 'not build_with_chromium',
   },
 
@@ -689,7 +689,7 @@ deps = {
   },
 
   'testing': {
-    'url': '{chromium_git}/chromium/src/testing@914192a3c169be521e9308f58275e91383735fbd',
+    'url': '{chromium_git}/chromium/src/testing@6a62bc5e3588aea0ce38e548f1c18f22e8d278c9',
     'condition': 'not build_with_chromium',
   },
 
@@ -1180,7 +1180,7 @@ deps = {
    },
 
   'third_party/libc++/src': {
-    'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project/libcxx.git@234fc0b094be6264c6a73354e21a93ac1f47802f',
+    'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project/libcxx.git@bddfe33b16bde4d9834a00404eb1bb86cb3766ab',
     'condition': 'not build_with_chromium',
   },
 
@@ -1190,7 +1190,7 @@ deps = {
   },
 
   'third_party/llvm-libc/src': {
-    'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project/libc.git@4bbb96cca748dc9513509e43a80a340d8a416a72',
+    'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project/libc.git@d6259ed46ad16de349f5ad1d718e13ae1f08d40e',
     'condition': 'not build_with_chromium',
   },
 
@@ -1477,7 +1477,7 @@ deps = {
   },
 
   'tools/perf': {
-    'url': Var('chromium_git') + '/chromium/src/tools/perf@f1b8b8caf111145059295fc9215f6137a217aba2',
+    'url': Var('chromium_git') + '/chromium/src/tools/perf@aa64a39e5be83b07c4ac38b8989a34516f5ddf84',
     'condition': 'not build_with_chromium',
   },
 
