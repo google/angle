@@ -12,7 +12,7 @@
 
 #include "GLSLANG/ShaderLang.h"
 #include "angle_gl.h"
-#include "common/unsafe_buffers.h"
+#include "common/span.h"
 #include "gtest/gtest.h"
 
 TEST(APITest, CompareShBuiltInResources)
@@ -25,7 +25,7 @@ TEST(APITest, CompareShBuiltInResources)
     memset(&b_resources, 77, sizeof(b_resources));
     sh::InitBuiltInResources(&b_resources);
 
-    ANGLE_UNSAFE_TODO(EXPECT_TRUE(memcmp(&a_resources, &b_resources, sizeof(a_resources)) == 0));
+    EXPECT_EQ(angle::byte_span_from_ref(a_resources), angle::byte_span_from_ref(b_resources));
 }
 
 // Test that the samplers extracted from structs in GLSL and ESSL output are named after a hash of

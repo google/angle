@@ -11,11 +11,13 @@
 #include "common/unsafe_buffers.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
+#include <string_view>
 
 #include "common/PackedEnums.h"
 #include "common/platform.h"
-#include "common/string_utils.h"
+#include "common/span.h"
 #include "gpu_info_util/SystemInfo.h"
 #include "test_expectations/GPUTestConfig.h"
 #include "util/EGLWindow.h"
@@ -273,13 +275,13 @@ GLColor::GLColor(const Vector4 &floatColor)
 
 GLColor::GLColor(GLuint colorValue) : R(0), G(0), B(0), A(0)
 {
-    ANGLE_UNSAFE_TODO(memcpy(&R, &colorValue, sizeof(GLuint)));
+    byte_span_from_ref(*this).copy_from(byte_span_from_ref(colorValue));
 }
 
 GLuint GLColor::asUint() const
 {
     GLuint uint = 0;
-    ANGLE_UNSAFE_TODO(memcpy(&uint, &R, sizeof(GLuint)));
+    byte_span_from_ref(uint).copy_from(byte_span_from_ref(*this));
     return uint;
 }
 
@@ -456,14 +458,14 @@ TestPlatformContext gPlatformContext;
 // After a fixed number of iterations we reset the test window. This works around some driver bugs.
 constexpr uint32_t kWindowReuseLimit = 50;
 
-constexpr char kUseConfig[]                      = "--use-config=";
-constexpr char kReuseDisplays[]                  = "--reuse-displays";
-constexpr char kEnableANGLEPerTestCaptureLabel[] = "--angle-per-test-capture-label";
-constexpr char kBatchId[]                        = "--batch-id=";
-constexpr char kDelayTestStart[]                 = "--delay-test-start=";
-constexpr char kRenderDoc[]                      = "--renderdoc";
-constexpr char kNoRenderDoc[]                    = "--no-renderdoc";
-constexpr char kAlwaysShowWindow[]               = "--always-show-window";
+constexpr std::string_view kUseConfig                      = "--use-config=";
+constexpr std::string_view kReuseDisplays                  = "--reuse-displays";
+constexpr std::string_view kEnableANGLEPerTestCaptureLabel = "--angle-per-test-capture-label";
+constexpr std::string_view kBatchId                        = "--batch-id=";
+constexpr std::string_view kDelayTestStart                 = "--delay-test-start=";
+constexpr std::string_view kRenderDoc                      = "--renderdoc";
+constexpr std::string_view kNoRenderDoc                    = "--no-renderdoc";
+constexpr std::string_view kAlwaysShowWindow               = "--always-show-window";
 
 void SetupEnvironmentVarsForCaptureReplay()
 {
@@ -483,7 +485,7 @@ int GetTestStartDelaySeconds()
     return gTestStartDelaySeconds;
 }
 
-void SetTestStartDelay(const char *testStartDelay)
+void SetTestStartDelay(const std::string &testStartDelay)
 {
     gTestStartDelaySeconds = std::stoi(testStartDelay);
 }
@@ -526,10 +528,14 @@ testing::AssertionResult AssertEGLEnumsEqual(const char *lhsExpr,
 
 void *ANGLETestBase::operator new(size_t size)
 {
-    void *ptr = malloc(size ? size : size + 1);
+    const size_t allocSize = size ? size : 1;
+    void *ptr              = malloc(allocSize);
+    ASSERT(ptr != nullptr);
     // Initialize integer primitives to large positive values to avoid tests relying
     // on the assumption that primitives (e.g. GLuint) would be zero-initialized.
-    ANGLE_UNSAFE_TODO(memset(ptr, 0x7f, size));
+    // SAFETY: malloc allocated `allocSize` bytes at `ptr`.
+    const Span<uint8_t> bytes = ANGLE_UNSAFE_BUFFERS(Span(static_cast<uint8_t *>(ptr), allocSize));
+    std::ranges::fill(bytes, uint8_t{0x7f});
     return ptr;
 }
 
@@ -2008,43 +2014,47 @@ void ANGLEProcessTestArgs(int *argc, char *argv[])
 {
     testing::AddGlobalTestEnvironment(new ANGLETestEnvironment());
 
-    for (int argIndex = 1; argIndex < *argc; argIndex++)
+    if (*argc <= 1)
     {
-        if (ANGLE_UNSAFE_TODO(strncmp(argv[argIndex], kUseConfig, strlen(kUseConfig))) == 0)
+        return;
+    }
+
+    // SAFETY: Callers pass main()'s `argc`/`argv` unchanged, so `argv` holds `*argc`
+    // pointers to NUL-terminated strings.
+    const Span<char *const> args = ANGLE_UNSAFE_BUFFERS(Span(argv, static_cast<size_t>(*argc)));
+    for (const char *rawArg : args.subspan(1))
+    {
+        const std::string_view arg(rawArg);
+        if (arg.starts_with(kUseConfig))
         {
-            SetSelectedConfig(ANGLE_UNSAFE_TODO(argv[argIndex] + strlen(kUseConfig)));
+            SetSelectedConfig(arg.substr(kUseConfig.size()));
         }
-        else if (ANGLE_UNSAFE_TODO(
-                     strncmp(argv[argIndex], kReuseDisplays, strlen(kReuseDisplays))) == 0)
+        else if (arg.starts_with(kReuseDisplays))
         {
             gReuseDisplays = true;
         }
-        else if (ANGLE_UNSAFE_TODO(strncmp(argv[argIndex], kBatchId, strlen(kBatchId))) == 0)
+        else if (arg.starts_with(kBatchId))
         {
             // Enable display reuse when running under --bot-mode.
             gReuseDisplays = true;
         }
-        else if (ANGLE_UNSAFE_TODO(strncmp(argv[argIndex], kEnableANGLEPerTestCaptureLabel,
-                                           strlen(kEnableANGLEPerTestCaptureLabel))) == 0)
+        else if (arg.starts_with(kEnableANGLEPerTestCaptureLabel))
         {
             gEnableANGLEPerTestCaptureLabel = true;
         }
-        else if (ANGLE_UNSAFE_TODO(
-                     strncmp(argv[argIndex], kDelayTestStart, strlen(kDelayTestStart))) == 0)
+        else if (arg.starts_with(kDelayTestStart))
         {
-            SetTestStartDelay(ANGLE_UNSAFE_TODO(argv[argIndex] + strlen(kDelayTestStart)));
+            SetTestStartDelay(std::string(arg.substr(kDelayTestStart.size())));
         }
-        else if (ANGLE_UNSAFE_TODO(strncmp(argv[argIndex], kRenderDoc, strlen(kRenderDoc))) == 0)
+        else if (arg.starts_with(kRenderDoc))
         {
             gEnableRenderDocCapture = true;
         }
-        else if (ANGLE_UNSAFE_TODO(strncmp(argv[argIndex], kNoRenderDoc, strlen(kNoRenderDoc))) ==
-                 0)
+        else if (arg.starts_with(kNoRenderDoc))
         {
             gEnableRenderDocCapture = false;
         }
-        // SAFETY: argIndex is less than *argc, the number of elements in argv.
-        else if (BeginsWith(ANGLE_UNSAFE_BUFFERS(argv[argIndex]), kAlwaysShowWindow))
+        else if (arg.starts_with(kAlwaysShowWindow))
         {
             gAlwaysShowWindow = true;
         }

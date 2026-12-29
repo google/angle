@@ -57,33 +57,38 @@ TEST(HashUtilsTest, StreamingHasher)
     uint32_t test = 0;
     hasher.Update(&test, 0);
 
+    const auto getDigest = [&hasher]() {
+        // SAFETY: StreamingHasher::Digest() returns a pointer to its kHashSize-byte digest.
+        return ANGLE_UNSAFE_BUFFERS(Span(hasher.Digest(), kHashSize));
+    };
+
     // Feed in the header and get intermediate hash
     hasher.Update(header.data(), header.size());
-    ANGLE_UNSAFE_TODO(memcpy(intermediateHash.data(), hasher.Digest(), kHashSize));
+    Span(intermediateHash).copy_from(getDigest());
     EXPECT_NE(hash, intermediateHash);
     hash = intermediateHash;
 
     // Feed in the body and get intermediate hash
     hasher.Update(body.data(), body.size());
-    ANGLE_UNSAFE_TODO(memcpy(intermediateHash.data(), hasher.Digest(), kHashSize));
+    Span(intermediateHash).copy_from(getDigest());
     EXPECT_NE(hash, intermediateHash);
     hash = intermediateHash;
 
     // Feed in the footer and get intermediate hash
     hasher.Update(footer.data(), footer.size());
-    ANGLE_UNSAFE_TODO(memcpy(intermediateHash.data(), hasher.Digest(), kHashSize));
+    Span(intermediateHash).copy_from(getDigest());
     EXPECT_NE(hash, intermediateHash);
     hash = intermediateHash;
 
     // Feed in the chunkIndex and get intermediate hash
     angle::UpdateHashWithValue(hasher, chunkIndex);
-    ANGLE_UNSAFE_TODO(memcpy(intermediateHash.data(), hasher.Digest(), kHashSize));
+    Span(intermediateHash).copy_from(getDigest());
     EXPECT_NE(hash, intermediateHash);
     hash = intermediateHash;
 
     // Feed in the version and get final hash
     angle::UpdateHashWithValue(hasher, version);
-    ANGLE_UNSAFE_TODO(memcpy(intermediateHash.data(), hasher.Digest(), kHashSize));
+    Span(intermediateHash).copy_from(getDigest());
     EXPECT_NE(hash, intermediateHash);
     hash = intermediateHash;
 }

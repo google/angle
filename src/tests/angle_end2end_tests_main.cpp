@@ -4,6 +4,9 @@
 // found in the LICENSE file.
 //
 
+#include <string_view>
+
+#include "common/span.h"
 #include "common/unsafe_buffers.h"
 #include "gtest/gtest.h"
 #if defined(ANGLE_HAS_RAPIDJSON)
@@ -24,13 +27,16 @@ void RegisterContextCompatibilityTests();
 
 namespace
 {
-bool HasArg(int argc, char **argv, const char *arg)
+bool HasArg(angle::Span<const char *const> args, std::string_view arg)
 {
-    for (int i = 1; i < argc; ++i)
+    if (!args.empty())
     {
-        if (ANGLE_UNSAFE_TODO(strstr(argv[i], arg)) != nullptr)
+        for (const char *currentArg : args.subspan(1))
         {
-            return true;
+            if (std::string_view(currentArg).find(arg) != std::string_view::npos)
+            {
+                return true;
+            }
         }
     }
     return false;
@@ -39,8 +45,11 @@ bool HasArg(int argc, char **argv, const char *arg)
 
 int main(int argc, char **argv)
 {
-    if (!HasArg(argc, argv, "--list-tests") && !HasArg(argc, argv, "--gtest_list_tests") &&
-        HasArg(argc, argv, "--use-gl"))
+    // SAFETY: main() passes `argv` with `argc` pointers to NUL-terminated strings.
+    const angle::Span<const char *const> args =
+        ANGLE_UNSAFE_BUFFERS(angle::Span(argv, static_cast<size_t>(argc)));
+    if (!HasArg(args, "--list-tests") && !HasArg(args, "--gtest_list_tests") &&
+        HasArg(args, "--use-gl"))
     {
         std::cerr << "--use-gl isn't supported by end2end tests - use the GN arg instead: "
                      "angle_test_enable_system_egl=true\n";

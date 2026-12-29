@@ -8,13 +8,13 @@
 //
 
 #include "ANGLEPerfTest.h"
-#include "common/unsafe_buffers.h"
 
 #include <sstream>
 #include <vector>
 
 #include "common/debug.h"
 #include "common/span.h"
+#include "test_utils/ANGLETest.h"
 #include "test_utils/draw_call_perf_utils.h"
 
 using namespace angle;
@@ -320,14 +320,21 @@ void MapBufferRangeBenchmark::drawBenchmark()
 
     const auto &params = GetParam();
 
+    const Span<const uint8_t> vertexSlice = Span(mVertexData)
+                                                .subspan(static_cast<size_t>(params.updateOffset),
+                                                         static_cast<size_t>(params.updateSize));
+
     for (unsigned int it = 0; it < params.iterationsPerStep; it++)
     {
         if (params.updateSize > 0)
         {
-            void *mapPtr = glMapBufferRange(GL_ARRAY_BUFFER, params.updateOffset, params.updateSize,
-                                            params.access);
-            ANGLE_UNSAFE_TODO(
-                memcpy(mapPtr, mVertexData.data() + params.updateOffset, params.updateSize));
+            const Span<uint8_t> mapped = MapBufferRange<uint8_t>(
+                GL_ARRAY_BUFFER, params.updateOffset, params.updateSize, params.access);
+            if (mapped.empty())
+            {
+                FAIL() << "glMapBufferRange returned null";
+            }
+            mapped.copy_from(vertexSlice);
             glUnmapBuffer(GL_ARRAY_BUFFER);
         }
 

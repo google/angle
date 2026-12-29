@@ -8,9 +8,11 @@
 #ifndef ANGLE_TESTS_TESTUTILS_VULKANHELPER_H_
 #define ANGLE_TESTS_TESTUTILS_VULKANHELPER_H_
 
+#include <cstdint>
 #include <mutex>
 
 #include "common/angleutils.h"
+#include "common/span.h"
 #include "common/vulkan/vk_headers.h"
 #include "test_utils/ANGLETest.h"
 #include "vulkan/vulkan_fuchsia_ext.h"
@@ -147,8 +149,7 @@ class VulkanHelper
                      VkFormat imageFormat,
                      VkOffset3D imageOffset,
                      VkExtent3D imageExtent,
-                     const void *pixels,
-                     size_t pixelsSize);
+                     Span<const uint8_t> pixels);
 
     // Copies pixels out of an image. Currently only VK_FORMAT_R8G8B8A8_UNORM
     // and VK_FORMAT_B8G8R8A8_UNORM formats are supported.
@@ -157,8 +158,7 @@ class VulkanHelper
                     VkFormat srcImageFormat,
                     VkOffset3D imageOffset,
                     VkExtent3D imageExtent,
-                    void *pixels,
-                    size_t pixelsSize);
+                    Span<uint8_t> pixels);
 
     bool useUnifiedImageLayouts() const { return mHasUnifiedImageLayouts; }
 

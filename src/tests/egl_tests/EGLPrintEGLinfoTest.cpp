@@ -11,6 +11,7 @@
 #include "common/unsafe_buffers.h"
 
 #include <array>
+#include <fstream>
 #include <string_view>
 
 #include "common/string_utils.h"
@@ -166,12 +167,9 @@ TEST_P(EGLPrintEGLinfoTest, PrintGLInfo)
     const std::string artifactPath = testSuite->reserveTestArtifactPath(fname);
 
     {
-        std::vector<uint8_t> jsonData = json.getData();
-
-        FILE *fp = fopen(artifactPath.c_str(), "wb");
-        ASSERT(fp);
-        ANGLE_UNSAFE_TODO(fwrite(jsonData.data(), sizeof(uint8_t), jsonData.size(), fp));
-        fclose(fp);
+        std::ofstream out(artifactPath, std::ios::binary);
+        ASSERT_TRUE(out.is_open());
+        out << json.data();
     }
 #endif  // defined(ANGLE_HAS_RAPIDJSON)
 }

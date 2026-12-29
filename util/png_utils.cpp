@@ -6,14 +6,11 @@
 // png_utils: Wrapper around libpng.
 //
 
-#ifdef UNSAFE_BUFFERS_BUILD
-#    pragma allow_unsafe_libc_calls
-#endif
-
 #include "util/png_utils.h"
 
-#include <array>
-#include <cstring>
+#include <cstdio>
+#include <iostream>
+#include <string>
 
 #include <png.h>
 
@@ -52,7 +49,7 @@ bool SavePNGRGB(const char *fileName,
     ScopedFILE fp(fopen(fileName, "wb"));
     if (!fp.get())
     {
-        fprintf(stderr, "Error opening '%s'.\n", fileName);
+        std::cerr << "Error opening '" << fileName << "'.\n";
         return false;
     }
 
@@ -71,6 +68,10 @@ bool SavePNGRGB(const char *fileName,
         return false;
     }
 
+    // Declare title buffers before setjmp() so longjmp() never bypasses their destructors.
+    std::string mutableKey("Title");
+    std::string mutableText(title != nullptr ? title : "");
+
     if (setjmp(png_jmpbuf(writeStruct)))
     {
         fp.close();
@@ -86,14 +87,9 @@ bool SavePNGRGB(const char *fileName,
                  PNG_COMPRESSION_TYPE_BASE, PNG_FILTER_TYPE_BASE);
 
     // Set title
-    if (title != nullptr && strlen(title) > 0)
+    if (!mutableText.empty())
     {
-        std::array<char, 50> mutableKey = {};
-        strcpy(mutableKey.data(), "Title");
-        std::array<char, 200> mutableText = {};
-        strncpy(mutableText.data(), title, 199);
-
-        png_text titleText;
+        png_text titleText    = {};
         titleText.compression = PNG_TEXT_COMPRESSION_NONE;
         titleText.key         = mutableKey.data();
         titleText.text        = mutableText.data();

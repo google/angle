@@ -8,12 +8,12 @@
 // tests by platform, so we skip unsupported configs.
 
 #include "test_utils/angle_test_instantiate.h"
-#include "common/unsafe_buffers.h"
 
 #include <algorithm>
-#include <array>
 #include <iostream>
 #include <map>
+#include <string>
+#include <string_view>
 
 #include "angle_gl.h"
 #include "common/base/anglebase/no_destructor.h"
@@ -177,8 +177,11 @@ ParamAvailabilityCache &GetAvailabilityCache()
     return **sParamAvailabilityCache;
 }
 
-constexpr size_t kMaxConfigNameLen = 100;
-std::array<char, kMaxConfigNameLen> gSelectedConfig;
+std::string &GetSelectedConfig()
+{
+    static base::NoDestructor<std::string> sSelectedConfig;
+    return *sSelectedConfig;
+}
 }  // namespace
 
 bool gEnableANGLEPerTestCaptureLabel = false;
@@ -191,7 +194,7 @@ bool gEnableRenderDocCapture = false;
 
 bool IsConfigSelected()
 {
-    return gSelectedConfig[0] != 0;
+    return !GetSelectedConfig().empty();
 }
 
 #if !defined(ANGLE_PLATFORM_APPLE)
@@ -730,7 +733,7 @@ bool IsPlatformAvailable(const PlatformParameters &param)
         {
             std::stringstream strstr;
             strstr << param;
-            if (strstr.str() == std::string(gSelectedConfig.data()))
+            if (strstr.str() == GetSelectedConfig())
             {
                 result = true;
             }
@@ -788,10 +791,9 @@ std::vector<std::string> GetAvailableTestPlatformNames()
     return platformNames;
 }
 
-void SetSelectedConfig(const char *selectedConfig)
+void SetSelectedConfig(std::string_view selectedConfig)
 {
-    gSelectedConfig.fill(0);
-    ANGLE_UNSAFE_TODO(strncpy(gSelectedConfig.data(), selectedConfig, kMaxConfigNameLen - 1));
+    GetSelectedConfig() = std::string(selectedConfig);
 }
 
 GLESDriverType GetDriverTypeFromString(const char *driverName, GLESDriverType defaultDriverType)
@@ -801,18 +803,18 @@ GLESDriverType GetDriverTypeFromString(const char *driverName, GLESDriverType de
         return defaultDriverType;
     }
 
-    if (ANGLE_UNSAFE_TODO(strcmp(driverName, "angle")) == 0)
+    const std::string_view driver(driverName);
+    if (driver == "angle")
     {
         return GLESDriverType::AngleEGL;
     }
 
-    if (ANGLE_UNSAFE_TODO(strcmp(driverName, "angle-vulkan-secondaries")) == 0)
+    if (driver == "angle-vulkan-secondaries")
     {
         return GLESDriverType::AngleVulkanSecondariesEGL;
     }
 
-    if (ANGLE_UNSAFE_TODO(strcmp(driverName, "native")) == 0 ||
-        ANGLE_UNSAFE_TODO(strcmp(driverName, "system")) == 0)
+    if (driver == "native" || driver == "system")
     {
         if (IsWindows())
         {
@@ -824,7 +826,7 @@ GLESDriverType GetDriverTypeFromString(const char *driverName, GLESDriverType de
         }
     }
 
-    ANGLE_UNSAFE_TODO(printf("Unknown driver type: %s\n", driverName));
+    std::cout << "Unknown driver type: " << driver << "\n";
     exit(EXIT_FAILURE);
 }
 }  // namespace angle

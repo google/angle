@@ -14,6 +14,7 @@
 #include "common/debug.h"
 #include "common/hash_containers.h"
 #include "common/platform.h"
+#include "common/span.h"
 #include "common/string_utils.h"
 #include "common/system_utils.h"
 #include "util/Timer.h"
@@ -25,6 +26,8 @@
 #include <array>
 #include <format>
 #include <fstream>
+#include <iostream>
+#include <string_view>
 #include <unordered_map>
 
 #include <gtest/gtest.h>
@@ -50,10 +53,10 @@ constexpr char kTestTimeoutArg[]      = "--test-timeout";
 constexpr char kDisableCrashHandler[] = "--disable-crash-handler";
 constexpr char kIsolatedOutDir[]      = "--isolated-outdir";
 
-constexpr char kStartedTestString[] = "[ RUN      ] ";
-constexpr char kPassedTestString[]  = "[       OK ] ";
-constexpr char kFailedTestString[]  = "[  FAILED  ] ";
-constexpr char kSkippedTestString[] = "[  SKIPPED ] ";
+constexpr std::string_view kStartedTestString = "[ RUN      ] ";
+constexpr std::string_view kPassedTestString  = "[       OK ] ";
+constexpr std::string_view kFailedTestString  = "[  FAILED  ] ";
+constexpr std::string_view kSkippedTestString = "[  SKIPPED ] ";
 
 constexpr char kArtifactsFakeTestName[] = "TestArtifactsFakeTest";
 
@@ -384,7 +387,7 @@ TestIdentifier GetTestIdentifier(const testing::TestInfo &testInfo)
 
 bool IsTestDisabled(const testing::TestInfo &testInfo)
 {
-    return ANGLE_UNSAFE_TODO(::strstr(testInfo.name(), "DISABLED_")) == testInfo.name();
+    return std::string_view(testInfo.name()).starts_with("DISABLED_");
 }
 
 using TestIdentifierFilter = std::function<bool(const TestIdentifier &id)>;
@@ -1197,7 +1200,11 @@ TestSuite::TestSuite(int *argc, char **argv, std::function<void()> registerTests
         exit(EXIT_FAILURE);
     }
 
-    mTestExecutableName = argv[0];
+    // SAFETY: Callers pass main()'s `argc`/`argv` unchanged, so `argv` holds `*argc`
+    // pointers to NUL-terminated strings. `parseSingleArg` only shrinks `*argc` and
+    // shifts elements in place within this range.
+    const Span<char *> args = ANGLE_UNSAFE_BUFFERS(Span(argv, static_cast<size_t>(*argc)));
+    mTestExecutableName     = args[0];
 
     for (int argIndex = 1; argIndex < *argc;)
     {
@@ -1206,20 +1213,20 @@ TestSuite::TestSuite(int *argc, char **argv, std::function<void()> registerTests
             continue;
         }
 
-        if (ANGLE_UNSAFE_TODO(strstr(argv[argIndex], "--gtest_filter=")) ==
-            ANGLE_UNSAFE_TODO(argv[argIndex]))
+        const std::string_view arg(args[argIndex]);
+        if (arg.starts_with("--gtest_filter="))
         {
             filterArgIndex = argIndex;
         }
         else
         {
             // Don't include disabled tests in test lists unless the user asks for them.
-            if (ANGLE_UNSAFE_TODO(strcmp("--gtest_also_run_disabled_tests", argv[argIndex])) == 0)
+            if (arg == "--gtest_also_run_disabled_tests")
             {
                 alsoRunDisabledTests = true;
             }
 
-            mChildProcessArgs.push_back(ANGLE_UNSAFE_TODO(argv[argIndex]));
+            mChildProcessArgs.emplace_back(arg);
         }
         ++argIndex;
     }
@@ -1697,22 +1704,22 @@ bool TestSuite::finishProcess(ProcessInfo *processInfo)
             if (startPos != std::string::npos)
             {
                 // Assume a test that's started crashed until we see it completed.
-                std::string testName = line.substr(strlen(kStartedTestString));
+                const std::string testName = line.substr(kStartedTestString.size());
                 ParseTestIdentifierAndSetResult(testName, TestResultType::Crash, &batchResults);
             }
             else if (failPos != std::string::npos)
             {
-                std::string testName = line.substr(strlen(kFailedTestString));
+                const std::string testName = line.substr(kFailedTestString.size());
                 ParseTestIdentifierAndSetResult(testName, TestResultType::Fail, &batchResults);
             }
             else if (passPos != std::string::npos)
             {
-                std::string testName = line.substr(strlen(kPassedTestString));
+                const std::string testName = line.substr(kPassedTestString.size());
                 ParseTestIdentifierAndSetResult(testName, TestResultType::Pass, &batchResults);
             }
             else if (skippedPos != std::string::npos)
             {
-                std::string testName = line.substr(strlen(kSkippedTestString));
+                const std::string testName = line.substr(kSkippedTestString.size());
                 ParseTestIdentifierAndSetResult(testName, TestResultType::Skip, &batchResults);
             }
         }
@@ -1782,7 +1789,7 @@ bool TestSuite::finishProcess(ProcessInfo *processInfo)
         }
         else
         {
-            ANGLE_UNSAFE_TODO(printf(" (%s)\n", ResultTypeToString(result.type)));
+            std::cout << " (" << ResultTypeToString(result.type) << ")\n";
             mFailureCount++;
 
             const std::string &batchStdout = processInfo->process->getStdout();
@@ -1870,10 +1877,10 @@ int TestSuite::run()
     if (mGTestListTests)
     {
         GTestListTests(mTestResults.results);
-        const char kJsonPrefix[] = "json:";
-        if (!mGTestOutput.empty() && mGTestOutput.find(kJsonPrefix) == 0)
+        constexpr std::string_view kJsonPrefix = "json:";
+        if (mGTestOutput.starts_with(kJsonPrefix))
         {
-            std::string path = mGTestOutput.substr(strlen(kJsonPrefix));
+            const std::string path = mGTestOutput.substr(kJsonPrefix.size());
             WriteTestListJSON(path);
         }
         return EXIT_SUCCESS;

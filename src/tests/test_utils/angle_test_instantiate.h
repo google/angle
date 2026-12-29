@@ -10,6 +10,8 @@
 #ifndef ANGLE_TEST_INSTANTIATE_H_
 #define ANGLE_TEST_INSTANTIATE_H_
 
+#include <string_view>
+
 #include <gtest/gtest.h>
 #include "common/unsafe_buffers.h"
 
@@ -389,7 +391,7 @@ SystemInfo *GetTestSystemInfo();
 std::vector<std::string> GetAvailableTestPlatformNames();
 
 // Active config (e.g. ES2_Vulkan).
-void SetSelectedConfig(const char *selectedConfig);
+void SetSelectedConfig(std::string_view selectedConfig);
 bool IsConfigSelected();
 
 // Check whether texture swizzle is natively supported on Metal device.

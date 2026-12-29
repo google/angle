@@ -152,7 +152,7 @@ TEST_P(ProgramInterfaceTestES31, GetResourceName)
     GLsizei length;
     glGetProgramResourceName(program, GL_PROGRAM_INPUT, index, sizeof(name), &length, name);
     EXPECT_GL_NO_ERROR();
-    EXPECT_EQ(static_cast<int>(strlen(essl31_shaders::PositionAttrib())), length);
+    EXPECT_EQ(static_cast<int>(std::string_view(essl31_shaders::PositionAttrib()).size()), length);
     EXPECT_EQ(essl31_shaders::PositionAttrib(), std::string(name));
 
     glGetProgramResourceName(program, GL_PROGRAM_INPUT, index, 4, &length, name);
@@ -233,7 +233,7 @@ void main()
     {
         uint32_t programIndex;
         GLenum iface;
-        const GLchar *resourceName;
+        std::string_view resourceName;
     };
     std::array<InterfaceProperties, kInterfaceCount> kInterfaceProps = {
         {{programTCS, GL_PROGRAM_OUTPUT, "tt[0][0]"}, {programTES, GL_PROGRAM_INPUT, "tt[0][0]"}}};
@@ -285,7 +285,7 @@ void main()
                 ASSERT_NE(0, length);
 
                 // Validate queried resource properties.
-                ASSERT_EQ(strlen(kInterfaceProps[i].resourceName) + 1, (GLuint)resourceResults[0]);
+                ASSERT_EQ(kInterfaceProps[i].resourceName.size() + 1, (GLuint)resourceResults[0]);
                 ASSERT_EQ(GL_FLOAT, resourceResults[1]);
                 ASSERT_EQ(2, resourceResults[2]);
 
@@ -469,7 +469,8 @@ TEST_P(ProgramInterfaceTestES31, GetProgramInterface)
 
     glGetProgramInterfaceiv(program, GL_PROGRAM_INPUT, GL_MAX_NAME_LENGTH, &num);
     EXPECT_GL_NO_ERROR();
-    EXPECT_EQ(static_cast<GLint>(strlen(essl3_shaders::PositionAttrib())) + 1, num);
+    EXPECT_EQ(static_cast<GLint>(std::string_view(essl3_shaders::PositionAttrib()).size()) + 1,
+              num);
 
     glGetProgramInterfaceiv(program, GL_PROGRAM_INPUT, GL_MAX_NUM_ACTIVE_VARIABLES, &num);
     EXPECT_GL_ERROR(GL_INVALID_OPERATION);

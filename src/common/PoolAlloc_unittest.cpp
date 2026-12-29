@@ -7,10 +7,13 @@
 //   Tests of the PoolAlloc class
 //
 
+#include <algorithm>
+
 #include <gtest/gtest.h>
-#include "common/unsafe_buffers.h"
 
 #include "common/PoolAlloc.h"
+#include "common/span.h"
+#include "common/unsafe_buffers.h"
 
 namespace angle
 {
@@ -43,10 +46,13 @@ TEST(PoolAllocatorTest, Interface)
     {
         numBytes   = (rand() % (1024 * 4)) + 1;
         allocation = poolAllocator.allocate(numBytes);
-        EXPECT_NE(nullptr, allocation);
+        ASSERT_NE(nullptr, allocation);
         // Write data into full allocation. In debug case if we
         //  overwrite any other allocation we get error.
-        ANGLE_UNSAFE_TODO(memset(allocation, 0xb8, numBytes));
+        // SAFETY: PoolAllocator::allocate(numBytes) returns a buffer of `numBytes` bytes.
+        const Span<uint8_t> allocatedBytes =
+            ANGLE_UNSAFE_BUFFERS(Span(static_cast<uint8_t *>(allocation), numBytes));
+        std::ranges::fill(allocatedBytes, uint8_t{0xb8});
     }
 }
 

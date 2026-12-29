@@ -7,7 +7,6 @@
 
 #include <gtest/gtest.h>
 #include "common/span.h"
-#include "common/unsafe_buffers.h"
 
 #include "libANGLE/angletypes.h"
 
@@ -79,8 +78,7 @@ class DecompressTest : public ::testing::TestWithParam<Format>
     {
         ASSERT(IsLittleEndian());
         ASSERT(mCompressedData.size() > sizeof(value));
-        ANGLE_UNSAFE_TODO(memcpy(mCompressedData.data() + mCompressedData.size() - sizeof(value),
-                                 &value, sizeof(value)));
+        mCompressedData.last(sizeof(value)).copy_from(byte_span_from_ref(value));
     }
 
     bool decompress(size_t compressedSize, size_t maxUncompressedDataSize)
@@ -89,12 +87,7 @@ class DecompressTest : public ::testing::TestWithParam<Format>
                           &mUncompressedData);
     }
 
-    bool checkUncompressedData()
-    {
-        return (mTestData.size() == mUncompressedData.size()) &&
-               (ANGLE_UNSAFE_TODO(
-                    memcmp(mTestData.data(), mUncompressedData.data(), mTestData.size())) == 0);
-    }
+    bool checkUncompressedData() const { return Span(mTestData) == mUncompressedData.span(); }
 
     std::vector<uint8_t> mTestData;
     MemoryBuffer mCompressedData;

@@ -7,7 +7,9 @@
 #include "test_utils/CompilerTest.h"
 #include "test_utils/angle_test_configs.h"
 
+#include <array>
 #include <sstream>
+#include <string_view>
 
 #include "common/span.h"
 #include "gl_tests/ShaderMultisampleInterpolation.h"
@@ -5760,21 +5762,22 @@ TEST_P(GLSLValidationTest, MixedShaderLengths)
 {
     GLuint shader = glCreateShader(GL_FRAGMENT_SHADER);
 
-    const char *sourceArray[] = {
+    const std::array sourceArray = {
         "void main()",
         "{",
         "    gl_FragColor = vec4(0, 0, 0, 0);",
         "}",
     };
-    GLint lengths[] = {
-        -10,
-        1,
-        static_cast<GLint>(strlen(sourceArray[2])),
-        -1,
+    const std::array lengths = {
+        GLint{-10},
+        GLint{1},
+        static_cast<GLint>(std::string_view(sourceArray[2]).size()),
+        GLint{-1},
     };
-    ASSERT_EQ(ArraySize(sourceArray), ArraySize(lengths));
+    static_assert(sourceArray.size() == lengths.size());
 
-    glShaderSource(shader, static_cast<GLsizei>(ArraySize(sourceArray)), sourceArray, lengths);
+    glShaderSource(shader, static_cast<GLsizei>(sourceArray.size()), sourceArray.data(),
+                   lengths.data());
     glCompileShader(shader);
 
     GLint compileResult;

@@ -8,7 +8,6 @@
 //
 
 #include "frame_capture_test_utils.h"
-#include "common/unsafe_buffers.h"
 
 #include "common/frame_capture_utils.h"
 #include "common/span.h"
@@ -18,6 +17,7 @@
 #include <rapidjson/istreamwrapper.h>
 #include <algorithm>
 #include <fstream>
+#include <limits>
 #include <string_view>
 
 namespace angle
@@ -120,9 +120,12 @@ void SaveDebugFile(const std::string &outputDir,
 
     std::ostringstream path;
     path << outputDir << "/" << baseFileName << suffix;
-    FILE *fp = fopen(path.str().c_str(), "wb");
-    ANGLE_UNSAFE_TODO(fwrite(data.data(), 1, data.size(), fp));
-    fclose(fp);
+    std::ofstream out(path.str(), std::ios::binary | std::ios::trunc);
+    if (out.is_open() && !data.empty())
+    {
+        const Span<const char> chars = as_chars(Span(data));
+        out.write(chars.data(), static_cast<std::streamsize>(chars.size()));
+    }
 }
 }  // namespace
 
@@ -370,15 +373,23 @@ uint8_t *TraceLibrary::LoadBinaryData(const char *fileName)
     std::ostringstream pathBuffer;
     pathBuffer << mBinaryDataDir << "/" << fileName;
 
-    FILE *fp = fopen(pathBuffer.str().c_str(), "rb");
-    if (fp == 0)
+    std::ifstream file(pathBuffer.str(), std::ios::binary | std::ios::ate);
+    if (!file.is_open())
     {
         std::cerr << "Error loading binary data file: " << fileName << "\n";
         exit(1);
     }
-    fseek(fp, 0, SEEK_END);
-    long size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
+    constexpr uint64_t kMaxFileSize =
+        std::min(static_cast<uint64_t>(std::numeric_limits<size_t>::max() - 1),
+                 static_cast<uint64_t>(std::numeric_limits<std::streamsize>::max()));
+    const std::streamoff rawSize = file.tellg();
+    if (rawSize < 0 || static_cast<uint64_t>(rawSize) > kMaxFileSize)
+    {
+        std::cerr << "Error getting binary data file size: " << fileName << "\n";
+        exit(1);
+    }
+    const size_t size = static_cast<size_t>(rawSize);
+    file.seekg(0, std::ios::beg);
 
     if (mTraceInfo.isBinaryDataCompressed)
     {
@@ -389,8 +400,14 @@ uint8_t *TraceLibrary::LoadBinaryData(const char *fileName)
         }
 
         std::vector<uint8_t> compressedData(size);
-        size_t bytesRead = ANGLE_UNSAFE_TODO(fread(compressedData.data(), 1, size, fp));
-        if (bytesRead != static_cast<size_t>(size))
+        const Span<char> compressedChars    = as_writable_chars(Span(compressedData));
+        const std::streamsize expectedBytes = static_cast<std::streamsize>(compressedChars.size());
+        if (!compressedChars.empty())
+        {
+            file.read(compressedChars.data(), expectedBytes);
+        }
+        const std::streamsize bytesRead = file.gcount();
+        if (!file || bytesRead != expectedBytes)
         {
             std::cerr << "Failed to read binary data: " << bytesRead << " != " << size << "\n";
             exit(1);
@@ -421,9 +438,9 @@ uint8_t *TraceLibrary::LoadBinaryData(const char *fileName)
             exit(1);
         }
         mBinaryData.resize(size + 1);
-        (void)ANGLE_UNSAFE_TODO(fread(mBinaryData.data(), 1, size, fp));
+        const Span<char> binaryChars = as_writable_chars(Span(mBinaryData).first(size));
+        file.read(binaryChars.data(), static_cast<std::streamsize>(binaryChars.size()));
     }
-    fclose(fp);
 
     return mBinaryData.data();
 }

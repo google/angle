@@ -7,12 +7,12 @@
 #include "OSWindow.h"
 #include "common/unsafe_buffers.h"
 
-#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 
 #include "common/debug.h"
+#include "common/span.h"
 #include "common/system_utils.h"
 
 #if defined(ANGLE_PLATFORM_ANDROID)
@@ -458,6 +458,10 @@ namespace angle
 {
 bool FindTestDataPath(const char *searchPath, char *dataPathOut, size_t maxDataPathOutLen)
 {
+    // SAFETY: FindTestDataPath()'s callers pass a `dataPathOut` buffer of at least
+    // `maxDataPathOutLen` writable chars.
+    const Span<char> outSpan = ANGLE_UNSAFE_BUFFERS(Span(dataPathOut, maxDataPathOutLen));
+
 #if defined(ANGLE_PLATFORM_ANDROID)
     const std::string searchPaths[] = {
         AndroidWindow::GetExternalStorageDirectory(),
@@ -478,22 +482,16 @@ bool FindTestDataPath(const char *searchPath, char *dataPathOut, size_t maxDataP
         pathStream << path << "/" << searchPath;
         std::string candidatePath = pathStream.str();
 
-        if (candidatePath.size() + 1 >= maxDataPathOutLen)
+        if (candidatePath.size() + 1 >= outSpan.size())
         {
             ERR() << "FindTestDataPath: Path too long.";
             return false;
         }
 
-        if (angle::IsDirectory(candidatePath.c_str()))
+        if (IsDirectory(candidatePath.c_str()) || !std::ifstream(candidatePath).fail())
         {
-            ANGLE_UNSAFE_TODO(memcpy(dataPathOut, candidatePath.c_str(), candidatePath.size() + 1));
-            return true;
-        }
-
-        std::ifstream inFile(candidatePath.c_str());
-        if (!inFile.fail())
-        {
-            ANGLE_UNSAFE_TODO(memcpy(dataPathOut, candidatePath.c_str(), candidatePath.size() + 1));
+            outSpan.copy_prefix_from(Span(candidatePath));
+            outSpan[candidatePath.size()] = '\0';
             return true;
         }
     }

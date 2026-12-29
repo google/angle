@@ -38,6 +38,9 @@
 #include <rapidjson/prettywriter.h>
 #include <rapidjson/stringbuffer.h>
 #include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <string_view>
 
 #include "common/debug.h"
 #if defined(ANGLE_ENABLE_VULKAN)
@@ -48,7 +51,7 @@ namespace js = rapidjson;
 
 bool gFailedToFindGPU;
 
-constexpr char kRenderTestOutputDir[] = "--render-test-output-dir=";
+constexpr std::string_view kRenderTestOutputDir = "--render-test-output-dir=";
 
 int main(int argc, char **argv)
 {
@@ -80,9 +83,9 @@ int main(int argc, char **argv)
         {
             useLavapipe = true;
         }
-        else if (argStr.rfind(kRenderTestOutputDir, 0) == 0)
+        else if (argStr.starts_with(kRenderTestOutputDir))
         {
-            output_dir = std::string(argStr.substr(strlen(kRenderTestOutputDir)));
+            output_dir = std::string(argStr.substr(kRenderTestOutputDir.size()));
         }
     }
 
@@ -183,17 +186,16 @@ int main(int argc, char **argv)
     js::PrettyWriter<js::StringBuffer> writer(buffer);
     doc.Accept(writer);
 
-    const char *output = buffer.GetString();
-    ANGLE_UNSAFE_TODO(printf("%s\n", output));
+    const std::string_view output(buffer.GetString());
+    std::cout << output << "\n";
 
     if (!output_dir.empty())
     {
         std::string outputFile = output_dir + "/angle_system_info.json";
-        FILE *fp               = fopen(outputFile.c_str(), "w");
-        if (fp)
+        std::ofstream out(outputFile);
+        if (out)
         {
-            ANGLE_UNSAFE_TODO(fwrite(output, sizeof(char), strlen(output), fp));
-            fclose(fp);
+            out << output;
         }
     }
 

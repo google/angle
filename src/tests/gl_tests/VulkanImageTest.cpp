@@ -504,7 +504,7 @@ TEST_P(VulkanImageTest, PixelTestTexImage2D)
     {
         std::vector<GLuint> pixels(kWidth * kHeight);
         helper.readPixels(vkImage, expectedVKLayoutAfterTransfer(helper), info.format, {},
-                          info.extent, pixels.data(), pixels.size() * sizeof(GLuint));
+                          info.extent, as_writable_byte_span(pixels));
         EXPECT_EQ(pixels, std::vector<GLuint>(kWidth * kHeight, kColor));
     }
 
@@ -559,7 +559,7 @@ TEST_P(VulkanImageTest, PixelTestClear)
 
     std::vector<GLuint> pixels(kWidth * kHeight);
     helper.readPixels(vkImage, expectedVKLayoutAfterTransfer(helper), info.format, {}, info.extent,
-                      pixels.data(), pixels.size() * sizeof(GLuint));
+                      as_writable_byte_span(pixels));
     EXPECT_EQ(pixels, std::vector<GLuint>(kWidth * kHeight, kWhite));
 
     layouts[0] = GL_LAYOUT_TRANSFER_SRC_EXT;
@@ -573,7 +573,7 @@ TEST_P(VulkanImageTest, PixelTestClear)
     EXPECT_EQ(layouts[0], expectedGLLayoutAfterTransfer(helper));
 
     helper.readPixels(vkImage, expectedVKLayoutAfterTransfer(helper), info.format, {}, info.extent,
-                      pixels.data(), pixels.size() * sizeof(GLuint));
+                      as_writable_byte_span(pixels));
     EXPECT_EQ(pixels, std::vector<GLuint>(kWidth * kHeight, kRed));
 
     layouts[0] = GL_LAYOUT_TRANSFER_SRC_EXT;
@@ -632,7 +632,7 @@ TEST_P(VulkanImageTest, PixelTestDrawQuad)
 
     std::vector<GLuint> pixels(kWidth * kHeight);
     helper.readPixels(vkImage, expectedVKLayoutAfterColorWrite(helper), info.format, {},
-                      info.extent, pixels.data(), pixels.size() * sizeof(GLuint));
+                      info.extent, as_writable_byte_span(pixels));
     EXPECT_EQ(pixels, std::vector<GLuint>(kWidth * kHeight, kRed));
 
     layouts[0] = GL_LAYOUT_TRANSFER_SRC_EXT;
@@ -708,7 +708,7 @@ TEST_P(VulkanImageTest, ClientBuffer)
 
     std::vector<GLuint> pixels(kWidth * kHeight);
     helper.readPixels(vkImage, expectedVKLayoutAfterTransfer(helper), imageCreateInfo.format, {},
-                      imageCreateInfo.extent, pixels.data(), pixels.size() * sizeof(GLuint));
+                      imageCreateInfo.extent, as_writable_byte_span(pixels));
     EXPECT_EQ(pixels, std::vector<GLuint>(kWidth * kHeight, kWhite));
 
     layouts[0] = GL_LAYOUT_TRANSFER_SRC_EXT;
@@ -722,7 +722,7 @@ TEST_P(VulkanImageTest, ClientBuffer)
     EXPECT_EQ(layouts[0], expectedGLLayoutAfterTransfer(helper));
 
     helper.readPixels(vkImage, expectedVKLayoutAfterTransfer(helper), imageCreateInfo.format, {},
-                      imageCreateInfo.extent, pixels.data(), pixels.size() * sizeof(GLuint));
+                      imageCreateInfo.extent, as_writable_byte_span(pixels));
     EXPECT_EQ(pixels, std::vector<GLuint>(kWidth * kHeight, kRed));
 
     EXPECT_GL_NO_ERROR();
@@ -1138,7 +1138,7 @@ TEST_P(VulkanImageTest, ClientBufferPreInitializedAndBlend)
 
     // Preinitialize the image
     helper.writePixels(vkImage, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_R8G8B8A8_UNORM, {0, 0, 0},
-                       {1, 1, 1}, static_cast<const void *>(&GLColor::red), sizeof(GLColor));
+                       {1, 1, 1}, byte_span_from_ref(GLColor::red));
 
     uint64_t info    = reinterpret_cast<uint64_t>(&imageCreateInfo);
     EGLint attribs[] = {

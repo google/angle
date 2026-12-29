@@ -7,9 +7,9 @@
 #include "util/shader_utils.h"
 
 #include <array>
-#include <cstring>
 #include <fstream>
 #include <iostream>
+#include <string_view>
 #include <vector>
 
 #include "common/span.h"
@@ -48,7 +48,7 @@ GLuint CompileProgramInternal(const char *vsSource,
     GLuint tes = 0;
     GLuint gs  = 0;
 
-    if (strlen(tcsSource) > 0)
+    if (!std::string_view(tcsSource).empty())
     {
         tcs = CompileShader(GL_TESS_CONTROL_SHADER_EXT, tcsSource);
         if (tcs == 0)
@@ -63,7 +63,7 @@ GLuint CompileProgramInternal(const char *vsSource,
         glDeleteShader(tcs);
     }
 
-    if (strlen(tesSource) > 0)
+    if (!std::string_view(tesSource).empty())
     {
         tes = CompileShader(GL_TESS_EVALUATION_SHADER_EXT, tesSource);
         if (tes == 0)
@@ -79,7 +79,7 @@ GLuint CompileProgramInternal(const char *vsSource,
         glDeleteShader(tes);
     }
 
-    if (strlen(gsSource) > 0)
+    if (!std::string_view(gsSource).empty())
     {
         gs = CompileShader(GL_GEOMETRY_SHADER_EXT, gsSource);
         if (gs == 0)

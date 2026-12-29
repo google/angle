@@ -7,6 +7,7 @@
 // WebGLCompatibilityTest.cpp : Tests of the GL_ANGLE_webgl_compatibility extension.
 
 #include <array>
+#include <string_view>
 
 #include "common/unsafe_buffers.h"
 #include "test_utils/ANGLETest.h"
@@ -3513,7 +3514,7 @@ TEST_P(WebGLCompatibilityTest, L32FTextures)
 
     for (auto extension : FloatingPointTextureExtensions)
     {
-        if (strlen(extension) > 0 && IsGLExtensionRequestable(extension))
+        if (!std::string_view(extension).empty() && IsGLExtensionRequestable(extension))
         {
             glRequestExtensionANGLE(extension);
             ASSERT_GL_NO_ERROR();
@@ -3548,7 +3549,7 @@ TEST_P(WebGLCompatibilityTest, A32FTextures)
 
     for (auto extension : FloatingPointTextureExtensions)
     {
-        if (strlen(extension) > 0 && IsGLExtensionRequestable(extension))
+        if (!std::string_view(extension).empty() && IsGLExtensionRequestable(extension))
         {
             glRequestExtensionANGLE(extension);
             ASSERT_GL_NO_ERROR();
@@ -3584,7 +3585,7 @@ TEST_P(WebGLCompatibilityTest, LA32FTextures)
 
     for (auto extension : FloatingPointTextureExtensions)
     {
-        if (strlen(extension) > 0 && IsGLExtensionRequestable(extension))
+        if (!std::string_view(extension).empty() && IsGLExtensionRequestable(extension))
         {
             glRequestExtensionANGLE(extension);
             ASSERT_GL_NO_ERROR();
@@ -3618,7 +3619,7 @@ TEST_P(WebGLCompatibilityTest, R32FTextures)
 
     for (auto extension : FloatingPointTextureExtensions)
     {
-        if (strlen(extension) > 0 && IsGLExtensionRequestable(extension))
+        if (!std::string_view(extension).empty() && IsGLExtensionRequestable(extension))
         {
             glRequestExtensionANGLE(extension);
             ASSERT_GL_NO_ERROR();
@@ -3653,7 +3654,7 @@ TEST_P(WebGLCompatibilityTest, RG32FTextures)
 
     for (auto extension : FloatingPointTextureExtensions)
     {
-        if (strlen(extension) > 0 && IsGLExtensionRequestable(extension))
+        if (!std::string_view(extension).empty() && IsGLExtensionRequestable(extension))
         {
             glRequestExtensionANGLE(extension);
             ASSERT_GL_NO_ERROR();
@@ -3688,7 +3689,7 @@ TEST_P(WebGLCompatibilityTest, RGB32FTextures)
 
     for (auto extension : FloatingPointTextureExtensions)
     {
-        if (strlen(extension) > 0 && IsGLExtensionRequestable(extension))
+        if (!std::string_view(extension).empty() && IsGLExtensionRequestable(extension))
         {
             glRequestExtensionANGLE(extension);
             ASSERT_GL_NO_ERROR();
@@ -3722,7 +3723,7 @@ TEST_P(WebGLCompatibilityTest, RGBA32FTextures)
 
     for (auto extension : FloatingPointTextureExtensions)
     {
-        if (strlen(extension) > 0 && IsGLExtensionRequestable(extension))
+        if (!std::string_view(extension).empty() && IsGLExtensionRequestable(extension))
         {
             glRequestExtensionANGLE(extension);
             ASSERT_GL_NO_ERROR();
@@ -4028,7 +4029,7 @@ TEST_P(WebGLCompatibilityTest, R16FTextures)
 
     for (auto extension : FloatingPointTextureExtensions)
     {
-        if (strlen(extension) > 0 && IsGLExtensionRequestable(extension))
+        if (!std::string_view(extension).empty() && IsGLExtensionRequestable(extension))
         {
             glRequestExtensionANGLE(extension);
             ASSERT_GL_NO_ERROR();
@@ -4086,7 +4087,7 @@ TEST_P(WebGLCompatibilityTest, RG16FTextures)
 
     for (auto extension : FloatingPointTextureExtensions)
     {
-        if (strlen(extension) > 0 && IsGLExtensionRequestable(extension))
+        if (!std::string_view(extension).empty() && IsGLExtensionRequestable(extension))
         {
             glRequestExtensionANGLE(extension);
             ASSERT_GL_NO_ERROR();
@@ -4146,7 +4147,7 @@ TEST_P(WebGLCompatibilityTest, RGB16FTextures)
 
     for (auto extension : FloatingPointTextureExtensions)
     {
-        if (strlen(extension) > 0 && IsGLExtensionRequestable(extension))
+        if (!std::string_view(extension).empty() && IsGLExtensionRequestable(extension))
         {
             glRequestExtensionANGLE(extension);
             ASSERT_GL_NO_ERROR();
@@ -4206,7 +4207,7 @@ TEST_P(WebGLCompatibilityTest, RGBA16FTextures)
 
     for (auto extension : FloatingPointTextureExtensions)
     {
-        if (strlen(extension) > 0 && IsGLExtensionRequestable(extension))
+        if (!std::string_view(extension).empty() && IsGLExtensionRequestable(extension))
         {
             glRequestExtensionANGLE(extension);
             ASSERT_GL_NO_ERROR();

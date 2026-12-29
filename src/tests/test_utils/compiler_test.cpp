@@ -8,6 +8,8 @@
 
 #include "tests/test_utils/compiler_test.h"
 
+#include <string_view>
+
 #include "angle_gl.h"
 #include "compiler/translator/Compiler.h"
 #include "compiler/translator/FunctionLookup.h"
@@ -233,12 +235,13 @@ bool MatchOutputCodeTest::foundInCodeInOrder(ShShaderOutput output,
     size_t currentPos = 0;
     for (const char *stringToFind : stringsToFind)
     {
-        auto position = code->second.find(stringToFind, currentPos);
+        const std::string_view searchString(stringToFind);
+        const size_t position = code->second.find(searchString, currentPos);
         if (position == std::string::npos)
         {
             return false;
         }
-        currentPos = position + strlen(stringToFind);
+        currentPos = position + searchString.size();
     }
     return true;
 }
@@ -263,20 +266,20 @@ bool MatchOutputCodeTest::foundInCode(ShShaderOutput output,
     size_t currentPos  = 0;
     int occurencesLeft = expectedOccurrences;
 
-    const size_t searchStringLength = strlen(stringToFind);
+    const std::string_view searchString(stringToFind);
 
     while (occurencesLeft-- > 0)
     {
-        auto position = code->second.find(stringToFind, currentPos);
+        const size_t position = code->second.find(searchString, currentPos);
         if (position == std::string::npos)
         {
             return false;
         }
         // Search strings should not overlap.
-        currentPos = position + searchStringLength;
+        currentPos = position + searchString.size();
     }
     // Make sure that there aren't extra occurrences.
-    return code->second.find(stringToFind, currentPos) == std::string::npos;
+    return code->second.find(searchString, currentPos) == std::string::npos;
 }
 
 bool MatchOutputCodeTest::foundInCode(const char *stringToFind) const

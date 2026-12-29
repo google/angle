@@ -4,7 +4,10 @@
 // found in the LICENSE file.
 //
 
+#include <string_view>
+
 #include "GLSLANG/ShaderLang.h"
+#include "common/span.h"
 #include "common/unsafe_buffers.h"
 #include "gtest/gtest.h"
 #include "test_utils/runner/TestSuite.h"
@@ -34,12 +37,18 @@ bool gVerbose = false;
 
 int main(int argc, char **argv)
 {
-    for (int argIndex = 1; argIndex < argc; ++argIndex)
+    // SAFETY: main() passes `argv` with `argc` pointers to NUL-terminated strings.
+    const angle::Span<const char *const> args =
+        ANGLE_UNSAFE_BUFFERS(angle::Span(argv, static_cast<size_t>(argc)));
+    if (!args.empty())
     {
-        if (ANGLE_UNSAFE_TODO(strcmp(argv[argIndex], "-v")) == 0 ||
-            ANGLE_UNSAFE_TODO(strcmp(argv[argIndex], "--verbose")) == 0)
+        for (const char *arg : args.subspan(1))
         {
-            gVerbose = true;
+            const std::string_view argView(arg);
+            if (argView == "-v" || argView == "--verbose")
+            {
+                gVerbose = true;
+            }
         }
     }
 

@@ -6,8 +6,10 @@
 // TestSuite_unittest.cpp: Unit tests for ANGLE's test harness.
 //
 
+#include <fstream>
+#include <iostream>
+
 #include <gtest/gtest.h>
-#include "common/unsafe_buffers.h"
 
 #include "../angle_test_instantiate.h"
 #include "TestSuite.h"
@@ -76,12 +78,12 @@ class TestSuiteTest : public testing::Test
 
         if (gVerbose)
         {
-            printf("Test arguments:\n");
+            std::cout << "Test arguments:\n";
             for (const char *arg : args)
             {
-                ANGLE_UNSAFE_TODO(printf("%s ", arg));
+                std::cout << arg << " ";
             }
-            printf("\n");
+            std::cout << "\n" << std::flush;
         }
 
         ProcessHandle process(args, ProcessOutputCapture::StdoutAndStderrSeparately);
@@ -266,11 +268,10 @@ TEST(MockFlakyTestSuiteTest, DISABLED_Flaky)
 
     int fails = 0;
     {
-        FILE *fp = fopen(tempFileName.c_str(), "r");
-        if (fp)
+        std::ifstream inFile(tempFileName);
+        if (inFile)
         {
-            ANGLE_UNSAFE_TODO(ASSERT_EQ(fscanf(fp, "%d", &fails), 1));
-            fclose(fp);
+            ASSERT_TRUE(inFile >> fails);
         }
     }
 

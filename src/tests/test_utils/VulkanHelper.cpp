@@ -9,6 +9,8 @@
 #include "test_utils/VulkanHelper.h"
 #include "common/unsafe_buffers.h"
 
+#include <cstdint>
+#include <string_view>
 #include <vector>
 
 #include "common/bitset_utils.h"
@@ -62,12 +64,12 @@ std::vector<VkQueueFamilyProperties> GetPhysicalDeviceQueueFamilyProperties(
     return physicalDeviceQueueFamilyProperties;
 }
 
-bool HasExtension(const std::vector<VkExtensionProperties> instanceExtensions,
-                  const char *extensionName)
+bool HasExtension(const std::vector<VkExtensionProperties> &instanceExtensions,
+                  std::string_view extensionName)
 {
-    for (const auto &extensionProperties : instanceExtensions)
+    for (const VkExtensionProperties &extensionProperties : instanceExtensions)
     {
-        if (!ANGLE_UNSAFE_TODO(strcmp(extensionProperties.extensionName, extensionName)))
+        if (extensionProperties.extensionName == extensionName)
         {
             return true;
         }
@@ -76,30 +78,17 @@ bool HasExtension(const std::vector<VkExtensionProperties> instanceExtensions,
     return false;
 }
 
-bool HasExtension(const std::vector<const char *> enabledExtensions, const char *extensionName)
+bool HasExtension(const std::vector<const char *> &enabledExtensions,
+                  std::string_view extensionName)
 {
     for (const char *enabledExtension : enabledExtensions)
     {
-        if (!ANGLE_UNSAFE_TODO(strcmp(enabledExtension, extensionName)))
+        if (enabledExtension == extensionName)
         {
             return true;
         }
     }
 
-    return false;
-}
-
-bool HasExtension(const char *const *enabledExtensions, const char *extensionName)
-{
-    size_t i = 0;
-    while (ANGLE_UNSAFE_TODO(enabledExtensions[i]))
-    {
-        if (!ANGLE_UNSAFE_TODO(strcmp(enabledExtensions[i], extensionName)))
-        {
-            return true;
-        }
-        i++;
-    }
     return false;
 }
 
@@ -440,7 +429,21 @@ void VulkanHelper::initializeFromANGLE()
     mGraphicsQueueFamilyIndex = static_cast<uint32_t>(result);
 
     EXPECT_EGL_TRUE(eglQueryDeviceAttribEXT(device, EGL_VULKAN_DEVICE_EXTENSIONS_ANGLE, &result));
-    const char *const *enabledDeviceExtensions = reinterpret_cast<const char *const *>(result);
+    const char *const *const enabledDeviceExtensionsPtr =
+        reinterpret_cast<const char *const *>(result);
+    ASSERT_NE(nullptr, enabledDeviceExtensionsPtr);
+    std::vector<const char *> enabledDeviceExtensions;
+    for (size_t i = 0;; ++i)
+    {
+        // SAFETY: EGL_ANGLE_device_vulkan guarantees EGL_VULKAN_DEVICE_EXTENSIONS_ANGLE
+        // returns a null-terminated array of extension name strings.
+        const char *const ext = ANGLE_UNSAFE_BUFFERS(enabledDeviceExtensionsPtr[i]);
+        if (ext == nullptr)
+        {
+            break;
+        }
+        enabledDeviceExtensions.push_back(ext);
+    }
 
     mHasExternalMemoryFd =
         HasExtension(enabledDeviceExtensions, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME);
@@ -494,9 +497,9 @@ void VulkanHelper::initializeFromANGLE()
         ASSERT(name != nullptr);
         ASSERT(status != nullptr);
 
-        if (ANGLE_UNSAFE_TODO(strcmp(name, "supportsUnifiedImageLayouts")) == 0)
+        if (std::string_view(name) == "supportsUnifiedImageLayouts")
         {
-            mHasUnifiedImageLayouts = ANGLE_UNSAFE_TODO(strcmp(status, "enabled")) == 0;
+            mHasUnifiedImageLayouts = std::string_view(status) == "enabled";
             break;
         }
     }
@@ -1063,19 +1066,18 @@ void VulkanHelper::readPixels(VkImage srcImage,
                               VkFormat srcImageFormat,
                               VkOffset3D imageOffset,
                               VkExtent3D imageExtent,
-                              void *pixels,
-                              size_t pixelsSize)
+                              Span<uint8_t> pixels)
 {
     ASSERT(srcImageFormat == VK_FORMAT_B8G8R8A8_UNORM ||
            srcImageFormat == VK_FORMAT_R8G8B8A8_UNORM);
     ASSERT(imageExtent.depth == 1);
-    ASSERT(pixelsSize == 4 * imageExtent.width * imageExtent.height);
+    ASSERT(pixels.size() == 4 * imageExtent.width * imageExtent.height);
 
     VkBufferCreateInfo bufferCreateInfo = {
         /* .sType = */ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         /* .pNext = */ nullptr,
         /* .flags = */ 0,
-        /* .size = */ pixelsSize,
+        /* .size = */ pixels.size(),
         /* .usage = */ VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         /* .sharingMode = */ VK_SHARING_MODE_EXCLUSIVE,
         /* .queueFamilyIndexCount = */ 0,
@@ -1226,6 +1228,9 @@ void VulkanHelper::readPixels(VkImage srcImage,
     result = vkMapMemory(mDevice, deviceMemory, 0 /* offset */, deviceMemorySize, 0 /* flags */,
                          &stagingMemory);
     ASSERT(result == VK_SUCCESS);
+    // SAFETY: vkMapMemory succeeded and mapped `deviceMemorySize` bytes at `stagingMemory`.
+    const Span<const uint8_t> stagingSpan = ANGLE_UNSAFE_BUFFERS(
+        Span(static_cast<const uint8_t *>(stagingMemory), static_cast<size_t>(deviceMemorySize)));
 
     VkMappedMemoryRange memoryRanges[] = {
         /* [0] = */ {
@@ -1241,7 +1246,7 @@ void VulkanHelper::readPixels(VkImage srcImage,
     result = vkInvalidateMappedMemoryRanges(mDevice, memoryRangeCount, memoryRanges);
     ASSERT(result == VK_SUCCESS);
 
-    ANGLE_UNSAFE_TODO(memcpy(pixels, stagingMemory, pixelsSize));
+    pixels.copy_from(stagingSpan.first(pixels.size()));
 
     vkDestroyBuffer(mDevice, stagingBuffer, nullptr);
 
@@ -1254,21 +1259,20 @@ void VulkanHelper::writePixels(VkImage dstImage,
                                VkFormat imageFormat,
                                VkOffset3D imageOffset,
                                VkExtent3D imageExtent,
-                               const void *pixels,
-                               size_t pixelsSize)
+                               Span<const uint8_t> pixels)
 {
     ASSERT(imageFormat == VK_FORMAT_B8G8R8A8_UNORM || imageFormat == VK_FORMAT_R8G8B8A8_UNORM ||
            imageFormat == VK_FORMAT_R4G4B4A4_UNORM_PACK16);
     ASSERT(imageExtent.depth == 1);
 
     uint32_t pixelSize = imageFormat == VK_FORMAT_R4G4B4A4_UNORM_PACK16 ? 2 : 4;
-    ASSERT(pixelsSize == pixelSize * imageExtent.width * imageExtent.height);
+    ASSERT(pixels.size() == pixelSize * imageExtent.width * imageExtent.height);
 
     VkBufferCreateInfo bufferCreateInfo = {
         /* .sType = */ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         /* .pNext = */ nullptr,
         /* .flags = */ 0,
-        /* .size = */ pixelsSize,
+        /* .size = */ pixels.size(),
         /* .usage = */ VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         /* .sharingMode = */ VK_SHARING_MODE_EXCLUSIVE,
         /* .queueFamilyIndexCount = */ 0,
@@ -1310,6 +1314,9 @@ void VulkanHelper::writePixels(VkImage dstImage,
     result = vkMapMemory(mDevice, deviceMemory, 0 /* offset */, deviceMemorySize, 0 /* flags */,
                          &stagingMemory);
     ASSERT(result == VK_SUCCESS);
+    // SAFETY: vkMapMemory succeeded and mapped `deviceMemorySize` bytes at `stagingMemory`.
+    const Span<uint8_t> stagingSpan = ANGLE_UNSAFE_BUFFERS(
+        Span(static_cast<uint8_t *>(stagingMemory), static_cast<size_t>(deviceMemorySize)));
 
     VkMappedMemoryRange memoryRanges[] = {
         /* [0] = */ {
@@ -1325,7 +1332,7 @@ void VulkanHelper::writePixels(VkImage dstImage,
     result = vkInvalidateMappedMemoryRanges(mDevice, memoryRangeCount, memoryRanges);
     ASSERT(result == VK_SUCCESS);
 
-    ANGLE_UNSAFE_TODO(memcpy(stagingMemory, pixels, pixelsSize));
+    stagingSpan.copy_prefix_from(pixels);
 
     vkUnmapMemory(mDevice, deviceMemory);
 

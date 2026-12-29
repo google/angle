@@ -8,7 +8,10 @@
 
 #include "test_utils/ANGLETest.h"
 
+#include <array>
+
 #include "common/debug.h"
+#include "common/span.h"
 #include "test_utils/VulkanHelper.h"
 #include "test_utils/gl_raii.h"
 
@@ -904,10 +907,10 @@ void RunShouldClearWithSemaphoresTest(bool useMemoryObjectFlags,
         helper.waitSemaphoreAndAcquireImage(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                             vkReleaseSemaphore);
-        uint8_t pixels[4];
-        VkOffset3D offset = {};
+        std::array<uint8_t, 4> pixels = {};
+        const VkOffset3D offset       = {};
         helper.readPixels(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, format, offset, extent,
-                          pixels, sizeof(pixels));
+                          pixels);
 
         EXPECT_NEAR(0x80, pixels[0], 1);
         EXPECT_NEAR(0x80, pixels[1], 1);
@@ -1130,10 +1133,10 @@ void VulkanExternalImageTest::runShouldDrawTest(bool isSwiftshader, bool enableD
                                             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                             vkReleaseSemaphore);
 
-        uint8_t pixels[4];
-        VkOffset3D offset = {};
+        std::array<uint8_t, 4> pixels = {};
+        const VkOffset3D offset       = {};
         helper.readPixels(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, format, offset, extent,
-                          pixels, sizeof(pixels));
+                          pixels);
 
         EXPECT_EQ(0xFF, pixels[0]);
         EXPECT_EQ(0x00, pixels[1]);
@@ -1299,10 +1302,10 @@ void VulkanExternalImageTest::runWaitSemaphoresRetainsContentTest(bool isSwiftsh
                                             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                             vkReleaseSemaphore);
 
-        uint8_t pixels[4 * kWidth * kHeight];
-        VkOffset3D offset = {};
+        std::array<uint8_t, 4 * kWidth * kHeight> pixels = {};
+        const VkOffset3D offset                          = {};
         helper.readPixels(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, format, offset, extent,
-                          pixels, sizeof(pixels));
+                          pixels);
 
         EXPECT_EQ(0xFF, pixels[0]);
         EXPECT_EQ(0xFF, pixels[1]);
@@ -1412,7 +1415,7 @@ void RunPreInitializedOnGLImportTest(bool useMemoryObjectFlags,
     // Initialize a pixel in the image
     constexpr uint32_t kPixel = 0x12345678;
     helper.writePixels(image, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_R8G8B8A8_UNORM, {0, 0, 0},
-                       {1, 1, 1}, static_cast<const void *>(&kPixel), sizeof(kPixel));
+                       {1, 1, 1}, byte_span_from_ref(kPixel));
 
     typename Traits::Handle memoryHandle = Traits::InvalidHandle();
     result = Traits::ExportMemory(&helper, deviceMemory, &memoryHandle);
@@ -1586,7 +1589,7 @@ void VulkanExternalImageTest::runPreInitializedOnGLImportAndBlendTest(bool useMe
 
     // Initialize a pixel in the image
     helper.writePixels(image, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_R8G8B8A8_UNORM, {0, 0, 0},
-                       {1, 1, 1}, static_cast<const void *>(&GLColor::red), sizeof(GLColor));
+                       {1, 1, 1}, byte_span_from_ref(GLColor::red));
 
     typename Traits::Handle memoryHandle = Traits::InvalidHandle();
     result = Traits::ExportMemory(&helper, deviceMemory, &memoryHandle);
@@ -1773,7 +1776,7 @@ TEST_P(VulkanExternalImageTest, NonRenderableWithFlags)
     // Initialize the image
     const std::vector<uint16_t> kPixels(kWidth * kHeight, 0x730F);
     helper.writePixels(image, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_R4G4B4A4_UNORM_PACK16, {0, 0, 0},
-                       extent, kPixels.data(), kWidth * kHeight * sizeof(uint16_t));
+                       extent, as_byte_span(kPixels));
 
     typename Traits::Handle memoryHandle = Traits::InvalidHandle();
     result = Traits::ExportMemory(&helper, deviceMemory, &memoryHandle);
@@ -1941,11 +1944,11 @@ void RunUninitializedOnGLImportTest(bool useMemoryObjectFlags,
     // Verify the contents of the image from the Vulkan side too if needed
     if (expectInVulkan != nullptr)
     {
-        uint8_t pixels[4];
-        const VkOffset3D offset     = {};
-        const VkExtent3D readExtent = {1, 1, 1};
+        std::array<uint8_t, 4> pixels = {};
+        const VkOffset3D offset       = {};
+        const VkExtent3D readExtent   = {1, 1, 1};
         helper.readPixels(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_FORMAT_R8G8B8A8_UNORM,
-                          offset, readExtent, pixels, sizeof(pixels));
+                          offset, readExtent, pixels);
 
         const uint32_t pixel = pixels[0] | pixels[1] << 8 | pixels[2] << 16 | pixels[3] << 24;
 

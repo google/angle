@@ -6,6 +6,8 @@
 
 // DebugTest.cpp : Tests of the GL_KHR_debug extension
 
+#include <string_view>
+
 #include "common/debug.h"
 #include "test_utils/ANGLETest.h"
 #include "test_utils/gl_raii.h"
@@ -224,13 +226,14 @@ TEST_P(DebugTest, ObjectLabelsEXT)
         glLabelObjectEXT(identifier, object, 0, label);
         ASSERT_GL_NO_ERROR();
 
-        std::vector<char> labelBuf(strlen(label) + 1);
+        const size_t labelLength = std::string_view(label).size();
+        std::vector<char> labelBuf(labelLength + 1);
         GLsizei labelLengthBuf = 0;
         glGetObjectLabelEXT(identifier, object, static_cast<GLsizei>(labelBuf.size()),
                             &labelLengthBuf, labelBuf.data());
         ASSERT_GL_NO_ERROR();
 
-        EXPECT_EQ(static_cast<GLsizei>(strlen(label)), labelLengthBuf);
+        EXPECT_EQ(static_cast<GLsizei>(labelLength), labelLengthBuf);
         EXPECT_STREQ(label, labelBuf.data());
 
         deleteGLObject(identifier, object, getClientMajorVersion(), getClientMinorVersion());
@@ -260,13 +263,14 @@ TEST_P(DebugTest, TimerQueryObjectLabelsEXT)
     glLabelObjectEXT(GL_QUERY_OBJECT_EXT, object, 0, kQueryObjLabel);
     EXPECT_GL_NO_ERROR();
 
-    std::vector<char> labelBuf(strlen(kQueryObjLabel) + 1);
+    constexpr size_t kLabelLength = std::string_view(kQueryObjLabel).size();
+    std::vector<char> labelBuf(kLabelLength + 1);
     GLsizei labelLengthBuf = 0;
     glGetObjectLabelEXT(GL_QUERY_OBJECT_EXT, object, static_cast<GLsizei>(labelBuf.size()),
                         &labelLengthBuf, labelBuf.data());
     ASSERT_GL_NO_ERROR();
 
-    EXPECT_EQ(static_cast<GLsizei>(strlen(kQueryObjLabel)), labelLengthBuf);
+    EXPECT_EQ(static_cast<GLsizei>(kLabelLength), labelLengthBuf);
     EXPECT_STREQ(kQueryObjLabel, labelBuf.data());
 
     glEndQueryEXT(GL_TIME_ELAPSED_EXT);

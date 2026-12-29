@@ -15,7 +15,6 @@
 #include <array>
 #include <charconv>
 #include <cstdlib>
-#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -39,34 +38,39 @@ void DeleteArg(int *argc, char **argv, int argIndex)
     (*argc)--;
 }
 
-const char *GetSingleArg(const char *flag,
+const char *GetSingleArg(std::string_view flag,
                          int *argc,
                          char **argv,
                          int argIndex,
                          ArgHandling handling)
 {
-    if (ANGLE_UNSAFE_TODO(strstr(argv[argIndex], flag)) == ANGLE_UNSAFE_TODO(argv[argIndex]))
+    // SAFETY: Parse*Arg()/Parse*Flag() callers pass main()'s `argc`/`argv` unchanged,
+    // so `argv` holds `*argc` pointers to NUL-terminated strings.
+    const Span<char *> args = ANGLE_UNSAFE_BUFFERS(Span(argv, static_cast<size_t>(*argc)));
+    const std::string_view arg(args[argIndex]);
+    if (arg.starts_with(flag))
     {
-        const char *ptr = ANGLE_UNSAFE_TODO(argv[argIndex] + strlen(flag));
-
-        if (*ptr == '=')
+        const std::string_view suffix = arg.substr(flag.size());
+        if (suffix.starts_with('='))
         {
             if (handling == ArgHandling::Delete)
             {
                 DeleteArg(argc, argv, argIndex);
             }
-            return ANGLE_UNSAFE_TODO(ptr + 1);
+            // `arg` spans the full NUL-terminated C string `args[argIndex]`, so its
+            // suffix `.data()` remains NUL-terminated.
+            return suffix.substr(1).data();
         }
 
-        if (*ptr == '\0' && argIndex < *argc - 1)
+        if (suffix.empty() && static_cast<size_t>(argIndex) + 1 < args.size())
         {
-            ptr = ANGLE_UNSAFE_TODO(argv[argIndex + 1]);
+            const char *const value = args[argIndex + 1];
             if (handling == ArgHandling::Delete)
             {
                 DeleteArg(argc, argv, argIndex);
                 DeleteArg(argc, argv, argIndex);
             }
-            return ptr;
+            return value;
         }
     }
 
@@ -198,14 +202,17 @@ bool ParseIntArgWithHandling(const char *flag,
     return handling == ArgHandling::Delete;
 }
 
-bool ParseFlagWithHandling(const char *flag,
+bool ParseFlagWithHandling(std::string_view flag,
                            int *argc,
                            char **argv,
                            int argIndex,
                            bool *flagOut,
                            ArgHandling handling)
 {
-    if (ANGLE_UNSAFE_TODO(strcmp(flag, argv[argIndex])) == 0)
+    // SAFETY: Parse*Arg()/Parse*Flag() callers pass main()'s `argc`/`argv` unchanged,
+    // so `argv` holds `*argc` pointers to NUL-terminated strings.
+    const Span<char *> args = ANGLE_UNSAFE_BUFFERS(Span(argv, static_cast<size_t>(*argc)));
+    if (flag == args[argIndex])
     {
         *flagOut = true;
         if (handling == ArgHandling::Delete)
