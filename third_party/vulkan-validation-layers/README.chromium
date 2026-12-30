@@ -2,7 +2,7 @@ Name: Khronos Vulkan Validation Layers Components
 Short Name: Vulkan Validation Layers
 Version: N/A
 URL: https://github.com/KhronosGroup/Vulkan-ValidationLayers
-Revision: 0f428195cb9611e92f0f46905d2b005fef7089f8
+Revision: c34697386027f6882080c9b0dba061d9509abf55
 Update Mechanism: Autoroll
 Security Critical: no
 Shipped: no
