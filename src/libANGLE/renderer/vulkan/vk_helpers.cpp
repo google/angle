@@ -6928,7 +6928,8 @@ angle::Result ImageHelper::fallbackFromTileMemory(ContextVk *contextVk)
                           "The Vulkan driver has to copy from tile memory to regular memory. "
                           "Consider calling glInvalidateFramebuffer");
 
-    contextVk->getShareGroup()->imageWillFallbackFromTileMemory(this);
+    ASSERT(!isForeignImage());
+    contextVk->getShareGroup()->finalizeImageLayoutInAllSharedContexts(this);
 
     // Move the necessary information from this ImageHelper to prevImage
     std::unique_ptr<ImageHelper> prevImage = std::make_unique<ImageHelper>(mImageType);
@@ -7032,6 +7033,10 @@ angle::Result ImageHelper::fallbackFromTileMemory(ContextVk *contextVk)
     // Notify RenderBufferVk/SurfaceVk so that they can free all cached objects like ImageViews and
     // VkFramebuffers.
     onStateChange(angle::SubjectMessage::VkImageChanged);
+
+    // Only bump the share group's fallback count once the image views (and their serials) have
+    // been invalidated above.
+    contextVk->getShareGroup()->incrementTileMemoryFallbackCount();
 
     return angle::Result::Continue;
 }

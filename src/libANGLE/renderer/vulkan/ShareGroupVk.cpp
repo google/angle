@@ -58,6 +58,7 @@ ShareGroupVk::ShareGroupVk(const egl::ShareGroupState &state, vk::Renderer *rend
     : ShareGroupImpl(state),
       mRenderer(renderer),
       mCurrentFrameCount(0),
+      mTileMemoryFallbackCount(0),
       mContextsPriority(egl::ContextPriority::InvalidEnum),
       mIsContextsPriorityLocked(false),
       mLastMonolithicPipelineJobTime(0)
@@ -384,14 +385,6 @@ void ShareGroupVk::logBufferPools() const
             INFO() << "Pool[" << i << "]:" << log.str();
         }
     }
-}
-
-void ShareGroupVk::imageWillFallbackFromTileMemory(vk::ImageHelper *image)
-{
-    ASSERT(image->useTileMemory());
-    ASSERT(!image->isForeignImage());
-
-    finalizeImageLayoutInAllSharedContexts(image);
 }
 
 void ShareGroupVk::finalizeImageLayoutInAllSharedContexts(vk::ImageHelper *image)

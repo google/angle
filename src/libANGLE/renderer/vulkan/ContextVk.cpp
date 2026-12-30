@@ -4207,31 +4207,7 @@ angle::Result ContextVk::submitCommands(const vk::Semaphore *signalSemaphore,
 
     if (mImageWithTileMemory != nullptr)
     {
-        // submitCommands may get called from a draw call (for example, Texture::syncState). The
-        // Framebuffer::syncState will not get called for current draw call since
-        // State::syncDirtyObjects already took the dirty bits. Here we try to detect that current
-        // drawFBO is getting affected and invalidate cached object in FramebufferVk so that they
-        // could get recreated. Note that in this case, the FBO dirty bits must already been
-        // processed, otherwise we won't have this bug since next draw call should trigger dirty bit
-        // processing and everything will be in sync. Without check
-        // drawFramebuffer->hasAnyDirtyBit() you may run the risk of accessing an already deleted
-        // RenderTargetVk object due to FramebufferVk's mRenderTargetCache has a stale reference. We
-        // have to do this detection logic before fallback since fallback will clear
-        // mImageWithTileMemory pointer.
-        const gl::Framebuffer *drawFramebuffer = mState.getDrawFramebuffer();
-        const vk::ImageHelper *drawFBOImageWithTileMemory =
-            (drawFramebuffer != nullptr && !drawFramebuffer->hasAnyDirtyBit())
-                ? getDrawFramebuffer()->getImageWithTileMemory()
-                : nullptr;
-        const bool drawFBOImageFallbackFromTileMemory =
-            drawFBOImageWithTileMemory && drawFBOImageWithTileMemory == mImageWithTileMemory;
-
         ANGLE_TRY(finalizeImageWithTileMemory());
-
-        if (drawFBOImageFallbackFromTileMemory)
-        {
-            getDrawFramebuffer()->onTileMemoryFallback(this);
-        }
     }
 
     ANGLE_TRY(mCommandState.insertSubmitDebugMarker(this, reason));

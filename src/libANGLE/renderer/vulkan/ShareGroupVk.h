@@ -105,7 +105,10 @@ class ShareGroupVk : public ShareGroupImpl
     void onFrameBoundary();
     uint32_t getCurrentFrameCount() const { return mCurrentFrameCount; }
 
-    void imageWillFallbackFromTileMemory(vk::ImageHelper *image);
+    // Must be called only after the fallen-back image's views have been released, so that any
+    // FramebufferVk observing the new count also observes the new image view serials.
+    void incrementTileMemoryFallbackCount() { mTileMemoryFallbackCount++; }
+    uint64_t getTileMemoryFallbackCount() const { return mTileMemoryFallbackCount; }
     void finalizeImageLayoutInAllSharedContexts(vk::ImageHelper *image);
 
   private:
@@ -118,6 +121,9 @@ class ShareGroupVk : public ShareGroupImpl
     // Tracks the total number of frames rendered.
     uint32_t mCurrentFrameCount;
 
+    // Tracks the number of tile-memory fallbacks in this share group so framebuffers can detect
+    // whether cached depth/stencil image views may have been invalidated.
+    uint64_t mTileMemoryFallbackCount;
 
     // VkSampler and VkSamplerYcbcrConversion caches
     SamplerCache mSamplerCache;

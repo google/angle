@@ -2043,6 +2043,16 @@ class FramebufferDesc
         return mSerials[kFramebufferDescColorIndexOffset + index];
     }
 
+    ImageOrBufferViewSubresourceSerial getDepthStencilImageViewSerial() const
+    {
+        return mSerials[kFramebufferDescDepthStencilIndex];
+    }
+
+    ImageOrBufferViewSubresourceSerial getDepthStencilResolveImageViewSerial() const
+    {
+        return mSerials[kFramebufferDescDepthStencilResolveIndexOffset];
+    }
+
     FramebufferNonResolveAttachmentMask getUnresolveAttachmentMask() const;
     ANGLE_INLINE gl::SrgbWriteControlMode getWriteControlMode() const
     {

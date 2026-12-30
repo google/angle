@@ -163,14 +163,6 @@ class FramebufferVk : public FramebufferImpl
     bool isFoveationEnabled() { return mFoveationState.isFoveated(); }
 
     const vk::ImageHelper *getImageWithTileMemory() const;
-    void onTileMemoryFallback(ContextVk *contextVk)
-    {
-        // Invalidate cached objects associated with depth/stencil attachment. They will gets
-        // recreated from Framebuffer::startNewRenderPass.
-        mCachedAttachmentsInfo.clear();
-        releaseCurrentFramebuffer(contextVk);
-        updateDepthStencilAttachmentSerial(contextVk);
-    }
 
   private:
     enum class ClearWithCommand
@@ -286,7 +278,7 @@ class FramebufferVk : public FramebufferImpl
                                         bool *readColorTargetUpdatedOut);
     void updateColorAttachmentColorspace(gl::SrgbWriteControlMode srgbWriteControlMode);
     angle::Result updateDepthStencilAttachment(const gl::Context *context);
-    void updateDepthStencilAttachmentSerial(ContextVk *contextVk);
+    bool updateDepthStencilAttachmentSerial();
     angle::Result flushColorAttachmentUpdates(const gl::Context *context,
                                               bool deferClears,
                                               uint32_t colorIndex);
@@ -385,6 +377,9 @@ class FramebufferVk : public FramebufferImpl
 
     // Cached value of rasterization samples
     GLint mRasterizationSamples;
+
+    // Last observed ShareGroupVk::getTileMemoryFallbackCount().
+    uint64_t mLastTileMemoryFallbackCount;
 
     // Cached values of unpacked attachments and render target info for the framebuffer.
     CachedAttachmentsInfo mCachedAttachmentsInfo;

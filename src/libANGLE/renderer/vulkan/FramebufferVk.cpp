@@ -421,13 +421,22 @@ angle::Result UnresolveYuvImage(ContextVk *contextVk,
     contextVk->addGarbage(&srcViewObject);
     return angle::Result::Continue;
 }
+
+// Compares serials without ImageOrBufferViewSerial::operator==, which asserts when both serials are
+// invalid (e.g. no depth/stencil or no resolve attachment).
+bool IsSameSubresourceSerial(const vk::ImageOrBufferViewSubresourceSerial &a,
+                             const vk::ImageOrBufferViewSubresourceSerial &b)
+{
+    return a.viewSerial.getValue() == b.viewSerial.getValue() && a.subresource == b.subresource;
+}
 }  // anonymous namespace
 
 FramebufferVk::FramebufferVk(vk::Renderer *renderer, const gl::FramebufferState &state)
     : FramebufferImpl(state),
       mBackbuffer(nullptr),
       mActiveColorComponentMasksForClear(0),
-      mFragmentShadingRateImage(VK_IMAGE_TYPE_2D)
+      mFragmentShadingRateImage(VK_IMAGE_TYPE_2D),
+      mLastTileMemoryFallbackCount(0)
 {
     if (mState.isDefault())
     {
@@ -2529,35 +2538,38 @@ angle::Result FramebufferVk::updateDepthStencilAttachment(const gl::Context *con
 {
     ANGLE_TRY(mRenderTargetCache.updateDepthStencilRenderTarget(context, mState));
 
-    ContextVk *contextVk = vk::GetImpl(context);
-    updateDepthStencilAttachmentSerial(contextVk);
+    updateDepthStencilAttachmentSerial();
 
     return angle::Result::Continue;
 }
 
-void FramebufferVk::updateDepthStencilAttachmentSerial(ContextVk *contextVk)
+bool FramebufferVk::updateDepthStencilAttachmentSerial()
 {
     RenderTargetVk *depthStencilRT = getDepthStencilRenderTarget();
 
-    if (depthStencilRT != nullptr)
+    const vk::ImageOrBufferViewSubresourceSerial newSerial =
+        depthStencilRT != nullptr ? depthStencilRT->getDrawSubresourceSerial()
+                                  : vk::kInvalidImageOrBufferViewSubresourceSerial;
+    const vk::ImageOrBufferViewSubresourceSerial newResolveSerial =
+        (depthStencilRT != nullptr && depthStencilRT->hasResolveAttachment())
+            ? depthStencilRT->getResolveSubresourceSerial()
+            : vk::kInvalidImageOrBufferViewSubresourceSerial;
+
+    const bool serialChanged = !IsSameSubresourceSerial(
+        newSerial, mCurrentFramebufferDesc.getDepthStencilImageViewSerial());
+    const bool resolveSerialChanged = !IsSameSubresourceSerial(
+        newResolveSerial, mCurrentFramebufferDesc.getDepthStencilResolveImageViewSerial());
+
+    if (serialChanged)
     {
-        mCurrentFramebufferDesc.updateDepthStencil(depthStencilRT->getDrawSubresourceSerial());
+        mCurrentFramebufferDesc.updateDepthStencil(newSerial);
     }
-    else
+    if (resolveSerialChanged)
     {
-        mCurrentFramebufferDesc.updateDepthStencil(vk::kInvalidImageOrBufferViewSubresourceSerial);
+        mCurrentFramebufferDesc.updateDepthStencilResolve(newResolveSerial);
     }
 
-    if (depthStencilRT != nullptr && depthStencilRT->hasResolveAttachment())
-    {
-        mCurrentFramebufferDesc.updateDepthStencilResolve(
-            depthStencilRT->getResolveSubresourceSerial());
-    }
-    else
-    {
-        mCurrentFramebufferDesc.updateDepthStencilResolve(
-            vk::kInvalidImageOrBufferViewSubresourceSerial);
-    }
+    return serialChanged || resolveSerialChanged;
 }
 
 angle::Result FramebufferVk::flushColorAttachmentUpdates(const gl::Context *context,
@@ -2872,6 +2884,17 @@ angle::Result FramebufferVk::syncState(const gl::Context *context,
     if (dirtyDepthStencilAttachment)
     {
         ANGLE_TRY(flushDepthStencilAttachmentUpdates(context, deferDepthStencilClears));
+    }
+
+    // Flushing attachment updates (or updating color attachments) may have triggered a tile-memory
+    // fallback on the depth/stencil attachment. Refresh its serial before checking whether the
+    // framebuffer description changed so cached views and framebuffers are invalidated.
+    const uint64_t tileMemoryFallbackCount =
+        contextVk->getShareGroup()->getTileMemoryFallbackCount();
+    if (ANGLE_UNLIKELY(mLastTileMemoryFallbackCount != tileMemoryFallbackCount))
+    {
+        mLastTileMemoryFallbackCount = tileMemoryFallbackCount;
+        updateDepthStencilAttachmentSerial();
     }
 
     // No-op redundant changes to prevent closing the RenderPass.
@@ -3294,6 +3317,21 @@ angle::Result FramebufferVk::getFramebuffer(ContextVk *contextVk,
     const uint32_t framebufferLayers = !mCurrentFramebufferDesc.isMultiview()
                                            ? std::max(mCurrentFramebufferDesc.getLayerCount(), 1u)
                                            : 1;
+
+    // If a tile-memory fallback occurred after syncState (e.g. during submitCommands, blit, or
+    // another shared context), check if the depth/stencil image view serial changed and invalidate
+    // cached attachment views and VkFramebuffer before reusing them.
+    const uint64_t tileMemoryFallbackCount =
+        contextVk->getShareGroup()->getTileMemoryFallbackCount();
+    if (ANGLE_UNLIKELY(mLastTileMemoryFallbackCount != tileMemoryFallbackCount))
+    {
+        mLastTileMemoryFallbackCount = tileMemoryFallbackCount;
+        if (updateDepthStencilAttachmentSerial())
+        {
+            mCachedAttachmentsInfo.clear();
+            releaseCurrentFramebuffer(contextVk);
+        }
+    }
 
     ANGLE_TRY(updateAttachmentsAndRenderTargets(contextVk));
     vk::FramebufferAttachmentsVector<VkImageView> unpackedAttachments =

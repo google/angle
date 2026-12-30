@@ -12396,6 +12396,177 @@ TEST_P(VulkanPerformanceCounterTest_TileMemory, DeleteColorRenderbufferOfUnsynce
     EXPECT_EQ(1u, getPerfCounters().fallbackFromTileMemory);
 }
 
+// Regression test: tile-memory fallback triggered by command submission inside
+// Framebuffer::syncState must invalidate FramebufferVk's cached attachment image views.
+TEST_P(VulkanPerformanceCounterTest_TileMemory, TileMemoryFallbackDuringFramebufferSyncState)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled(kPerfMonitorExtensionName));
+    ANGLE_SKIP_TEST_IF(!isFeatureEnabled(Feature::SimulateTileMemoryForTesting) &&
+                       !isFeatureEnabled(Feature::SupportsTileMemoryHeap));
+
+    setupPrograms();
+
+    constexpr GLsizei kWidth  = 16;
+    constexpr GLsizei kHeight = 16;
+
+    uint64_t tileMemoryImageCountBefore = getPerfCounters().tileMemoryImages;
+
+    // Create a 2-level immutable color texture so a partial level-0 glTexSubImage2D update stays
+    // staged (level 1 has no staged updates) until FramebufferVk::syncState flushes it.
+    GLTexture colorTexture;
+    glBindTexture(GL_TEXTURE_2D, colorTexture);
+    glTexStorage2D(GL_TEXTURE_2D, 2, GL_RGBA8, kWidth, kHeight);
+
+    GLRenderbuffer depthStencil;
+    glBindRenderbuffer(GL_RENDERBUFFER, depthStencil);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, kWidth, kHeight);
+
+    GLFramebuffer fbo;
+    setupFBO(colorTexture, depthStencil, depthStencil, fbo, kWidth, kHeight);
+
+    // Step 1: Start a render pass writing depth and stencil, then issue glFlush() so the flush is
+    // deferred while the render pass remains open.
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_ALWAYS);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_STENCIL_TEST);
+    glStencilFunc(GL_ALWAYS, 0x55, 0xFF);
+    glStencilOp(GL_REPLACE, GL_REPLACE, GL_REPLACE);
+    glStencilMask(0xFF);
+
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClearDepthf(0.5f);
+    glClearStencil(0x55);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    drawQuad(drawRed, essl1_shaders::PositionAttrib(), 0.0f);
+    EXPECT_EQ(1u, getPerfCounters().tileMemoryImages - tileMemoryImageCountBefore);
+    EXPECT_EQ(0u, getPerfCounters().fallbackFromTileMemory);
+
+    glFlush();
+
+    // Step 2: Stage a 1x1 update to level 0 of colorTexture. This marks fbo's color contents dirty
+    // without closing the open render pass.
+    const GLColor pixel = GLColor::blue;
+    glBindTexture(GL_TEXTURE_2D, colorTexture);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &pixel);
+
+    // Step 3: Draw again. FramebufferVk::syncState flushes the staged color update, closing the
+    // render pass and triggering the deferred flush submission inside ContextVk::submitCommands,
+    // which falls depthStencil back from tile memory while fbo still has dirty bits set.
+    drawQuad(drawRed, essl1_shaders::PositionAttrib(), 0.0f);
+    EXPECT_EQ(1u, getPerfCounters().fallbackFromTileMemory);
+
+    // Destroy queued garbage VkImageViews from the tile-memory fallback.
+    glFinish();
+    EXPECT_GL_NO_ERROR();
+
+    // Step 4: Draw and clear again. The new render pass must rebuild the framebuffer attachment
+    // views rather than reusing the destroyed depth/stencil VkImageView handle.
+    drawQuadToVerifyDepthStencilValue(0.0f, 0x55);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kWidth, kHeight, GLColor::green);
+
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    glDepthMask(GL_TRUE);
+    glDepthFunc(GL_ALWAYS);
+    glDisable(GL_STENCIL_TEST);
+    drawQuad(drawBlue, essl1_shaders::PositionAttrib(), 0.0f);
+    glFinish();
+    EXPECT_PIXEL_RECT_EQ(0, 0, kWidth, kHeight, GLColor::blue);
+    EXPECT_GL_NO_ERROR();
+}
+
+// Regression test: tile-memory fallback triggered by command submission after
+// Framebuffer::syncState (here, from Texture::syncState flushing a sampled texture's staged update)
+// must be caught by FramebufferVk::getFramebuffer so the next render pass does not reuse cached
+// depth/stencil image views.
+TEST_P(VulkanPerformanceCounterTest_TileMemory, TileMemoryFallbackDuringTextureSyncState)
+{
+    ANGLE_SKIP_TEST_IF(!IsGLExtensionEnabled(kPerfMonitorExtensionName));
+    ANGLE_SKIP_TEST_IF(!isFeatureEnabled(Feature::SimulateTileMemoryForTesting) &&
+                       !isFeatureEnabled(Feature::SupportsTileMemoryHeap));
+
+    setupPrograms();
+    ANGLE_GL_PROGRAM(texProgram, essl1_shaders::vs::Texture2D(), essl1_shaders::fs::Texture2D());
+
+    constexpr GLsizei kWidth  = 16;
+    constexpr GLsizei kHeight = 16;
+
+    uint64_t tileMemoryImageCountBefore = getPerfCounters().tileMemoryImages;
+
+    // Create a 2-level immutable texture to sample from. Fully initialize both levels up front so
+    // that a later partial level-0 glTexSubImage2D update stays staged (level 1 has no staged
+    // updates) until TextureVk::syncState flushes it.
+    GLTexture sampledTexture;
+    glBindTexture(GL_TEXTURE_2D, sampledTexture);
+    glTexStorage2D(GL_TEXTURE_2D, 2, GL_RGBA8, kWidth, kHeight);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    std::vector<GLColor> level0Data(kWidth * kHeight, GLColor::red);
+    std::vector<GLColor> level1Data((kWidth / 2) * (kHeight / 2), GLColor::red);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE,
+                    level0Data.data());
+    glTexSubImage2D(GL_TEXTURE_2D, 1, 0, 0, kWidth / 2, kHeight / 2, GL_RGBA, GL_UNSIGNED_BYTE,
+                    level1Data.data());
+
+    GLTexture colorTexture;
+    GLRenderbuffer depthStencil;
+    setupColorTextureAndDepthBuffer(colorTexture, depthStencil, GL_DEPTH24_STENCIL8, kWidth,
+                                    kHeight);
+    GLFramebuffer fbo;
+    setupFBO(colorTexture, depthStencil, depthStencil, fbo, kWidth, kHeight);
+
+    // Step 1: Start a render pass that writes depth/stencil and samples sampledTexture, so the
+    // render pass uses sampledTexture's image. Then issue glFlush() so the flush is deferred while
+    // the render pass remains open.
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClearDepthf(0.5f);
+    glClearStencil(0x55);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_ALWAYS);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_STENCIL_TEST);
+    glStencilFunc(GL_ALWAYS, 0x55, 0xFF);
+    glStencilOp(GL_REPLACE, GL_REPLACE, GL_REPLACE);
+    glStencilMask(0xFF);
+
+    glUseProgram(texProgram);
+    glUniform1i(glGetUniformLocation(texProgram, essl1_shaders::Texture2DUniform()), 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, sampledTexture);
+    drawQuad(texProgram, essl1_shaders::PositionAttrib(), 0.0f);
+    EXPECT_EQ(1u, getPerfCounters().tileMemoryImages - tileMemoryImageCountBefore);
+    EXPECT_EQ(0u, getPerfCounters().fallbackFromTileMemory);
+
+    glFlush();
+
+    // Step 2: Stage a 1x1 update to level 0 of sampledTexture. fbo itself is not affected, so it
+    // has no dirty bits and FramebufferVk::syncState will not run on the next draw.
+    const GLColor pixel = GLColor::blue;
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &pixel);
+    EXPECT_EQ(0u, getPerfCounters().fallbackFromTileMemory);
+
+    // Step 3: Draw again with new depth/stencil values. State::syncDirtyObjects syncs textures
+    // after the draw framebuffer, so TextureVk::syncState flushes the staged update, which ends the
+    // render pass (sampledTexture is used by it) and triggers the deferred flush submission. That
+    // falls depthStencil back from tile memory after fbo was synced. The render pass started for
+    // this draw must pick up the new depth/stencil image view in FramebufferVk::getFramebuffer;
+    // otherwise these depth/stencil writes land in the old (released) image.
+    glStencilFunc(GL_ALWAYS, 0x33, 0xFF);
+    drawQuad(texProgram, essl1_shaders::PositionAttrib(), -0.5f);
+    EXPECT_EQ(1u, getPerfCounters().fallbackFromTileMemory);
+
+    // Destroy queued garbage VkImageViews from the tile-memory fallback.
+    glFinish();
+    EXPECT_GL_NO_ERROR();
+
+    // Step 4: Verify that step 3's depth/stencil writes went to the fallback image.
+    drawQuadToVerifyDepthStencilValue(-0.5f, 0x33);
+    EXPECT_PIXEL_RECT_EQ(0, 0, kWidth, kHeight, GLColor::green);
+    EXPECT_GL_NO_ERROR();
+}
+
 // Test tile memory allocation failure is handled properly
 TEST_P(VulkanPerformanceCounterTest_TileMemory, DSBufferAllocateFailureThenBlit)
 {
