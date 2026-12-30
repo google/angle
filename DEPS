@@ -57,7 +57,7 @@ vars = {
   'checkout_angle_partition_alloc': False,
 
   # Version of Chromium our Chromium-based DEPS are mirrored from.
-  'chromium_revision': '346d0326eabb622dc829f63422edff0c7265bba4',
+  'chromium_revision': '6ab89ce33cf4431e35cb39f60dcebd43d65130b3',
   # We never want to checkout chromium,
   # but need a dummy DEPS entry for the autoroller
   'dummy_checkout_chromium': False,
@@ -641,12 +641,12 @@ vars = {
 deps = {
 
   'build': {
-    'url': Var('chromium_git') + '/chromium/src/build.git@568ac4e03fe976f9112dd316b16740f6046f4650',
+    'url': Var('chromium_git') + '/chromium/src/build.git@7a9ff1138506a4b4998acd22b72d60aa24f64388',
     'condition': 'not build_with_chromium',
   },
 
   'buildtools': {
-    'url': Var('chromium_git') + '/chromium/src/buildtools.git@5bca54c8ecce34b3e0aa7e13563b749a74c4354e',
+    'url': Var('chromium_git') + '/chromium/src/buildtools.git@fe84d42339609d7e834e20f81f58353d88a42d84',
     'condition': 'not build_with_chromium',
   },
 
@@ -689,7 +689,7 @@ deps = {
   },
 
   'testing': {
-    'url': '{chromium_git}/chromium/src/testing@21682a751243f63bb669e8fd6846c48f1a9726e1',
+    'url': '{chromium_git}/chromium/src/testing@c3e71c8ec5ae58210257982f1004db150101c0fd',
     'condition': 'not build_with_chromium',
   },
 
@@ -912,7 +912,7 @@ deps = {
   },
 
   'third_party/depot_tools': {
-    'url': Var('chromium_git') + '/chromium/tools/depot_tools.git@f16280dcfa3b87960a46ddd57f019f0f6a66c683',
+    'url': Var('chromium_git') + '/chromium/tools/depot_tools.git@3d82957c23fb5b1784db4f041bf086af90bbf73d',
     'condition': 'not build_with_chromium',
   },
 
@@ -1180,7 +1180,7 @@ deps = {
    },
 
   'third_party/libc++/src': {
-    'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project/libcxx.git@4abdb5991e784af86d9bddf2335b292df33614db',
+    'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project/libcxx.git@590009a5b8819d8247aaf241cc8b0ea9e7e8b156',
     'condition': 'not build_with_chromium',
   },
 
@@ -1190,7 +1190,7 @@ deps = {
   },
 
   'third_party/llvm-libc/src': {
-    'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project/libc.git@f002545557375f4a98bae564a423f2259af4a7b4',
+    'url': Var('chromium_git') + '/external/github.com/llvm/llvm-project/libc.git@f924fb2e5389b60df8a5969a568c9b21f7b1e71e',
     'condition': 'not build_with_chromium',
   },
 
@@ -1307,7 +1307,7 @@ deps = {
   },
 
   'third_party/rust': {
-    'url': Var('chromium_git') + '/chromium/src/third_party/rust@ad87592065b05a5789c893b0aac0d02154e28271',
+    'url': Var('chromium_git') + '/chromium/src/third_party/rust@69e2e6e293ee96e864bb48dd04f98fabc791615b',
     'condition': 'not build_with_chromium',
   },
 
@@ -1477,7 +1477,7 @@ deps = {
   },
 
   'tools/perf': {
-    'url': Var('chromium_git') + '/chromium/src/tools/perf@8010dba9824e6cc6bd2a287390452093e128957e',
+    'url': Var('chromium_git') + '/chromium/src/tools/perf@cacb0a0b4c0b17d1dcaee2a6d1decc7a4a1c777d',
     'condition': 'not build_with_chromium',
   },
 
