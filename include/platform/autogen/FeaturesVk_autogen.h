@@ -1820,12 +1820,6 @@ struct FeaturesVk : FeatureSetBase
         &members,
     };
 
-    FeatureInfo initializeAcquiredSwapchainImagesWithBlack = {
-        "initializeAcquiredSwapchainImagesWithBlack",
-        FeatureCategory::VulkanAppWorkarounds,
-        &members,
-    };
-
     FeatureInfo enableAlphaChannelImages = {
         "enableAlphaChannelImages",
         FeatureCategory::VulkanWorkarounds,
