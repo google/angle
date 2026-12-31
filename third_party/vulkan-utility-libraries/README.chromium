@@ -2,7 +2,7 @@ Name: Khronos Vulkan Utility Libraries
 Short Name: Vulkan Utility Libraries
 Version: N/A
 URL: https://github.com/KhronosGroup/Vulkan-Utility-Libraries
-Revision: eae39c3f058eca50fcb69cc7aa53e59c547d82e5
+Revision: 71fef2cce18dfbd81041c232ec77f90b365d252e
 Update Mechanism: Autoroll
 Security Critical: no
 Shipped: no
