@@ -132,7 +132,7 @@ View the [Dev setup instructions](doc/DevSetup.md).
   * A [short presentation](https://youtu.be/QrIKdjmpmaA) on the Vulkan back-end (2018).
   * Historical [presentation](https://docs.google.com/presentation/d/1CucIsdGVDmdTWRUbg68IxLE5jXwCb2y1E9YVhQo0thg/pub?start=false&loop=false) on the evolution of ANGLE and its use in Chromium
   * Historical [presentation](https://drive.google.com/file/d/0Bw29oYeC09QbbHoxNE5EUFh0RGs/view?usp=sharing&resourcekey=0-CNvGnQGgFSvbXgX--Y_Iyg) with a focus on D3D
-  * The details of the initial implementation of ANGLE in the [OpenGL Insights chapter on ANGLE](http://www.seas.upenn.edu/~pcozzi/OpenGLInsights/OpenGLInsights-ANGLE.pdf) (these details are severely out-of-date, and this reference is listed here for historical reference only)
+  * The details of the initial implementation of ANGLE in the OpenGL Insights chapter on ANGLE (these details are severely out-of-date, and this reference is listed here for historical reference only)
 * Read design docs on the [Vulkan back-end](src/libANGLE/renderer/vulkan/README.md)
 * Read about ANGLE's [testing infrastructure](infra/README.md)
 * View information on ANGLE's [supported extensions](doc/ExtensionSupport.md)
